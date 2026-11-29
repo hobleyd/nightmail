@@ -303,6 +303,10 @@ class EmailListBloc extends Bloc<EmailListEvent, EmailListState> {
       _loadedAccountId != null &&
       _loadedAccountId != _accountManager.activeAccount?.id;
 
+  /// Read marks made while a thread focus is still fetching. A linked email is
+  /// marked as soon as it opens, and the fetch's copy can predate that.
+  final Map<String, bool> _marksDuringFocus = {};
+
   /// A cache repaint that arrived while search results or a focused thread were
   /// on screen. Repainting from the folder then would wipe out what the user is
   /// looking at, so the signal is held rather than dropped and applied when the
@@ -921,10 +925,14 @@ class EmailListBloc extends Bloc<EmailListEvent, EmailListState> {
     EmailListMarkThreadReadRequested event,
     Emitter<EmailListState> emit,
   ) async {
-    if (state is! EmailListLoaded) return;
-
+    // Not gated on a loaded list: a notification tap that launched the app
+    // opens its message while the list is still loading, and the load reads
+    // the mark back from the cache.
     final updates = <String, Email>{};
     for (final id in event.emailIds) {
+      if (_pendingFocusGeneration != null) {
+        _marksDuringFocus[id] = event.isRead;
+      }
       final result = await _markEmailAsRead(
         MarkEmailAsReadParams(id: id, isRead: event.isRead),
       );
@@ -1644,6 +1652,7 @@ class EmailListBloc extends Bloc<EmailListEvent, EmailListState> {
     // generation so a folder fetch already in flight can't land on top of it.
     final myGeneration = ++_activeRequestGeneration;
     _pendingFocusGeneration = myGeneration;
+    _marksDuringFocus.clear();
     emit(current.copyWith(isLoadingFresh: true));
 
     // The email is usually already on screen (a task made from the inbox
@@ -1670,7 +1679,10 @@ class EmailListBloc extends Bloc<EmailListEvent, EmailListState> {
     final s = state;
     if (s is! EmailListLoaded) return;
     emit(s.copyWith(
-      emails: thread,
+      emails: [
+        for (final e in thread)
+          e.copyWith(isRead: _marksDuringFocus[e.id] ?? e.isRead),
+      ],
       hasMore: false,
       isLoadingMore: false,
       isLoadingFresh: false,

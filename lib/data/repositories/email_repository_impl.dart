@@ -522,8 +522,21 @@ class EmailRepositoryImpl implements EmailRepository {
     // was never cached) — fall back to the old network-first path rather
     // than fabricate a return value.
     if (resolvedAccountId == null || cached == null) {
-      return _execute(() => _datasourceFor(resolvedAccountId)
-          .updateEmailReadStatus(id: id, isRead: isRead));
+      return _execute(() async {
+        final updated = await _datasourceFor(resolvedAccountId)
+            .updateEmailReadStatus(id: id, isRead: isRead);
+        // A fetch from before this change can still be on its way into the
+        // cache: opening an uncached message (a notification tap) writes its
+        // unread copy without waiting. Recording the change answers for it.
+        if (resolvedAccountId != null) {
+          await _localDatasource.updateEmailReadStatusInCache(
+            accountId: resolvedAccountId,
+            emailId: id,
+            isRead: isRead,
+          );
+        }
+        return updated;
+      });
     }
 
     return _executeLocal(() async {

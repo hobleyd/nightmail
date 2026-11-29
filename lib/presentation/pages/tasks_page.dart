@@ -13,13 +13,11 @@ import '../../domain/entities/todo_task_list.dart';
 import '../blocs/account/account_cubit.dart';
 import '../blocs/email_detail/email_detail_bloc.dart';
 import '../blocs/email_detail/email_detail_event.dart';
-import '../blocs/email_list/email_list_bloc.dart';
-import '../blocs/email_list/email_list_event.dart';
-import '../blocs/home/home_cubit.dart';
 import '../blocs/tasks/tasks_bloc.dart';
 import '../blocs/tasks/tasks_event.dart';
 import '../blocs/tasks/tasks_state.dart';
 import '../widgets/flag_icon_button.dart';
+import '../widgets/email_selection.dart';
 
 class TasksDayPanel extends StatelessWidget {
   const TasksDayPanel({
@@ -329,15 +327,7 @@ class _TaskTileState extends State<_TaskTile> {
       return;
     }
     try {
-      // Resolve every bloc before dispatching: in the detached window the
-      // first read throws, and a partial dispatch would be worse than none.
-      final detailBloc = context.read<EmailDetailBloc>();
-      final listBloc = context.read<EmailListBloc>();
-      final homeCubit = context.read<HomeCubit>();
-
-      detailBloc.add(EmailDetailLoadRequested(emailId: emailId));
-      listBloc.add(EmailListThreadFocusRequested(emailId: emailId));
-      homeCubit.selectEmail(emailId);
+      openLinkedEmailForReading(context, emailId);
     } catch (_) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

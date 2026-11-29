@@ -174,6 +174,23 @@ The same shape does not arise on Android (the tap is an Intent to the
 activity, and the launch intent survives until the main engine reads it) or on
 macOS (its own native channel, one process, one engine).
 
+## A Message Opened From a Tap Is Marked Read Like a Row
+
+`openNotifiedEmailForReading` (`presentation/widgets/email_selection.dart`) is
+the tap's `openEmailForReading`: loading the message is not enough, marking it
+read is a separate step that a tap used to skip. It knows only an id, and on a
+cold start the list may not have loaded and the message may never have been
+cached (the background fetch notifies without caching). So the unread ids come
+from the *loaded message*, `EmailListMarkThreadReadRequested` works without a
+loaded list, and `markAsRead` on an uncached message still records the change
+locally, or the open's own unawaited cache write puts the unread copy back.
+
+A task's or commitment's linked email has the same shape and goes through
+`openLinkedEmailForReading`. It also focuses the thread, whose fetch can carry
+the copy from before the mark, so `EmailListBloc` re-applies marks made while a
+focus is pending. On a phone those links show the thread list rather than the
+message, so nothing is marked until it is opened from there.
+
 ## Two Builds of the App Cannot See Each Other's Alerts
 
 Observed twice on a real machine: a meeting the organiser had moved still

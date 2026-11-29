@@ -255,10 +255,7 @@ class _HomeViewState extends State<_HomeView> {
     final accountState = accountCubit.state;
 
     void loadEmail() {
-      context
-          .read<EmailDetailBloc>()
-          .add(EmailDetailLoadRequested(emailId: emailId));
-      context.read<HomeCubit>().openEmailFromNotification(emailId);
+      openNotifiedEmailForReading(context, emailId);
     }
 
     if (accountState is AccountsLoaded) {

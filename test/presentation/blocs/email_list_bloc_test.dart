@@ -831,6 +831,22 @@ void main() {
 
       verifyNever(mockMarkEmailAsRead(any));
     });
+
+    test('marks read while the list has not loaded', () async {
+      // A notification tap that launched the app opens its message first.
+      stubMarkReadEchoes([]);
+
+      bloc.add(const EmailListMarkThreadReadRequested(
+        emailIds: ['id1'],
+        isRead: true,
+      ));
+      await Future.delayed(const Duration(milliseconds: 20));
+
+      verify(mockMarkEmailAsRead(
+        const MarkEmailAsReadParams(id: 'id1', isRead: true),
+      )).called(1);
+      expect(bloc.state, isNot(isA<EmailListLoaded>()));
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -1330,6 +1346,24 @@ void main() {
         (s) => s is EmailListLoaded && s.focusedThreadId != null,
       ) as EmailListLoaded;
     }
+
+    test('keeps a read mark made while the thread was being fetched', () async {
+      await loadEmails([_email('id1', conversationId: 'conv-a', isRead: false)]);
+      final fetch = Completer<Either<Failure, List<Email>>>();
+      when(mockGetConversationThread(any)).thenAnswer((_) => fetch.future);
+      when(mockMarkEmailAsRead(any)).thenAnswer((_) async =>
+          Right(_email('id1', conversationId: 'conv-a', isRead: true)));
+
+      final focused = focus('id1');
+      await Future.delayed(const Duration(milliseconds: 20));
+      bloc.add(const EmailListMarkThreadReadRequested(
+          emailIds: ['id1'], isRead: true));
+      await Future.delayed(const Duration(milliseconds: 20));
+      fetch.complete(
+          Right([_email('id1', conversationId: 'conv-a', isRead: false)]));
+
+      expect((await focused).emails.single.isRead, isTrue);
+    });
 
     test('replaces the list with the anchor email\'s thread', () async {
       await loadEmails([

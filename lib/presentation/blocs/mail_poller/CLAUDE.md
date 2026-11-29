@@ -264,6 +264,6 @@ change, and the user's own read reaching the server is one. The delta branch
 passes `serverMoved` when the page carried new unread mail, because arrivals
 that happen to equal the reads the server absorbed leave the count reading as
 before. The UI sites that move this count are therefore Inbox-only
-(`markThreadReadOnceLoaded`, `_applyRemovalCountChange`, mark-unread, folder
+(`_markThreadRead` in `email_selection.dart`, `_applyRemovalCountChange`, mark-unread, folder
 moves): a read in another folder used to be a one-cycle inaccuracy and would
 now be held for the window.

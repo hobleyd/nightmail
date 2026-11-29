@@ -26,6 +26,7 @@ import '../widgets/commitments/commitments_assistant.dart';
 import '../widgets/commitments/rebalance_dialog.dart';
 import '../widgets/commitments/schedule_commitment_dialog.dart';
 import '../widgets/commitments/workload_strip.dart';
+import '../widgets/email_selection.dart';
 import 'settings_page.dart';
 
 /// The Commitments pane: mail, calendar and tasks read as one stream of
@@ -164,6 +165,12 @@ class _CommitmentsDayPanelState extends State<CommitmentsDayPanel> {
       return;
     }
     try {
+      if (!widget.useBackNavigation) {
+        openLinkedEmailForReading(context, commitment.emailId);
+        return;
+      }
+      // On a phone the narrowed list is what comes on screen, not the message:
+      // it is read, and marked so, when opened from there.
       final detailBloc = context.read<EmailDetailBloc>();
       final listBloc = context.read<EmailListBloc>();
       final homeCubit = context.read<HomeCubit>();
@@ -171,8 +178,8 @@ class _CommitmentsDayPanelState extends State<CommitmentsDayPanel> {
       detailBloc.add(EmailDetailLoadRequested(emailId: commitment.emailId));
       listBloc.add(EmailListThreadFocusRequested(emailId: commitment.emailId));
       homeCubit.selectEmail(commitment.emailId);
-      // On a phone the pane covers the mail; step back so it can be seen.
-      if (widget.useBackNavigation) widget.onClose();
+      // The pane covers the mail; step back so it can be seen.
+      widget.onClose();
     } catch (_) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

@@ -1606,6 +1606,27 @@ void main() {
   });
 
   group('markAsRead', () {
+    test('an uncached message still records the change locally', () async {
+      when(mockLocalDatasource.getCachedEmailById(
+        accountId: anyNamed('accountId'),
+        emailId: anyNamed('emailId'),
+      )).thenAnswer((_) async => null);
+      when(mockAccountManager.activeAccount).thenReturn(tAccount);
+      when(mockRemoteDatasource.updateEmailReadStatus(
+        id: anyNamed('id'),
+        isRead: anyNamed('isRead'),
+      )).thenAnswer((_) async => tEmailModel);
+
+      final result = await repository.markAsRead(id: 'email-1', isRead: true);
+
+      expect(result.isRight(), isTrue);
+      verify(mockLocalDatasource.updateEmailReadStatusInCache(
+        accountId: 'account-1',
+        emailId: 'email-1',
+        isRead: true,
+      )).called(1);
+    });
+
     test('reads the cached copy, updates it, and enqueues an outbox op '
         'instead of hitting the network', () async {
       when(mockLocalDatasource.getCachedEmailById(

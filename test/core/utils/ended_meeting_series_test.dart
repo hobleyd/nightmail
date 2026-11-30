@@ -40,6 +40,7 @@ SeriesEndCheck? _check({
     checkSeriesEnd(
       inviteUid: uid,
       upcoming: upcoming,
+      upcomingUntil: _now.add(const Duration(days: 15)),
       recent: recent,
       now: _now,
     );
@@ -84,13 +85,39 @@ void main() {
       expect(check?.confirmed, isFalse);
     });
 
-    test('a rule whose last day is today is not confirmed yet', () {
+    test('a rule whose last day is today, with nothing ahead, has ended', () {
+      // Sprint Review, 30 Nov 2026: fortnightly from 20 Oct, last met 17 Nov,
+      // cut short with UNTIL 30 Nov and mailed that morning.
       final today = _now.toLocal();
       final check = _check(recent: [
-        _occurrence(_now.subtract(const Duration(hours: 1)),
+        _occurrence(_now.subtract(const Duration(days: 8)),
             recurrence: CalendarRecurrence(
                 frequency: RecurrenceFrequency.weekly,
+                interval: 2,
                 endDate: DateTime(today.year, today.month, today.day))),
+      ]);
+      expect(check?.confirmed, isTrue);
+    });
+
+    test('a rule ending inside the empty look-ahead has ended', () {
+      final soon = _now.toLocal().add(const Duration(days: 10));
+      final check = _check(recent: [
+        _occurrence(DateTime.utc(2026, 11, 23),
+            recurrence: CalendarRecurrence(
+                frequency: RecurrenceFrequency.weekly,
+                endDate: DateTime(soon.year, soon.month, soon.day))),
+      ]);
+      expect(check?.confirmed, isTrue);
+    });
+
+    test('a rule ending on the look-ahead\'s last day is not confirmed', () {
+      // Later that day lies outside what the calendar was asked about.
+      final edge = _now.toLocal().add(const Duration(days: 15));
+      final check = _check(recent: [
+        _occurrence(DateTime.utc(2026, 11, 23),
+            recurrence: CalendarRecurrence(
+                frequency: RecurrenceFrequency.weekly,
+                endDate: DateTime(edge.year, edge.month, edge.day))),
       ]);
       expect(check?.confirmed, isFalse);
     });

@@ -1622,9 +1622,10 @@ class _MeetingInviteBannerState extends State<_MeetingInviteBanner> {
     if (seriesStart.isAfter(now)) return;
 
     final getEvents = sl<GetCalendarEvents>();
+    final upcomingUntil = now.add(lookahead);
     final upcoming = await getEvents(GetCalendarEventsParams(
       startDateTime: now,
-      endDateTime: now.add(lookahead),
+      endDateTime: upcomingUntil,
     ));
     if (!mounted) return;
     final upcomingEvents = upcoming.getOrElse((_) => const []);
@@ -1643,6 +1644,7 @@ class _MeetingInviteBannerState extends State<_MeetingInviteBanner> {
       (events) => checkSeriesEnd(
         inviteUid: uid,
         upcoming: upcomingEvents,
+        upcomingUntil: upcomingUntil,
         recent: events,
         now: now,
       ),

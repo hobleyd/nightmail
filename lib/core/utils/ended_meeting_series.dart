@@ -55,8 +55,9 @@ class SeriesEndCheck {
   /// Start of the most recent occurrence of the meeting.
   final DateTime lastOccurrence;
 
-  /// The segment that occurrence belongs to has an `UNTIL` already past, so
-  /// the series is over by its own rule. False when the calendar is merely
+  /// The segment that occurrence belongs to has an `UNTIL` that falls inside
+  /// the look-ahead that came back empty (or already past), so the series is
+  /// over by its own rule. False when the calendar is merely
   /// empty ahead, which a holiday break of a few cancelled weeks also looks
   /// like: occurrences cancelled one at a time are not listed at all.
   final bool confirmed;
@@ -65,8 +66,8 @@ class SeriesEndCheck {
 /// What the calendar says about a series invitation with nothing coming up,
 /// or null when something is coming up — or when that cannot be told.
 ///
-/// [upcoming] is the calendar from [now] forward, [recent] the calendar from
-/// [endedSeriesLookback] before [now]. Null if any of [upcoming] is this
+/// [upcoming] is the calendar from [now] to [upcomingUntil], [recent] the
+/// calendar from [endedSeriesLookback] before [now]. Null if any of [upcoming] is this
 /// meeting still to come (an occurrence in progress counts), or none of
 /// [recent] is an occurrence of it that has started.
 ///
@@ -77,6 +78,7 @@ class SeriesEndCheck {
 SeriesEndCheck? checkSeriesEnd({
   required String? inviteUid,
   required List<CalendarEvent> upcoming,
+  required DateTime upcomingUntil,
   required List<CalendarEvent> recent,
   required DateTime now,
 }) {
@@ -91,10 +93,16 @@ SeriesEndCheck? checkSeriesEnd({
     if (last == null || e.start.isAfter(last.start)) last = e;
   }
   if (last == null) return null;
-  // `parseRRule` keeps UNTIL as the series' last *day* (a local date), so the
-  // series is over by its rule only once that whole day is behind us.
+  // `parseRRule` keeps UNTIL as the series' last *day* (a local date). The
+  // rule allows nothing after that day, and [upcoming] showed nothing of the
+  // meeting up to [upcomingUntil], so a last day ending inside that window
+  // leaves nothing to attend. Waiting for the day to pass instead missed the
+  // common case: "cancel the rest of this series" sets UNTIL to the day
+  // before the first removed occurrence, so the update arrives while that day
+  // is still ahead (Sprint Review, 30 Nov 2026: UNTIL 30 Nov, mailed 30 Nov).
   final lastDay = last.recurrence?.endDate;
   final ruleOver = lastDay != null &&
-      !DateTime(lastDay.year, lastDay.month, lastDay.day + 1).isAfter(now);
+      !DateTime(lastDay.year, lastDay.month, lastDay.day + 1)
+          .isAfter(upcomingUntil);
   return SeriesEndCheck(lastOccurrence: last.start, confirmed: ruleOver);
 }

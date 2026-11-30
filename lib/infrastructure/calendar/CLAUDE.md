@@ -27,8 +27,11 @@ daily-to-fortnightly series with an occurrence of its UID in the last 21 days
 and none in the next two periods is checked against the rule of that latest
 occurrence's own segment, which Google keeps on the attendee's calendar
 (`<uid>_R<split start>`, `UNTIL` 23 Nov here). Only when that rule's last day
-has passed does the banner say "This series has ended" and drop
-Accept/Decline. An empty calendar ahead alone is not enough: a holiday break
+falls inside the look-ahead that came back empty does the banner say "This
+series has ended" and drop Accept/Decline. Not "once that day has passed":
+cutting a series short sets `UNTIL` to the day *before* the first removed
+occurrence, so the update usually arrives while that day is still ahead
+(Sprint Review, 30 Nov 2026: `UNTIL` 30 Nov, mailed 30 Nov, buttons kept). An empty calendar ahead alone is not enough: a holiday break
 of individually cancelled occurrences looks the same, so the banner keeps its
 buttons and only notes "No further meetings of this series on your calendar".
 Nothing on either side settles nothing, since a forwarded or hidden invitation

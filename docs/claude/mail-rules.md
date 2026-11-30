@@ -97,14 +97,20 @@ app does it:
   filter (it did: a plain "a OR b" sender was searched for as one string and
   matched nothing, 30 Nov 2026). `GmailFilterCodec.searchQuery` turns the
   criteria into the query Gmail's filter screen prints (`from:(…)`,
-  `-{…}` for "Doesn't have" — any term excludes; `-(…)` would need all of
-  them, checked on the HTW mailbox), and `FindMailRuleMatches` runs it as
+  `-{…}` for "Doesn't have" — any term excludes, `-(…)` would need all of
+  them, checked in search on the HTW mailbox; which reading the filter
+  itself applies is not established, so the narrower one is used, since the
+  run moves or deletes), and `FindMailRuleMatches` runs it as
   `messages.list` with `labelIds` = the folder and `after:` two days before
   the oldest loaded row (a date: epoch seconds matched nothing). 5 units a
   page of 500; all pages are followed, and more than 10 throws rather than
   answer a truncated set. Only loaded rows Gmail returned are acted on. A
   failed search reports the run as not done — it never falls back to the
-  local matcher. Every Gmail condition can therefore be run; a filter with
+  local matcher, and Run re-checks that the folder is still showing after
+  the search returns and plans from the rows showing then. An empty search
+  (a filter with no criteria) is refused — with `after:` alone it would match
+  every row. `is:unread`, `label:` and `newer_than:` are judged as of the
+  run, not of arrival. Every Gmail condition can therefore be run; a filter with
   parts the entity does not model (size) is still refused, since the dropped
   part would widen the search.
 - **Only move, delete and mark read** — what the mail list already does,

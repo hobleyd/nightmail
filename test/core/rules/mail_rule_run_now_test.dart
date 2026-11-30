@@ -149,6 +149,16 @@ void main() {
       );
     });
 
+    test('refuses a Gmail filter with nothing to match', () {
+      expect(
+        MailRuleRunNow.unavailableReason(
+          _rule([_moveToNews], conditions: const []),
+          google: true,
+        ),
+        isNotNull,
+      );
+    });
+
     test('refuses a rule with parts it does not model — they are not in it',
         () {
       final rule = MailRule(

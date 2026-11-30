@@ -452,23 +452,31 @@ Future<void> _runRuleOnFolder(
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text)));
 
-  final state = list.state;
-  final active = accounts.state;
   // The list may have moved to another folder or a search while the editor
   // was open — or to another account, whose Inbox has the same id on Gmail
-  // and IMAP.
-  if (active is! AccountsLoaded ||
-      active.activeAccount.id != account.id ||
-      state is! EmailListLoaded ||
-      !state.isShowingFolder ||
-      state.currentFolderId != folderId) {
-    report(
-      justSaved
-          ? 'Rule saved. $folderName is no longer showing, so it was not run.'
-          : '$folderName is no longer showing, so the rule was not run.',
-    );
-    return;
+  // and IMAP. Asked again after the Gmail search below, which is a network
+  // round trip the user can switch folders during.
+  EmailListLoaded? showing() {
+    final state = list.state;
+    final active = accounts.state;
+    if (active is! AccountsLoaded ||
+        active.activeAccount.id != account.id ||
+        state is! EmailListLoaded ||
+        !state.isShowingFolder ||
+        state.currentFolderId != folderId) {
+      report(
+        justSaved
+            ? 'Rule saved. $folderName is no longer showing, so it was not '
+                'run.'
+            : '$folderName is no longer showing, so the rule was not run.',
+      );
+      return null;
+    }
+    return state;
   }
+
+  var state = showing();
+  if (state == null) return;
   final google = account is GmailAccount;
   // A Gmail filter's criteria are Gmail search text, so Gmail decides which
   // rows match. Bounded by the oldest row the list holds, the only ones a run
@@ -500,6 +508,9 @@ Future<void> _runRuleOnFolder(
       return;
     }
     providerMatches = found.getOrElse((_) => const {});
+    // Plan from the rows showing now, not the ones the search started from.
+    state = showing();
+    if (state == null) return;
   }
   final plan = MailRuleRunNow.plan(
     rule,

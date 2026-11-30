@@ -2079,7 +2079,13 @@ class GmailDatasourceImpl
     final after =
         '${day.year}/${day.month.toString().padLeft(2, '0')}/'
         '${day.day.toString().padLeft(2, '0')}';
-    final q = '${GmailFilterCodec.searchQuery(rule)} after:$after';
+    // A filter with no criteria (only `excludeChats`, say) is an empty
+    // search, which with `after:` alone would match every row in the folder.
+    final criteria = GmailFilterCodec.searchQuery(rule);
+    if (criteria.trim().isEmpty) {
+      throw const ServerException(message: 'This filter has nothing to match.');
+    }
+    final q = '$criteria after:$after';
     final ids = <String>{};
     String? pageToken;
     try {

@@ -525,6 +525,24 @@ void main() {
         );
       });
 
+      test('refuses a filter with no criteria — it would match everything',
+          () async {
+        await expectLater(
+          datasource.searchMailRuleMatches(
+            const MailRule(
+              actions: [MailRuleAction(MailRuleActionKind.archive)],
+            ),
+            folderId: 'INBOX',
+            since: DateTime(2026, 11, 20),
+          ),
+          throwsA(isA<ServerException>()),
+        );
+        verifyNever(dio.get<Map<String, dynamic>>(
+          '/users/me/messages',
+          queryParameters: anyNamed('queryParameters'),
+        ));
+      });
+
       test('throws rather than answer a truncated set', () async {
         when(dio.get<Map<String, dynamic>>(
           '/users/me/messages',

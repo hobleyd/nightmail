@@ -85,6 +85,12 @@ class MailRuleRunNow {
       return 'A $noun that forwards runs on new mail only — run now, it '
           'would send old mail on to other people.';
     }
+    // The local matcher answers false for a rule with no conditions; Gmail's
+    // search would answer everything. A Gmail filter with only "doesn't have"
+    // is real, so only a rule with neither is refused.
+    if (google && rule.conditions.isEmpty && rule.exceptions.isEmpty) {
+      return 'This filter has nothing to match.';
+    }
     if (!google) {
       if (kinds.any(
         (k) =>

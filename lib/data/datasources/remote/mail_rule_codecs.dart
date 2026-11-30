@@ -372,15 +372,20 @@ abstract final class GmailFilterCodec {
   /// The Gmail search a filter with [rule]'s criteria stands for, for running
   /// it over mail already received (`MailRuleRunNow`). Gmail evaluates its own
   /// syntax, so every operator a filter can hold — body words, `has:`,
-  /// `list:`, braces, negation — is judged exactly as the filter judges new
-  /// mail, rather than by a re-implementation of Gmail search here.
+  /// `list:`, braces, negation — is judged by Gmail rather than by a
+  /// re-implementation of its search here. (State-dependent terms such as
+  /// `is:unread`, `label:` or `newer_than:` are judged as of the run, not as
+  /// of each message's arrival.)
   ///
   /// Shaped the way Gmail's filter screen prints a filter: each field
   /// bracketed after its operator, and "Doesn't have" as `-{…}`, which
-  /// excludes a message holding *any* of its terms (`-(…)` would need all of
-  /// them). Checked against the HTW mailbox on 30 Nov 2026. A rule with parts
-  /// the entity does not model must not reach here — a dropped size test
-  /// would widen the search.
+  /// excludes a message holding *any* of its terms; `-(…)` would exclude only
+  /// one holding all of them (both checked in search on the HTW mailbox, 30
+  /// Nov 2026). Which reading a filter's `negatedQuery` gets on arrival is
+  /// not established, so `-{…}` is the conservative choice: it matches fewer
+  /// messages, and the run moves or deletes. A rule with parts the entity
+  /// does not model must not reach here — a dropped size test would widen
+  /// the search.
   static String searchQuery(MailRule rule) {
     final criteria = _criteria(rule);
     return [

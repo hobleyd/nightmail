@@ -10,6 +10,7 @@ import 'package:nightmail/domain/entities/email_address.dart';
 import 'package:nightmail/domain/entities/email_folder.dart';
 import 'package:nightmail/domain/entities/mail_rule.dart';
 import 'package:nightmail/domain/usecases/mail_rules/delete_mail_rule.dart';
+import 'package:nightmail/domain/usecases/mail_rules/find_mail_rule_matches.dart';
 import 'package:nightmail/domain/usecases/mail_rules/get_mail_rule_folders.dart';
 import 'package:nightmail/domain/usecases/mail_rules/get_mail_rules.dart';
 import 'package:nightmail/domain/usecases/mail_rules/reorder_mail_rules.dart';
@@ -59,8 +60,9 @@ Email _email({
 class _FakeListBloc extends Fake implements EmailListBloc {
   _FakeListBloc(this.state);
 
+  /// Settable, so a test can switch folders while a run is in flight.
   @override
-  final EmailListState state;
+  EmailListState state;
 
   final added = <EmailListEvent>[];
 
@@ -78,6 +80,7 @@ class _FakeListBloc extends Fake implements EmailListBloc {
   DeleteMailRule,
   SetMailRuleEnabled,
   ReorderMailRules,
+  FindMailRuleMatches,
   AccountManager,
   AccountCubit,
 ])
@@ -85,6 +88,7 @@ void main() {
   late MockGetMailRules get;
   late MockSaveMailRule save;
   late MockAccountCubit accountCubit;
+  late MockAccountManager accountManager;
 
   setUp(() {
     provideDummy<Either<Failure, MailRuleSet>>(
@@ -92,6 +96,7 @@ void main() {
     );
     provideDummy<Either<Failure, List<EmailFolder>>>(const Right([]));
     provideDummy<Either<Failure, Unit>>(const Right(unit));
+    provideDummy<Either<Failure, Set<String>>>(const Right({}));
     provideDummy<AccountState>(
       const AccountsLoaded(accounts: [_account], activeIndex: 0),
     );
@@ -99,7 +104,7 @@ void main() {
     get = MockGetMailRules();
     save = MockSaveMailRule();
     final folders = MockGetMailRuleFolders();
-    final accountManager = MockAccountManager();
+    accountManager = MockAccountManager();
     when(accountManager.activeAccount).thenReturn(_account);
     when(accountManager.hasOutOfOfficeWriteAccess(any))
         .thenAnswer((_) async => true);
@@ -495,6 +500,107 @@ void main() {
         await showRules(tester, list: _FakeListBloc(inbox.state));
 
         expect(tester.widget<IconButton>(runButton).onPressed, isNull);
+      });
+
+      group('on Gmail', () {
+        const gmail = GmailAccount(
+          id: 'gmail-1',
+          displayName: 'Work',
+          emailAddress: 'me@example.com',
+        );
+        // A filter whose criteria the local matcher could never judge: Gmail
+        // decides, and here it matches only "other".
+        const filter = MailRule(
+          id: 'r1',
+          conditions: [
+            MailRuleCondition(
+              MailRuleConditionKind.bodyOrSubjectContains,
+              values: ['list:announce -{unsubscribe}'],
+            ),
+          ],
+          actions: [MailRuleAction(MailRuleActionKind.markAsRead)],
+        );
+        late MockFindMailRuleMatches search;
+
+        setUp(() {
+          when(accountCubit.state).thenReturn(
+            const AccountsLoaded(accounts: [gmail], activeIndex: 0),
+          );
+          when(accountManager.activeAccount).thenReturn(gmail);
+          search = MockFindMailRuleMatches();
+          sl.registerLazySingleton<FindMailRuleMatches>(() => search);
+          when(get(any)).thenAnswer(
+            (_) async => const Right(
+              MailRuleSet(
+                rules: [filter],
+                capabilities: MailRuleCapabilities.gmail,
+              ),
+            ),
+          );
+        });
+
+        testWidgets('acts on exactly what Gmail\'s search matched',
+            (tester) async {
+          when(search(any)).thenAnswer((_) async => const Right({'other'}));
+          final list = _FakeListBloc(inbox.state);
+          await showRules(tester, list: list);
+
+          await tester.tap(runButton);
+          await tester.pumpAndSettle();
+
+          final params = verify(search(captureAny)).captured.single
+              as FindMailRuleMatchesParams;
+          expect(params.accountId, 'gmail-1');
+          expect(params.folderId, 'inbox');
+          expect(params.rule, filter);
+          expect(list.added, [
+            const EmailListMarkThreadReadRequested(
+              emailIds: ['other'],
+              isRead: true,
+            ),
+          ]);
+        });
+
+        testWidgets('a failed search is reported, and nothing is done',
+            (tester) async {
+          when(search(any)).thenAnswer(
+            (_) async => const Left(NetworkFailure(message: 'No network')),
+          );
+          final list = _FakeListBloc(inbox.state);
+          await showRules(tester, list: list);
+
+          await tester.tap(runButton);
+          await tester.pumpAndSettle();
+
+          expect(list.added, isEmpty);
+          expect(
+            find.text('The rule was not run on Inbox: No network'),
+            findsOneWidget,
+          );
+        });
+
+        testWidgets('a folder switched during the search stops the run',
+            (tester) async {
+          final list = _FakeListBloc(inbox.state);
+          when(search(any)).thenAnswer((_) async {
+            list.state = const EmailListLoaded(
+              currentFolderId: 'archive',
+              currentFolderName: 'Archive',
+              emails: [],
+            );
+            return const Right({'other'});
+          });
+          await showRules(tester, list: list);
+
+          await tester.tap(runButton);
+          await tester.pumpAndSettle();
+
+          expect(list.added, isEmpty);
+          expect(
+            find.text('Inbox is no longer showing, so the rule was not run.'),
+            findsOneWidget,
+          );
+        });
       });
 
       testWidgets('is not shown with no mail list behind Settings',

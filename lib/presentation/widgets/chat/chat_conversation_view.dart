@@ -87,7 +87,11 @@ class ChatConversationView extends StatelessWidget {
                           : 'No messages yet.',
                     )
                   : _History(
+                      // Each conversation opens at its own place, never at
+                      // the scroll offset the last one was left at.
+                      key: ValueKey(state.conversation?.key),
                       messages: state.messages,
+                      firstUnreadId: state.firstUnreadId,
                       isChannel: isChannel,
                       threads: threads,
                       canLoadOlder: state.nextLink != null,
@@ -143,7 +147,9 @@ class ChatConversationView extends StatelessWidget {
 
 class _History extends StatefulWidget {
   const _History({
+    super.key,
     required this.messages,
+    this.firstUnreadId,
     required this.isChannel,
     required this.threads,
     required this.canLoadOlder,
@@ -153,6 +159,10 @@ class _History extends StatefulWidget {
 
   final List<ChatMessage> messages;
   final bool isChannel;
+
+  /// The oldest message the user has not read: the list opens with it in
+  /// view, under a "New" line ([ChatConversationState.firstUnreadId]).
+  final String? firstUnreadId;
 
   /// Each message can open a thread (a channel's posts, a Slack DM's
   /// messages).
@@ -167,11 +177,50 @@ class _History extends StatefulWidget {
 
 class _HistoryState extends State<_History> {
   final _controller = ScrollController();
+  final _firstUnread = GlobalKey();
+
+  /// The first unread message last scrolled to — once each, so a poll does
+  /// not pull the user back to it.
+  String? _revealed;
 
   @override
   void initState() {
     super.initState();
     _controller.addListener(_maybeLoadOlder);
+    _revealFirstUnread();
+  }
+
+  @override
+  void didUpdateWidget(_History old) {
+    super.didUpdateWidget(old);
+    _revealFirstUnread();
+  }
+
+  /// Opens the list at the first unread message rather than the newest.
+  /// The list is reversed and built lazily, so a message beyond the first
+  /// screens has no context yet: step a screen older until it is built,
+  /// then put its top at the top of the view. One already on screen stays
+  /// where it is — the reveal clamps at the newest end.
+  void _revealFirstUnread() {
+    final id = widget.firstUnreadId;
+    if (id == null || id == _revealed) return;
+    _revealed = id;
+    var steps = 0;
+    void attempt(Duration _) {
+      if (!mounted || !_controller.hasClients) return;
+      final target = _firstUnread.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target, alignment: 1.0);
+        return;
+      }
+      final p = _controller.position;
+      if (p.pixels >= p.maxScrollExtent || ++steps > 50) return;
+      _controller.jumpTo(
+          (p.pixels + p.viewportDimension).clamp(0.0, p.maxScrollExtent));
+      WidgetsBinding.instance.addPostFrameCallback(attempt);
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback(attempt);
   }
 
   @override
@@ -223,13 +272,16 @@ class _HistoryState extends State<_History> {
               !older.isDeleted &&
               older.senderName == m.senderName &&
               m.createdAt.difference(older.createdAt).inMinutes < 5;
+          final firstUnread = m.id == widget.firstUnreadId;
           return Column(
+            key: firstUnread ? _firstUnread : null,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (newDay) _DaySeparator(day: m.createdAt),
+              if (firstUnread) const _NewSeparator(),
               _MessageTile(
                 message: m,
-                showHeader: !grouped,
+                showHeader: !grouped || firstUnread,
                 isPost: widget.isChannel,
                 threads: widget.threads,
                 selected: m.id == widget.selectedPostId,
@@ -243,6 +295,32 @@ class _HistoryState extends State<_History> {
 
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+/// "New" over the first message the user had not read when the
+/// conversation opened, in the accent colour.
+class _NewSeparator extends StatelessWidget {
+  const _NewSeparator();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Row(
+        children: [
+          Expanded(child: Divider(color: AppColors.accent)),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Text('New',
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.accent)),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DaySeparator extends StatelessWidget {

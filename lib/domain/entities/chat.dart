@@ -97,6 +97,7 @@ class ChatConversation extends Equatable {
     this.unread = false,
     this.noMessages = false,
     this.untitled = false,
+    this.readUpTo,
   });
 
   /// The chat id, or the channel id for a [ChatKind.channel] (which only
@@ -140,6 +141,12 @@ class ChatConversation extends Equatable {
   /// people per listing, and a fresh window knows none. Not cached.
   final bool untitled;
 
+  /// The user's read marker, when the unread poll learned it with [unread]:
+  /// the first message after it is where opening the conversation scrolls
+  /// to. Null when not known (a full listing, a Teams channel, a chat never
+  /// read). Not cached.
+  final DateTime? readUpTo;
+
   bool get isChannel => kind == ChatKind.channel;
 
   /// Whether messages here are posts with replies (Teams channels, threaded
@@ -156,6 +163,7 @@ class ChatConversation extends Equatable {
     String? lastMessagePreview,
     bool? unread,
     bool? noMessages,
+    DateTime? readUpTo,
   }) =>
       ChatConversation(
         id: id,
@@ -175,6 +183,7 @@ class ChatConversation extends Equatable {
                 lastMessagePreview == null),
         // A new title is a name.
         untitled: title == null && untitled,
+        readUpTo: readUpTo ?? this.readUpTo,
       );
 
   @override
@@ -191,6 +200,7 @@ class ChatConversation extends Equatable {
         unread,
         noMessages,
         untitled,
+        readUpTo,
       ];
 }
 

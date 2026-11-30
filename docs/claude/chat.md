@@ -241,6 +241,19 @@ Google: the newest message the unread check already reads, remembered in
   `recentlyRead`, not bold, not counted) **below** the unread ones, also
   newest first, so a follow-up is a click away — until 2.2.2 it vanished
   the moment it was marked. One unread again on a poll moves back up.
+- **An unread chat opens at its first new message**, under an accent
+  "New" line, not at the newest. The unread poll keeps the read marker it
+  already reads (`ChatConversation.readUpTo`: Graph
+  `viewpoint.lastMessageReadDateTime`, Slack `last_read`, Google
+  `spaceReadState.lastReadTime`; never cached); `open` keeps it as
+  `ChatConversationState.readUpTo` and `firstUnreadId` is the oldest
+  message after it. `_History` is reversed and lazy, so it steps a screen
+  older until that row is built, then `ensureVisible(alignment: 1.0)` —
+  clamped, so one already on screen leaves the list at the newest. Once
+  per message; writing in the chat clears the line. `_History` is keyed by
+  conversation so one never inherits the last one's scroll offset. No
+  marker (never read, a Teams channel, Nightware's marker off the newest)
+  opens at the newest as before.
 - **A field at the foot of the unread list** ("Find a person, chat or
   channel", just above the divider; `ChatPaneList`) swaps the list for the
   people and the chats and channels that match — see "Finding anyone from

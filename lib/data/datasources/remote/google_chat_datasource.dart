@@ -83,8 +83,10 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
 
   /// Whether each space was unread when it was last asked, by
   /// `ownEmail|space`, with the `lastActiveTime` it was asked at — a poll
-  /// asks Google again only about a space something has happened in.
-  static final _readStates = <String, ({String active, bool unread})>{};
+  /// asks Google again only about a space something has happened in. `read`
+  /// is the user's `lastReadTime` then, for [ChatConversation.readUpTo].
+  static final _readStates =
+      <String, ({String active, bool unread, DateTime? read})>{};
 
   /// How many of the most recently active spaces the unread poll checks.
   static const _unreadChecked = 20;
@@ -114,7 +116,7 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
     final own = await _ownUserId(recent.first['name'] as String);
     if (own == null) return const [];
 
-    final unread = <String, bool>{};
+    final unread = <String, ({bool unread, DateTime? read})>{};
     for (var i = 0; i < recent.length; i += 4) {
       await Future.wait(recent.skip(i).take(4).map((s) async {
         final name = s['name'] as String;
@@ -122,13 +124,14 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
         final key = '${ownEmail.toLowerCase()}|$name';
         final known = _readStates[key];
         if (known != null && known.active == active) {
-          unread[name] = known.unread;
+          unread[name] = (unread: known.unread, read: known.read);
           return;
         }
         try {
           final value = await _isUnread(name, active, own,
               direct: s['spaceType'] == 'DIRECT_MESSAGE');
-          _readStates[key] = (active: active, unread: value);
+          _readStates[key] =
+              (active: active, unread: value.unread, read: value.read);
           unread[name] = value;
         } on ServerException {
           // One space that cannot be asked leaves the rest counted.
@@ -138,18 +141,23 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
     return [
       for (final s in recent)
         if (_parseSpace(s) case final c?)
-          c.copyWith(unread: unread[c.id] ?? false),
+          c.copyWith(
+              unread: unread[c.id]?.unread ?? false,
+              readUpTo: unread[c.id]?.read),
     ];
   }
 
   /// A direct message has no name of its own; when its newest message is
   /// the other person's, that names it ([direct]).
-  Future<bool> _isUnread(String space, String active, String own,
+  Future<({bool unread, DateTime? read})> _isUnread(
+      String space, String active, String own,
       {bool direct = false}) async {
     final state = await _get('/users/me/$space/spaceReadState');
     final read = _date(state['lastReadTime']);
     final last = _date(active);
-    if (last == null || (read != null && !last.isAfter(read))) return false;
+    if (last == null || (read != null && !last.isAfter(read))) {
+      return (unread: false, read: read);
+    }
     final newest = _list((await _get('/$space/messages', query: {
       'pageSize': 1,
       'orderBy': 'createTime DESC',
@@ -165,7 +173,7 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
         senderName.isNotEmpty) {
       _titles.putIfAbsent(space, () => senderName);
     }
-    return from != null && from != own;
+    return (unread: from != null && from != own, read: read);
   }
 
   /// Google coerces a later time to the newest message's, so "now" marks
@@ -179,7 +187,10 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
     );
     final key = '${ownEmail.toLowerCase()}|${chat.id}';
     final known = _readStates[key];
-    if (known != null) _readStates[key] = (active: known.active, unread: false);
+    if (known != null) {
+      _readStates[key] =
+          (active: known.active, unread: false, read: DateTime.now());
+    }
   }
 
   @override

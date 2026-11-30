@@ -759,6 +759,10 @@ class GraphChatDatasource implements ChatRemoteDatasource {
           preview is Map<String, dynamic> ? _previewOf(preview) : null,
       members: others,
       unread: ownId != null && isUnread(raw, ownId),
+      readUpTo: switch (raw['viewpoint']) {
+        final Map v => _date(v['lastMessageReadDateTime']),
+        _ => null,
+      },
       // Listed with its preview expanded, and there is none. A chat as
       // created or fetched without the expansion is not known to be empty.
       noMessages: raw.containsKey('lastMessagePreview') && preview == null,

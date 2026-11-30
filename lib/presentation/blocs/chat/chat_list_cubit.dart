@@ -158,7 +158,7 @@ class ChatListCubit extends Cubit<ChatListState> {
     // A conversation read in the Chat pane (another window) un-bolds here at
     // once, not on the next unread poll.
     _readKeys = _repo.readKeys.listen((r) {
-      if (r.accountId == state.accountId && _unread.contains(r.key)) {
+      if (r.accountId == state.accountId && _unread.containsKey(r.key)) {
         _unread = {..._unread}..remove(r.key);
         emit(state.copyWith(conversations: _withUnread(state.conversations)));
       }
@@ -188,21 +188,27 @@ class ChatListCubit extends Cubit<ChatListState> {
   /// Which conversations have something unread, by key — laid over every
   /// listing, since only the unread poll's listing knows (Slack's and
   /// Google's full listings carry no read state).
-  Set<String> _unread = const {};
+  Map<String, DateTime?> _unread = const {};
 
   List<ChatConversation> _withUnread(List<ChatConversation> list) => [
-        for (final c in list)
-          c.unread == _unread.contains(c.key)
-              ? c
-              : c.copyWith(unread: _unread.contains(c.key)),
+        for (final c in list) _overlay(c),
       ];
+
+  /// [c] with the poll's unread state and, while unread, its read marker.
+  ChatConversation _overlay(ChatConversation c) {
+    final unread = _unread.containsKey(c.key);
+    if (c.unread == unread && (!unread || c.readUpTo == _unread[c.key])) {
+      return c;
+    }
+    return c.copyWith(unread: unread, readUpTo: _unread[c.key]);
+  }
 
   Future<void> _checkUnread(int gen) async {
     final accountId = state.accountId;
     if (accountId == null) return;
     final unread = await _repo.unreadConversations(accountId);
     if (gen != _generation || isClosed) return;
-    _unread = {for (final c in unread) c.key};
+    _unread = {for (final c in unread) c.key: c.readUpTo};
     emit(state.copyWith(conversations: _withUnread(state.conversations)));
   }
 
@@ -338,7 +344,7 @@ class ChatListCubit extends Cubit<ChatListState> {
   /// Opening a conversation reads it: its row stops being bold at once
   /// rather than on the next poll.
   void select(String? key) {
-    if (key != null && _unread.contains(key)) {
+    if (key != null && _unread.containsKey(key)) {
       _unread = {..._unread}..remove(key);
     }
     emit(state.copyWith(

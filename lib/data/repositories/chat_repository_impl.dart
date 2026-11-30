@@ -378,6 +378,7 @@ class ChatRepositoryImpl implements ChatRepository {
             members: k.members,
             threaded: k.threaded,
             unread: true,
+            readUpTo: c.readUpTo,
           )
         else
           c,

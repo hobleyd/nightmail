@@ -211,6 +211,7 @@ class SlackChatDatasource implements ChatRemoteDatasource {
           final checked = parsed.copyWith(
             unread: state.unread,
             lastActivity: state.latest,
+            readUpTo: _ts(channel['last_read'] as String?),
           );
           final key = '$teamId|${checked.id}';
           if (checked.unread) {

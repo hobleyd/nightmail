@@ -218,6 +218,88 @@ void main() {
     await cubit.close();
   });
 
+  group('opening at the first unread message', () {
+    // 60 messages a minute apart, newest first; Ann wrote the last 20.
+    final history = [
+      for (var i = 59; i >= 0; i--)
+        ChatMessage(
+          id: 'm$i',
+          createdAt: DateTime(2026, 11, 25, 9).add(Duration(minutes: i)),
+          senderName: i >= 40 ? 'Ann Lee' : 'Bob Brown',
+          senderUserId: i >= 40 ? 'u-ann' : 'u-bob',
+          bodyHtml: '<p>message $i</p>',
+        ),
+    ];
+
+    Future<ChatConversationCubit> pump(
+        WidgetTester tester, ChatConversation chat) async {
+      final cubit = ChatConversationCubit(repository: _Repo(history));
+      await cubit.open('a', chat);
+      tester.view.physicalSize = const Size(500, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: cubit,
+            child: const ChatConversationView(),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      return cubit;
+    }
+
+    testWidgets('a chat opened unread shows its first new message at the '
+        'top, under a "New" line, not the newest', (tester) async {
+      final cubit = await pump(
+          tester,
+          ChatConversation(
+            id: 'c',
+            kind: ChatKind.group,
+            title: 'G',
+            unread: true,
+            // Read up to message 39.
+            readUpTo: DateTime(2026, 11, 25, 9, 39),
+          ));
+      expect(cubit.state.firstUnreadId, 'm40');
+      expect(find.text('New'), findsOneWidget);
+      final top = tester.getTopLeft(find.text('New')).dy;
+      expect(top, lessThan(150), reason: 'the line sits at the top');
+      expect(find.text('message 59'), findsNothing,
+          reason: 'the newest is further down, past 20 new messages');
+      await cubit.close();
+    });
+
+    testWidgets('a read chat, or one whose marker is unknown, opens at the '
+        'newest with no line', (tester) async {
+      final cubit = await pump(tester,
+          const ChatConversation(id: 'c', kind: ChatKind.group, title: 'G'));
+      expect(cubit.state.firstUnreadId, isNull);
+      expect(find.text('New'), findsNothing);
+      expect(find.text('message 59'), findsOneWidget);
+      await cubit.close();
+    });
+
+    testWidgets('writing in it takes the line away', (tester) async {
+      final cubit = await pump(
+          tester,
+          ChatConversation(
+            id: 'c',
+            kind: ChatKind.group,
+            title: 'G',
+            unread: true,
+            readUpTo: DateTime(2026, 11, 25, 9, 58),
+          ));
+      expect(cubit.state.firstUnreadId, 'm59');
+      await cubit.send('thanks');
+      await tester.pumpAndSettle();
+      expect(cubit.state.firstUnreadId, isNull);
+      expect(find.text('New'), findsNothing);
+      await cubit.close();
+    });
+  });
+
   group('reading a chat', () {
     const chat = ChatConversation(id: 'c', kind: ChatKind.group, title: 'G');
 

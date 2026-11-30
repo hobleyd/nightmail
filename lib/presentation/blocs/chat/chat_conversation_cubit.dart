@@ -53,6 +53,7 @@ class ChatConversationState extends Equatable {
     this.ownUserId,
     this.editing,
     this.editingInThread = false,
+    this.readUpTo,
   });
 
   final String? accountId;
@@ -95,6 +96,24 @@ class ChatConversationState extends Equatable {
   /// composer saves it; the other one goes on sending.
   final bool editingInThread;
 
+  /// The user's read marker when the conversation was opened from the
+  /// unread list ([ChatConversation.readUpTo]): what came after it is new.
+  /// Cleared once the user writes in it.
+  final DateTime? readUpTo;
+
+  /// The oldest message after [readUpTo] — where the history opens, under
+  /// a "New" line. Null when nothing is known to be new.
+  String? get firstUnreadId {
+    final read = readUpTo;
+    if (read == null) return null;
+    String? first;
+    for (final m in messages) {
+      if (!m.createdAt.isAfter(read)) break;
+      if (!m.isSystem) first = m.id;
+    }
+    return first;
+  }
+
   ChatMessage? get threadPost => threadPostId == null
       ? null
       : messages.where((m) => m.id == threadPostId).firstOrNull;
@@ -117,6 +136,7 @@ class ChatConversationState extends Equatable {
     String? ownUserId,
     ChatMessage? Function()? editing,
     bool? editingInThread,
+    DateTime? Function()? readUpTo,
   }) =>
       ChatConversationState(
         accountId: accountId ?? this.accountId,
@@ -136,6 +156,7 @@ class ChatConversationState extends Equatable {
         ownUserId: ownUserId ?? this.ownUserId,
         editing: editing != null ? editing() : this.editing,
         editingInThread: editingInThread ?? this.editingInThread,
+        readUpTo: readUpTo != null ? readUpTo() : this.readUpTo,
       );
 
   @override
@@ -157,6 +178,7 @@ class ChatConversationState extends Equatable {
         ownUserId,
         editing,
         editingInThread,
+        readUpTo,
       ];
 }
 
@@ -299,6 +321,7 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
       ownUserId: state.accountId == accountId ? state.ownUserId : null,
       conversation: conversation,
       loading: true,
+      readUpTo: conversation.unread ? conversation.readUpTo : null,
     ));
     await _load(accountId, conversation, gen, expandReply: conversation.unread);
   }
@@ -1006,7 +1029,10 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
               (s) => s.copyWith(
                   sending: false, threadReplies: [...s.threadReplies, m]));
         } else {
-          emit(state.copyWith(sending: false, messages: [m, ...state.messages]));
+          emit(state.copyWith(
+              sending: false,
+              messages: [m, ...state.messages],
+              readUpTo: () => null));
           _cache();
         }
         return true;

@@ -729,6 +729,9 @@ void main() {
     final recent = await datasource().listRecentChats();
     expect({for (final c in recent) c.id: c.unread},
         {'C1': true, 'C2': false, 'C3': false});
+    expect(recent.firstWhere((c) => c.id == 'C1').readUpTo,
+        DateTime.fromMillisecondsSinceEpoch(1700000100000),
+        reason: 'last_read, where opening it scrolls to');
     expect(recent.firstWhere((c) => c.id == 'C3').lastActivity, isNotNull,
         reason: 'a read channel\'s activity is learned too');
   });

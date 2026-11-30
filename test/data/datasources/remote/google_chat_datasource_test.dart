@@ -134,6 +134,9 @@ void main() {
       serve(newestSender: 'users/ann');
       final chats = await datasource().listRecentChats();
       expect(chats.where((c) => c.unread).map((c) => c.id), ['spaces/fresh']);
+      expect(chats.firstWhere((c) => c.unread).readUpTo,
+          DateTime.utc(2026, 11, 25, 8).toLocal(),
+          reason: 'where opening it scrolls to');
       expect(
           requests.where((r) => r.uri.path.endsWith('/spaces/read/messages')),
           isEmpty,

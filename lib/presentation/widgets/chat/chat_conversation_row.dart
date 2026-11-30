@@ -112,8 +112,13 @@ class ChatConversationRow extends StatelessWidget {
                     ),
                     if ((conversation.lastMessagePreview ?? '').isNotEmpty)
                       Text(
-                        conversation.lastMessagePreview!,
+                        // One line: a message's line breaks run on, and
+                        // what does not fit ends in an ellipsis.
+                        conversation.lastMessagePreview!
+                            .replaceAll(RegExp(r'\s+'), ' ')
+                            .trim(),
                         maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: c.textTertiary),
                       ),

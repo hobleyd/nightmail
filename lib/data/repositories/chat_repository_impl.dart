@@ -230,7 +230,7 @@ class ChatRepositoryImpl implements ChatRepository {
         final merged = [
           for (final c in named)
             if (c.lastActivity != null)
-              c
+              _withPreviewOf(c, _channelActivity['$accountId|${c.key}'])
             else if (_channelActivity['$accountId|${c.key}']
                 case final learned?)
               _withLearned(c, learned)
@@ -273,6 +273,23 @@ class ChatRepositoryImpl implements ChatRepository {
               lastActivity: known.lastActivity,
               lastMessagePreview: known.lastMessagePreview,
             );
+
+  /// [c] as listed with activity but no preview (Google lists none): the
+  /// preview this session read of its newest message, while nothing newer
+  /// has happened in it since.
+  static ChatConversation _withPreviewOf(
+      ChatConversation c, ChatConversation? learned) {
+    final at = c.lastActivity, seen = learned?.lastActivity;
+    final preview = learned?.lastMessagePreview;
+    if (c.lastMessagePreview != null ||
+        preview == null ||
+        at == null ||
+        seen == null ||
+        seen.isBefore(at.subtract(const Duration(seconds: 1)))) {
+      return c;
+    }
+    return c.copyWith(lastMessagePreview: preview);
+  }
 
   Future<List<ChatConversation>> _readCachedList(String accountId) async {
     try {
@@ -356,6 +373,7 @@ class ChatRepositoryImpl implements ChatRepository {
       final at = c.lastActivity;
       return marked == null || (at != null && at.isAfter(marked));
     }).toList());
+    recent.match((_) {}, (chats) => _refreshStale(accountId, chats));
     if (unread.isEmpty) return unread;
     // The recent listing has no members, so a one-on-one is untitled there:
     // the full list — this session's or the cached one — names it.
@@ -384,6 +402,31 @@ class ChatRepositoryImpl implements ChatRepository {
           c,
     ];
   }
+
+  /// Conversations the unread poll saw something newer in than the list
+  /// shows, where that listing carries no preview (Slack): their newest
+  /// message is read again, so a row does not keep the preview looked up
+  /// when the window opened. A few a poll, newest first.
+  void _refreshStale(String accountId, List<ChatConversation> recent) {
+    if (!ChatSource.isSlackId(accountId)) return;
+    final list = _conversations[accountId];
+    if (list == null) return;
+    final listed = {for (final c in list) c.key: c};
+    final stale = [
+      for (final c in recent)
+        if (c.lastMessagePreview == null &&
+            c.lastActivity != null &&
+            listed[c.key] != null &&
+            (listed[c.key]!.lastActivity == null ||
+                c.lastActivity!.isAfter(listed[c.key]!.lastActivity!)))
+          listed[c.key]!,
+    ]..sort(_byActivity);
+    for (final c in stale.take(_stalePerPoll)) {
+      unawaited(channelActivity(accountId, c));
+    }
+  }
+
+  static const _stalePerPoll = 4;
 
   /// When [markRead] last ran per `account|conversation`.
   final _markedAt = <String, DateTime>{};
@@ -510,8 +553,11 @@ class ChatRepositoryImpl implements ChatRepository {
     ChatConversation conversation, {
     String? nextLink,
   }) =>
-      _guard(accountId,
-          (ds) => ds.messages(conversation, cursor: nextLink));
+      _guard(accountId, (ds) async {
+        final page = await ds.messages(conversation, cursor: nextLink);
+        if (nextLink == null) _noteNewest(accountId, conversation, page.messages);
+        return page;
+      });
 
   /// Accounts whose server refused a delta: asked for full pages from then
   /// on, rather than refused again every poll.
@@ -526,7 +572,9 @@ class ChatRepositoryImpl implements ChatRepository {
     if (_noDelta.contains(accountId)) return Future.value(const Right(null));
     return _guard(accountId, (ds) async {
       try {
-        return await ds.messagesSince(conversation, since);
+        final delta = await ds.messagesSince(conversation, since);
+        if (delta != null) _noteNewest(accountId, conversation, delta.messages);
+        return delta;
       } on SlackReconnectException {
         rethrow;
       } on ServerException catch (e) {
@@ -763,11 +811,58 @@ class ChatRepositoryImpl implements ChatRepository {
     final i = list.indexWhere((x) => x.key == c.key);
     final last = i < 0 ? null : list[i].lastActivity;
     if (last == null || last.isAfter(edited.createdAt)) return;
+    final updated =
+        list[i].copyWith(lastMessagePreview: htmlToPlainText(edited.bodyHtml));
     _conversations[accountId] = [
       ...list.take(i),
-      list[i].copyWith(lastMessagePreview: htmlToPlainText(edited.bodyHtml)),
+      updated,
       ...list.skip(i + 1),
     ];
+    _learn(accountId, updated);
+    _saveList(accountId);
+  }
+
+  /// [c]'s activity and preview as just read from the conversation itself —
+  /// kept for the next listing, which on Slack (and for channels) carries
+  /// neither and would otherwise put back what was looked up at load.
+  void _learn(String accountId, ChatConversation c) =>
+      _channelActivity['$accountId|${c.key}'] = c;
+
+  /// The newest of [messages], just read from [c], as the list's activity
+  /// and preview when it is at least as new as what the list shows — so the
+  /// row reads the last message sent or received, not whatever was newest
+  /// when the list was first filled.
+  void _noteNewest(
+      String accountId, ChatConversation c, List<ChatMessage> messages) {
+    ChatMessage? newest;
+    for (final m in messages) {
+      if (m.isSystem) continue;
+      if (newest == null || m.createdAt.isAfter(newest.createdAt)) newest = m;
+    }
+    if (newest == null) return;
+    final list = _conversations[accountId];
+    if (list == null) return;
+    final i = list.indexWhere((x) => x.key == c.key);
+    if (i < 0) return;
+    final listed = list[i];
+    final last = listed.lastActivity;
+    if (last != null && last.isAfter(newest.createdAt)) return;
+    final text = htmlToPlainText(newest.bodyHtml).trim();
+    final preview = newest.isDeleted
+        ? 'Deleted message'
+        : text.isNotEmpty
+            ? text
+            : newest.attachmentNames.firstOrNull ?? '';
+    if (preview.isEmpty) return;
+    if (last == newest.createdAt && listed.lastMessagePreview == preview) return;
+    final updated = listed.copyWith(
+      lastActivity: newest.createdAt,
+      lastMessagePreview: preview,
+    );
+    _conversations[accountId] = [
+      for (final x in list) x.key == c.key ? updated : x,
+    ]..sort(_byActivity);
+    _learn(accountId, updated);
     _saveList(accountId);
   }
 
@@ -778,6 +873,7 @@ class ChatRepositoryImpl implements ChatRepository {
       lastActivity: sent.createdAt,
       lastMessagePreview: htmlToPlainText(sent.bodyHtml),
     );
+    _learn(accountId, updated);
     _conversations[accountId] = [
       updated,
       for (final x in list)

@@ -242,6 +242,60 @@ void main() {
     expect(ds.deltasAsked, 2);
   });
 
+  group('the list previews the last message sent or received', () {
+    const dm = ChatConversation(id: 'dm', kind: ChatKind.oneOnOne, title: 'V');
+    ChatMessage msg(String body, int hour) => ChatMessage(
+        id: body,
+        createdAt: DateTime.utc(2026, 11, 25, hour),
+        senderName: 'V',
+        bodyHtml: '<p>$body</p>');
+
+    Future<ChatConversation> listed() async =>
+        (await repo.conversations('acct', refresh: true))
+            .getOrElse((f) => fail(f.message))
+            .single;
+
+    test('a newer message read in the conversation replaces the preview '
+        'looked up at load, across the next listing', () async {
+      ds.chats = const [dm];
+      await repo.conversations('acct', refresh: true);
+      await repo.channelActivity('acct', dm); // 'hi' at 08:00
+      ds.delta = [msg('older', 7), msg('their reply\nsecond line', 10)];
+      await repo.messagesSince('acct', dm, DateTime.utc(2026));
+      final c = await listed();
+      expect(c.lastMessagePreview, 'their reply\nsecond line');
+      expect(c.lastActivity, DateTime.utc(2026, 11, 25, 10));
+    });
+
+    test('an older page does not overwrite a newer preview', () async {
+      ds.chats = const [dm];
+      await repo.conversations('acct', refresh: true);
+      await repo.channelActivity('acct', dm);
+      ds.page = [msg('old', 6)];
+      await repo.messages('acct', dm);
+      expect((await listed()).lastMessagePreview, 'hi');
+    });
+
+    test('a sent message stays the preview after the next listing', () async {
+      ds.chats = const [dm];
+      await repo.conversations('acct', refresh: true);
+      await repo.channelActivity('acct', dm);
+      await repo.sendMessage('acct', dm, 'mine');
+      expect((await listed()).lastMessagePreview, startsWith('mine'));
+    });
+
+    test('a listing with activity but no preview keeps the one read, until '
+        'something newer happens', () async {
+      ds.chats = [dm.copyWith(lastActivity: DateTime.utc(2026, 11, 25, 10))];
+      await repo.conversations('acct', refresh: true);
+      ds.page = [msg('latest', 10)];
+      await repo.messages('acct', dm);
+      expect((await listed()).lastMessagePreview, 'latest');
+      ds.chats = [dm.copyWith(lastActivity: DateTime.utc(2026, 11, 25, 11))];
+      expect((await listed()).lastMessagePreview, isNull);
+    });
+  });
+
   test('a removed account leaves nothing cached', () async {
     const c = ChatConversation(id: 'c', kind: ChatKind.group, title: 'C');
     await repo.cacheMessages('acct', c, [
@@ -332,8 +386,16 @@ class _Chats extends Fake implements ChatRemoteDatasource {
       ChatConversation conversation, DateTime since) async {
     deltasAsked++;
     if (deltaError != null) throw deltaError!;
-    return const ChatMessageDelta(messages: []);
+    return ChatMessageDelta(messages: delta);
   }
+
+  List<ChatMessage> delta = const [];
+  List<ChatMessage> page = const [];
+
+  @override
+  Future<ChatMessagePage> messages(ChatConversation conversation,
+          {String? cursor}) async =>
+      ChatMessagePage(messages: page);
 }
 
 class _NoContacts extends Fake implements ContactCacheRepository {}

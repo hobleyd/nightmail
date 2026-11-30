@@ -478,6 +478,19 @@ anything else in the conversation's (`ChatConversationState.editingInThread`).
   as "Could not edit the message: …" with the edit left open).
 - An edit of the newest message updates the list's preview
   (`ChatRepositoryImpl._retouch`) without moving the conversation.
+- **A row's preview is the last message sent or received**, not whatever
+  was newest when the list was filled. Slack (and channels) list without
+  activity, and their newest post is looked up once per window load —
+  only ~40 of them — so a learned preview used to stick for the session and
+  across the cache, and a sent message reverted to it on the next poll.
+  Now every page/delta read in a conversation (`_noteNewest`), a send and
+  an edit are kept in `_channelActivity`, which the next listing takes; on
+  Slack the unread poll's `latest` re-reads the newest message of up to
+  four conversations a poll with newer activity than the row
+  (`_refreshStale`). Google lists activity but never a preview: the one
+  read is kept until its `lastActiveTime` moves on (`_withPreviewOf`).
+  The row collapses line breaks so the preview runs on one line to its
+  ellipsis.
 
 ## Tagging people with `@`
 

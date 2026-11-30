@@ -269,7 +269,7 @@ abstract final class GmailFilterCodec {
         _ => null,
       };
       if (kind != null && value is String) {
-        conditions.add(MailRuleCondition(kind, values: [value]));
+        conditions.add(MailRuleCondition(kind, values: _alternatives(value)));
       } else if (key == 'negatedQuery' && value is String) {
         exceptions.add(
           MailRuleCondition(
@@ -420,6 +420,29 @@ abstract final class GmailFilterCodec {
       },
     };
   }
+
+  /// A plain `a OR b` list as its alternatives, so the editor shows them as
+  /// separate values and Run now tests each one. Anything else stays one
+  /// verbatim value. Split only when [_query] writes the parts back as exactly
+  /// [text], so an untouched filter still round-trips byte for byte.
+  ///
+  /// Kept whole, "info@e.atlassian.com OR jira@…" was tested by Run now as a
+  /// single substring of the sender, " OR " included, and matched nothing
+  /// while Gmail itself filtered new mail on it (30 Nov 2026).
+  static List<String> _alternatives(String text) {
+    final parts = text.split(' OR ');
+    if (parts.length < 2 ||
+        parts.any((p) => p.isEmpty || p.contains(_searchSyntax)) ||
+        _query(parts) != text) {
+      return [text];
+    }
+    return parts;
+  }
+
+  /// Gmail search syntax a plain substring test cannot honour: whitespace
+  /// (Gmail ANDs the words, in any order), grouping, quotes, negation and
+  /// `operator:` prefixes.
+  static final _searchSyntax = RegExp(r'[\s(){}"]|^-|:');
 
   /// Gmail's user labels are `Label_<n>`; everything else is a system label.
   /// Only these can be a move or copy target — see `MailRulesRepositoryImpl`.

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightmail/core/rules/mail_rule_matcher.dart';
 import 'package:nightmail/core/rules/mail_rule_run_now.dart';
+import 'package:nightmail/data/datasources/remote/mail_rule_codecs.dart';
 import 'package:nightmail/domain/entities/email.dart';
 import 'package:nightmail/domain/entities/email_address.dart';
 import 'package:nightmail/domain/entities/mail_rule.dart';
@@ -120,6 +121,43 @@ void main() {
       expect(MailRuleRunNow.unavailableReason(rule, google: true), isNotNull);
     });
 
+    test('refuses Gmail search operators it would search for literally', () {
+      for (final value in [
+        '(alice@example.com OR bob@example.com)',
+        'list:announce',
+        '"weekly digest"',
+        '-noreply',
+        'alice AND bob',
+      ]) {
+        final rule = _rule(
+          [_moveToNews],
+          conditions: [
+            MailRuleCondition(
+              MailRuleConditionKind.senderContains,
+              values: [value],
+            ),
+          ],
+        );
+        expect(
+          MailRuleRunNow.unavailableReason(rule, google: true),
+          isNotNull,
+          reason: value,
+        );
+      }
+      // Plain words and addresses are fine — and so is an IMAP rule, whose
+      // values are never search text.
+      final plain = _rule(
+        [_moveToNews],
+        conditions: const [
+          MailRuleCondition(
+            MailRuleConditionKind.senderContains,
+            values: ['jira@herrontoddwhite.atlassian.net', 'Bec Halse'],
+          ),
+        ],
+      );
+      expect(MailRuleRunNow.unavailableReason(plain, google: true), isNull);
+    });
+
     test('refuses a rule with parts it does not model — they are not in it',
         () {
       final rule = MailRule(
@@ -204,6 +242,47 @@ void main() {
         matcher: matcher,
       );
       expect(plan.matchedIds, ['a']);
+    });
+
+    test('a decoded Gmail OR-list matches either sender (30 Nov 2026)', () {
+      // Jira puts the actor's name on the sender, not "Jira".
+      final jira = Email(
+        id: 'jira',
+        subject: '[JIRA] (Project Albo ) (PA) Project moved to trash',
+        from: const EmailAddress(
+          name: 'Bec Halse',
+          address: 'jira@herrontoddwhite.atlassian.net',
+        ),
+        toRecipients: const [EmailAddress(address: 'me@example.com')],
+        ccRecipients: const [],
+        bodyPreview: '',
+        body: '',
+        bodyType: EmailBodyType.text,
+        isRead: false,
+        receivedDateTime: DateTime(2026, 11, 22),
+        importance: EmailImportance.normal,
+        parentFolderId: 'INBOX',
+      );
+      final rule = GmailFilterCodec.decode({
+        'id': 'f2',
+        'criteria': {
+          'from': 'info@e.atlassian.com OR jira@herrontoddwhite.atlassian.net',
+        },
+        'action': {
+          'addLabelIds': ['Label_3147959454143028572'],
+          'removeLabelIds': ['INBOX'],
+        },
+      });
+      expect(MailRuleRunNow.unavailableReason(rule, google: true), isNull);
+      final plan = MailRuleRunNow.plan(
+        rule,
+        [jira, _email('other', folderId: 'INBOX')],
+        folderId: 'INBOX',
+        matcher: matcher,
+        google: true,
+      );
+      expect(plan.matchedIds, ['jira']);
+      expect(plan.moveToFolderId, 'Label_3147959454143028572');
     });
 
     test('plans nothing for a rule it cannot run', () {

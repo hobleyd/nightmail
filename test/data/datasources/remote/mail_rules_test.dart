@@ -243,6 +243,41 @@ void main() {
       );
     });
 
+    test('a plain OR-list reads as alternatives and writes back verbatim', () {
+      const from = 'info@e.atlassian.com OR jira@herrontoddwhite.atlassian.net';
+      final rule = GmailFilterCodec.decode(const {
+        'id': 'f2',
+        'criteria': {'from': from},
+        'action': {
+          'addLabelIds': ['Label_1'],
+          'removeLabelIds': ['INBOX'],
+        },
+      });
+      expect(rule.conditions.single.values, [
+        'info@e.atlassian.com',
+        'jira@herrontoddwhite.atlassian.net',
+      ]);
+      expect((GmailFilterCodec.encode(rule)['criteria'] as Map)['from'], from);
+    });
+
+    test('search text that is not a plain OR-list stays one value', () {
+      for (final text in [
+        '(alice@example.com OR bob@example.com)',
+        'weekly report OR digest',
+        'a  OR b',
+        'list:announce OR digest',
+      ]) {
+        final rule = GmailFilterCodec.decode({
+          'id': 'f',
+          'criteria': {'subject': text},
+          'action': const {
+            'removeLabelIds': ['UNREAD'],
+          },
+        });
+        expect(rule.conditions.single.values, [text], reason: text);
+      }
+    });
+
     test('several alternatives are ORed, bracketing multi-word ones', () {
       final body = GmailFilterCodec.encode(
         const MailRule(

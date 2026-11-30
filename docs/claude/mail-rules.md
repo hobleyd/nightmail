@@ -117,6 +117,13 @@ app does it:
   untouched filter writes back byte-for-byte. Several values are ORed, with
   multi-word ones bracketed. The editor separates alternatives with `;`
   (Outlook's separator) because commas occur inside phrases.
+- **…except a plain `a OR b` list, which decodes as its alternatives** —
+  only when re-joining them gives exactly the stored text, so the round trip
+  still holds. Kept whole, Run now searched for "info@e.atlassian.com OR
+  jira@…" as one substring of the sender and matched nothing, while Gmail
+  filtered new mail on it (30 Nov 2026). Any other search syntax left in a
+  value (brackets, quotes, `-`, `AND`, `from:`) makes Run now refuse the
+  filter with a reason rather than silently match nothing.
 - **No forwarding.** Gmail forwards only to an address verified under
   Settings > Forwarding; that flow is not built, so forward is not offered and
   a filter that forwards is view-only.

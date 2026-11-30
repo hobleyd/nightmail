@@ -95,6 +95,15 @@ class MailRuleRunNow {
       return 'This $noun tests something NightMail cannot check itself, so '
           'it runs on new mail only.';
     }
+    // A Gmail criterion is search text, and the codec splits only a plain
+    // `a OR b` list into values. Grouping, quotes, negation, AND or an
+    // `operator:` left in a value would be searched for literally and match
+    // nothing — a run that silently does nothing while the filter works.
+    if (google &&
+        rule.conditions.any((c) => c.values.any(_hasGmailSearchOperators))) {
+      return 'This filter uses Gmail search operators NightMail cannot check '
+          'itself, so it runs on new mail only.';
+    }
     if (!actionKinds.every(actions.contains)) {
       return 'Only moving, deleting and marking read can be run on mail '
           'already received.';
@@ -158,3 +167,12 @@ class MailRuleRunNow {
     );
   }
 }
+
+/// Gmail search syntax beyond plain words: grouping, quotes, negation, `OR` /
+/// `AND`, and `operator:` prefixes.
+final _gmailSearchOperators = RegExp(
+  r'''[(){}"]|(^|\s)-|\b(OR|AND)\b|(^|\s)[a-z]+:''',
+);
+
+bool _hasGmailSearchOperators(String value) =>
+    _gmailSearchOperators.hasMatch(value.trim());

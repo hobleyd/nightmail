@@ -869,14 +869,18 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     return emojiShortcode(emoji);
   }
 
-  /// Public and private channels; Slack names no DM or group DM.
+  /// Public and private channels, and group DMs — `conversations.rename`
+  /// takes an `mpim` too (checked against Slack, 2.4.3) and it stays a group
+  /// DM. Never a one-on-one: Slack titles it by the other person.
   @override
   bool canRename(ChatConversation conversation) =>
-      conversation.kind == ChatKind.space;
+      conversation.kind == ChatKind.space ||
+      conversation.kind == ChatKind.group;
 
-  /// `conversations.rename`, under `channels:write`/`groups:write` — which a
-  /// workspace connected before 1.58.1 lacks until it is connected again,
-  /// so that is checked first rather than flagging the workspace.
+  /// `conversations.rename`, under `channels:write`/`groups:write` for a
+  /// channel — which a workspace connected before 1.58.1 lacks until it is
+  /// connected again, so that is checked first rather than flagging the
+  /// workspace — and `mpim:write` for a group DM.
   @override
   Future<ChatConversation> rename(
     ChatConversation conversation,
@@ -885,10 +889,13 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     const reconnect = ServerException(
         message: 'Connect this Slack workspace again in Settings to rename '
             'channels.');
+    final group = conversation.kind == ChatKind.group;
     final scopes = (await _workspaces.byTeam(teamId))?.scopes;
     if (scopes == null ||
-        !scopes.contains('channels:write') ||
-        !scopes.contains('groups:write')) {
+        (group
+            ? !scopes.contains('mpim:write')
+            : !scopes.contains('channels:write') ||
+                !scopes.contains('groups:write'))) {
       throw reconnect;
     }
     final Map<String, dynamic> data;
@@ -903,13 +910,19 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     } on ServerException catch (e) {
       // Many workspaces let only a channel's managers rename it.
       if (e.message != _readable('not_authorized')) rethrow;
-      throw const ServerException(
-          message: 'Only the channel\'s managers can rename it in this '
-              'workspace.');
+      throw ServerException(
+          message: group
+              ? 'This Slack workspace does not let you rename this group '
+                  'message.'
+              : 'Only the channel\'s managers can rename it in this '
+                  'workspace.');
     }
-    final name = (data['channel'] as Map?)?['name'] as String?;
+    final channel = data['channel'] as Map?;
+    final name = channel?['name'] as String? ?? slackChannelName(title);
+    // A group DM keeps no `#`, as Slack shows it; should Slack ever answer
+    // with a channel instead, the next list load files it under channels.
     return conversation.copyWith(
-        title: '#${name ?? slackChannelName(title)}');
+        title: group && channel?['is_mpim'] != false ? name : '#$name');
   }
 
   @override
@@ -1099,8 +1112,10 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   }
 
   /// A group DM is named `mpdm-alice--bob--carol-1`: the members' handles,
-  /// less the user's own when it is known.
+  /// less the user's own when it is known. One renamed (in Slack or here) is
+  /// titled by its new name.
   String _mpimTitle(String name, String? own) {
+    if (name.isNotEmpty && !name.startsWith('mpdm-')) return name;
     final handles = name
         .replaceFirst(RegExp(r'^mpdm-'), '')
         .replaceFirst(RegExp(r'-\d+$'), '')

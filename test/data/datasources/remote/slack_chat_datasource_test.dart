@@ -78,6 +78,7 @@ void main() {
           'channels': [
             {'id': 'D1', 'is_im': true, 'user': 'UANN'},
             {'id': 'G1', 'is_mpim': true, 'name': 'mpdm-me--ann--bob-1'},
+            {'id': 'G2', 'is_mpim': true, 'name': 'project-x'},
             {'id': 'C1', 'is_channel': true, 'name': 'general'},
           ],
         };
@@ -89,6 +90,7 @@ void main() {
     expect(list.map((c) => (c.id, c.kind, c.title)), [
       ('D1', ChatKind.oneOnOne, 'Ann'),
       ('G1', ChatKind.group, 'ann, bob'),
+      ('G2', ChatKind.group, 'project-x'),
       ('C1', ChatKind.space, '#general'),
     ]);
     expect(list.last.hasThreads, isTrue);
@@ -1088,17 +1090,44 @@ void main() {
     const channel = ChatConversation(
         id: 'C1', kind: ChatKind.space, title: '#general', threaded: true);
 
-    test('only channels; DMs and group DMs have no name', () {
+    const group =
+        ChatConversation(id: 'G1', kind: ChatKind.group, title: 'ann, bob');
+
+    test('channels and group DMs; a DM is titled by its person', () {
       final ds = datasource();
       expect(ds.canRename(channel), isTrue);
+      expect(ds.canRename(group), isTrue);
       expect(
           ds.canRename(const ChatConversation(
               id: 'D1', kind: ChatKind.oneOnOne, title: 'Ann')),
           isFalse);
-      expect(
-          ds.canRename(const ChatConversation(
-              id: 'G1', kind: ChatKind.group, title: 'ann, bob')),
-          isFalse);
+    });
+
+    test('a group DM is renamed under mpim:write and keeps no #', () async {
+      await connected(scopes: const {'mpim:write'});
+      routes['conversations.rename'] = (o) {
+        final form = o.data as Map;
+        expect(form['channel'], 'G1');
+        expect(form['name'], 'project-x');
+        return {
+          'ok': true,
+          'channel': {'id': 'G1', 'name': 'project-x', 'is_mpim': true},
+        };
+      };
+      final renamed = await datasource().rename(group, 'Project X');
+      expect(renamed.title, 'project-x');
+      expect(renamed.kind, ChatKind.group);
+      expect(renamed.key, group.key);
+    });
+
+    test('a group DM without mpim:write is asked to reconnect', () async {
+      await connected(scopes: const {'channels:write', 'groups:write'});
+      await expectLater(
+        datasource().rename(group, 'x'),
+        throwsA(isA<ServerException>().having(
+            (e) => e.message, 'message', contains('Connect this Slack'))),
+      );
+      expect(requests, isEmpty);
     });
 
     test('the name is sent as Slack takes it and comes back with its #',

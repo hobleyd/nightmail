@@ -732,10 +732,16 @@ offered is `ChatRemoteDatasource.canRename`:
   `{displayName}` (nightware `UpdateChannel`). A Microsoft 365 channel
   needs `ChannelSettings.ReadWrite.All`, admin consent — not offered, for
   the same reason as channel edits.
-- **Slack channels** (public and private; Slack names no DM or group DM):
-  `conversations.rename` under `channels:write`/`groups:write`. The name is
-  sent as Slack takes it (`slackChannelName`: no `#`, lowercase, whitespace
-  as hyphens) and the title comes back as `#name` from Slack's answer. A
+- **Slack channels and group DMs** (never a DM — titled by its person):
+  `conversations.rename` under `channels:write`/`groups:write`, or
+  `mpim:write` for a group DM. Slack's docs never say a group DM can be
+  renamed (the admin method refuses MPDMs), but `conversations.rename` takes
+  one and it stays `is_mpim` — probed against a real workspace in 2.4.3. The
+  name is sent as Slack takes it (`slackChannelName`: no `#`, lowercase,
+  whitespace as hyphens) and the title comes back from Slack's answer:
+  `#name` for a channel, bare `name` for a group DM. A group DM whose name
+  is no longer `mpdm-…` is titled by that name when listed (`_mpimTitle`).
+  A
   workspace connected before 1.58.1 lacks those scopes: the rename is not
   sent and says to connect again, and a `missing_scope` from the call is
   *not* a reconnect (`_call`). Many workspaces let only channel managers
@@ -1000,7 +1006,7 @@ than falling into an account lookup that answers null.
   A scope added later surfaces as `missing_scope` → reconnect, which grants
   it — except where noted below.
 - **Mapping:** `im` → one-on-one (titled by the other person), `mpim` →
-  group (titled from its `mpdm-a--b-1` name less the user's handle), public
+  group (titled from its `mpdm-a--b-1` name less the user's handle, or by its name once renamed), public
   and private channels → `ChatKind.space`, threaded, titled `#name`, under
   "Channels" in the window. `conversations.history` leaves thread replies
   out, so a post carries `reply_count` and the thread panel reads

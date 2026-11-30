@@ -67,6 +67,7 @@ class GmailDatasourceImpl
         ConversationFolderDatasource,
         OutOfOfficeDatasource,
         MailRulesDatasource,
+        MailRuleSearchDatasource,
         ThreadIndexDatasource {
   GmailDatasourceImpl({
     required GmailHttpClient client,
@@ -2059,6 +2060,52 @@ class GmailDatasourceImpl
   @override
   Future<void> reorderMailRules(Map<String, int> sequences) =>
       throw UnsupportedError('Gmail filters have no order');
+
+  /// At most this many `messages.list` pages (500 ids, 5 units each) per run.
+  /// The search is bounded by the oldest loaded row, so a hit on this is a
+  /// folder far larger than the list holds; failing beats a silent truncation.
+  static const _maxRuleSearchPages = 10;
+
+  @override
+  Future<Set<String>> searchMailRuleMatches(
+    MailRule rule, {
+    required String folderId,
+    required DateTime since,
+  }) async {
+    // `after:` takes a date (epoch seconds returned nothing when checked) in
+    // the mailbox's own time zone, so start two days early; the caller only
+    // ever acts on rows it holds.
+    final day = since.subtract(const Duration(days: 2));
+    final after =
+        '${day.year}/${day.month.toString().padLeft(2, '0')}/'
+        '${day.day.toString().padLeft(2, '0')}';
+    final q = '${GmailFilterCodec.searchQuery(rule)} after:$after';
+    final ids = <String>{};
+    String? pageToken;
+    try {
+      for (var page = 0; page < _maxRuleSearchPages; page++) {
+        final response = await _dio.get<Map<String, dynamic>>(
+          '/users/me/messages',
+          queryParameters: {
+            'q': q,
+            'labelIds': folderId,
+            'maxResults': 500,
+            'pageToken': ?pageToken,
+          },
+        );
+        for (final m in response.data?['messages'] as List? ?? const []) {
+          ids.add((m as Map<String, dynamic>)['id'] as String);
+        }
+        pageToken = response.data?['nextPageToken'] as String?;
+        if (pageToken == null) return ids;
+      }
+    } on DioException catch (e) {
+      throw _mapException(e);
+    }
+    throw const ServerException(
+      message: 'Too many messages match to run this filter here.',
+    );
+  }
 
   /// Google answers a filter identical to an existing one with a 400 whose
   /// message is "Filter already exists".

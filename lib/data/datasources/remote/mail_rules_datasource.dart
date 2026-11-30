@@ -32,3 +32,19 @@ abstract interface class MailRulesDatasource {
   /// [MailRuleCapabilities.ordered].
   Future<void> reorderMailRules(Map<String, int> sequences);
 }
+
+/// Finds which messages already in a folder a rule matches, by asking the
+/// provider to evaluate the rule's own criteria — for "Run now" where the
+/// criteria are a search language the app would otherwise have to
+/// re-implement (Gmail). A provider without this has its rules matched by
+/// `MailRuleMatcher` instead.
+abstract interface class MailRuleSearchDatasource {
+  /// Ids of the messages in [folderId] received on or after [since] that
+  /// [rule]'s criteria match. Complete or a throw — never a partial set, since
+  /// a truncated answer would read as "nothing else matched".
+  Future<Set<String>> searchMailRuleMatches(
+    MailRule rule, {
+    required String folderId,
+    required DateTime since,
+  });
+}

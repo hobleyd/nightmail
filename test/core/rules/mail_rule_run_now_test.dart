@@ -110,52 +110,43 @@ void main() {
       );
     });
 
-    test('refuses an attachment test on Gmail, whose rows never say', () {
-      final rule = _rule(
-        [_moveToNews],
-        conditions: const [
-          MailRuleCondition(MailRuleConditionKind.hasAttachments),
-        ],
-      );
-      expect(MailRuleRunNow.unavailableReason(rule), isNull);
-      expect(MailRuleRunNow.unavailableReason(rule, google: true), isNotNull);
-    });
-
-    test('refuses Gmail search operators it would search for literally', () {
-      for (final value in [
-        '(alice@example.com OR bob@example.com)',
-        'list:announce',
-        '"weekly digest"',
-        '-noreply',
-        'alice AND bob',
+    test('allows any Gmail condition — Gmail\'s own search judges it', () {
+      for (final c in const [
+        MailRuleCondition(MailRuleConditionKind.hasAttachments),
+        MailRuleCondition(
+          MailRuleConditionKind.bodyOrSubjectContains,
+          values: ['invoice'],
+        ),
+        MailRuleCondition(
+          MailRuleConditionKind.senderContains,
+          values: ['(alice@example.com OR bob@example.com) -noreply'],
+        ),
       ]) {
-        final rule = _rule(
-          [_moveToNews],
-          conditions: [
-            MailRuleCondition(
-              MailRuleConditionKind.senderContains,
-              values: [value],
-            ),
-          ],
-        );
         expect(
-          MailRuleRunNow.unavailableReason(rule, google: true),
-          isNotNull,
-          reason: value,
+          MailRuleRunNow.unavailableReason(
+            _rule([_moveToNews], conditions: [c]),
+            google: true,
+          ),
+          isNull,
+          reason: c.kind.name,
         );
       }
-      // Plain words and addresses are fine — and so is an IMAP rule, whose
-      // values are never search text.
-      final plain = _rule(
-        [_moveToNews],
-        conditions: const [
-          MailRuleCondition(
-            MailRuleConditionKind.senderContains,
-            values: ['jira@herrontoddwhite.atlassian.net', 'Bec Halse'],
+      // A Gmail "doesn't have" too.
+      expect(
+        MailRuleRunNow.unavailableReason(
+          _rule(
+            [_moveToNews],
+            exceptions: const [
+              MailRuleCondition(
+                MailRuleConditionKind.bodyOrSubjectContains,
+                values: ['unsubscribe'],
+              ),
+            ],
           ),
-        ],
+          google: true,
+        ),
+        isNull,
       );
-      expect(MailRuleRunNow.unavailableReason(plain, google: true), isNull);
     });
 
     test('refuses a rule with parts it does not model — they are not in it',
@@ -244,7 +235,7 @@ void main() {
       expect(plan.matchedIds, ['a']);
     });
 
-    test('a decoded Gmail OR-list matches either sender (30 Nov 2026)', () {
+    test('the Jira filter moves the Jira email Gmail matched (30 Nov 2026)', () {
       // Jira puts the actor's name on the sender, not "Jira".
       final jira = Email(
         id: 'jira',
@@ -280,9 +271,42 @@ void main() {
         folderId: 'INBOX',
         matcher: matcher,
         google: true,
+        // What Gmail answered for the filter's search on 30 Nov 2026.
+        providerMatches: {'jira'},
       );
       expect(plan.matchedIds, ['jira']);
       expect(plan.moveToFolderId, 'Label_3147959454143028572');
+    });
+
+    test('a Gmail run acts on exactly what Gmail matched', () {
+      // The local matcher would match both rows; Gmail's answer decides, and
+      // a matched id the list does not hold (or not in this folder) is left.
+      final plan = MailRuleRunNow.plan(
+        _rule([_moveToNews]),
+        [
+          _email('a', folderId: 'INBOX'),
+          _email('b', folderId: 'INBOX'),
+          _email('c', folderId: 'SENT'),
+        ],
+        folderId: 'INBOX',
+        matcher: matcher,
+        google: true,
+        providerMatches: {'b', 'c', 'not-loaded'},
+      );
+      expect(plan.matchedIds, ['b']);
+    });
+
+    test('a Gmail run without Gmail\'s answer is a programming error', () {
+      expect(
+        () => MailRuleRunNow.plan(
+          _rule([_moveToNews]),
+          [_email('a')],
+          folderId: 'inbox',
+          matcher: matcher,
+          google: true,
+        ),
+        throwsArgumentError,
+      );
     });
 
     test('plans nothing for a rule it cannot run', () {

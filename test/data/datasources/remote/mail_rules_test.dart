@@ -313,6 +313,30 @@ void main() {
       });
     });
 
+    test('the search query is the filter as Gmail prints it', () {
+      final rule = GmailFilterCodec.decode(const {
+        'criteria': {
+          'from': 'info@e.atlassian.com OR jira@herrontoddwhite.atlassian.net',
+          'to': 'me@example.com',
+          'subject': 'weekly report',
+          'query': 'list:announce {invoice receipt}',
+          'negatedQuery': 'unsubscribe "do not reply"',
+          'hasAttachment': true,
+        },
+        'action': {
+          'removeLabelIds': ['INBOX'],
+        },
+      });
+
+      expect(
+        GmailFilterCodec.searchQuery(rule),
+        'from:(info@e.atlassian.com OR jira@herrontoddwhite.atlassian.net) '
+        'to:(me@example.com) subject:(weekly report) '
+        '(list:announce {invoice receipt}) '
+        '-{unsubscribe "do not reply"} has:attachment',
+      );
+    });
+
     test('a forward, a size test or a category is unsupported', () {
       for (final filter in [
         {
@@ -444,6 +468,83 @@ void main() {
           ),
         ),
       );
+    });
+
+    group('searchMailRuleMatches', () {
+      Map<String, dynamic> params(Invocation i) =>
+          i.namedArguments[#queryParameters] as Map<String, dynamic>;
+
+      test('asks Gmail for the filter\'s search in the folder, every page',
+          () async {
+        final calls = <Map<String, dynamic>>[];
+        when(dio.get<Map<String, dynamic>>(
+          '/users/me/messages',
+          queryParameters: anyNamed('queryParameters'),
+        )).thenAnswer((i) async {
+          final p = params(i);
+          calls.add(p);
+          return ok(<String, dynamic>{
+            if (p['pageToken'] == null) ...{
+              'messages': [
+                {'id': 'm1', 'threadId': 't1'},
+              ],
+              'nextPageToken': 'next',
+            } else
+              'messages': [
+                {'id': 'm2', 'threadId': 't2'},
+              ],
+          });
+        });
+
+        final ids = await datasource.searchMailRuleMatches(
+          rule,
+          folderId: 'INBOX',
+          since: DateTime(2026, 11, 20, 9),
+        );
+
+        expect(ids, {'m1', 'm2'});
+        expect(calls, hasLength(2));
+        expect(calls.first['q'], 'from:(x@example.com) after:2026/11/18');
+        expect(calls.first['labelIds'], 'INBOX');
+        expect(calls.last['pageToken'], 'next');
+      });
+
+      test('a search with no hits answers {} and reads as none', () async {
+        when(dio.get<Map<String, dynamic>>(
+          '/users/me/messages',
+          queryParameters: anyNamed('queryParameters'),
+        )).thenAnswer((_) async => ok(<String, dynamic>{}));
+
+        expect(
+          await datasource.searchMailRuleMatches(
+            rule,
+            folderId: 'INBOX',
+            since: DateTime(2026, 11, 20),
+          ),
+          isEmpty,
+        );
+      });
+
+      test('throws rather than answer a truncated set', () async {
+        when(dio.get<Map<String, dynamic>>(
+          '/users/me/messages',
+          queryParameters: anyNamed('queryParameters'),
+        )).thenAnswer((_) async => ok(<String, dynamic>{
+              'messages': [
+                {'id': 'm', 'threadId': 't'},
+              ],
+              'nextPageToken': 'more',
+            }));
+
+        await expectLater(
+          datasource.searchMailRuleMatches(
+            rule,
+            folderId: 'INBOX',
+            since: DateTime(2026, 11, 20),
+          ),
+          throwsA(isA<ServerException>()),
+        );
+      });
     });
 
     test('a mailbox with no filters answers {} and reads as none', () async {

@@ -32,8 +32,11 @@ class MailRuleRunPlan {
 /// for one already saved. No provider runs a rule on demand
 /// (Graph has no such call, and Gmail's "apply to matching conversations" is
 /// its own client doing a search and a relabel), so the app decides which
-/// messages match, with the same [MailRuleMatcher] its IMAP rules use, and
-/// acts through the mail list. See `docs/claude/mail-rules.md`.
+/// messages match and acts through the mail list. Graph and IMAP rules are
+/// matched with the same [MailRuleMatcher] the IMAP rules use; a Gmail
+/// filter's criteria are Gmail search text, so Gmail itself is asked which
+/// messages they match (`FindMailRuleMatches`) and every operator it knows is
+/// honoured. See `docs/claude/mail-rules.md`.
 ///
 /// Only what can be decided and done faithfully is offered: a test the
 /// matcher cannot evaluate answers false, which as an *exception* would make
@@ -60,7 +63,8 @@ class MailRuleRunNow {
   };
 
   /// Why [rule] cannot be run over existing mail, or null when it can.
-  /// [google] for a Gmail account, whose rows say less.
+  /// [google] for a Gmail account, whose filters Gmail's own search matches,
+  /// so any condition it can hold can be run.
   static String? unavailableReason(MailRule rule, {bool google = false}) {
     final noun = google ? 'filter' : 'rule';
     // What the entity does not model is not in [rule] at all — a lost
@@ -81,28 +85,19 @@ class MailRuleRunNow {
       return 'A $noun that forwards runs on new mail only — run now, it '
           'would send old mail on to other people.';
     }
-    if (kinds.any(
-      (k) =>
-          k == MailRuleConditionKind.bodyContains ||
-          k == MailRuleConditionKind.bodyOrSubjectContains,
-    )) {
-      return 'A $noun that looks at the message text runs on new mail only.';
-    }
-    // Gmail lists with format=metadata, which carries no MIME parts, so its
-    // rows never say they have attachments; the test would match nothing.
-    if (!kinds.every(conditions.contains) ||
-        (google && kinds.contains(MailRuleConditionKind.hasAttachments))) {
-      return 'This $noun tests something NightMail cannot check itself, so '
-          'it runs on new mail only.';
-    }
-    // A Gmail criterion is search text, and the codec splits only a plain
-    // `a OR b` list into values. Grouping, quotes, negation, AND or an
-    // `operator:` left in a value would be searched for literally and match
-    // nothing — a run that silently does nothing while the filter works.
-    if (google &&
-        rule.conditions.any((c) => c.values.any(_hasGmailSearchOperators))) {
-      return 'This filter uses Gmail search operators NightMail cannot check '
-          'itself, so it runs on new mail only.';
+    if (!google) {
+      if (kinds.any(
+        (k) =>
+            k == MailRuleConditionKind.bodyContains ||
+            k == MailRuleConditionKind.bodyOrSubjectContains,
+      )) {
+        return 'A $noun that looks at the message text runs on new mail '
+            'only.';
+      }
+      if (!kinds.every(conditions.contains)) {
+        return 'This $noun tests something NightMail cannot check itself, '
+            'so it runs on new mail only.';
+      }
     }
     if (!actionKinds.every(actions.contains)) {
       return 'Only moving, deleting and marking read can be run on mail '
@@ -118,13 +113,21 @@ class MailRuleRunNow {
   /// that are themselves in [folderId] are considered: the list also shows a
   /// thread's copies from other folders (Sent above all), and a rule run on
   /// this folder must not move those.
+  ///
+  /// For Gmail ([google]) the match is [providerMatches], the ids Gmail's
+  /// search returned for the filter's criteria; it is required there, and
+  /// [matcher] is not consulted.
   static MailRuleRunPlan plan(
     MailRule rule,
     Iterable<Email> emails, {
     required String folderId,
     required MailRuleMatcher matcher,
     bool google = false,
+    Set<String>? providerMatches,
   }) {
+    if (google && providerMatches == null) {
+      throw ArgumentError('A Gmail filter is matched by Gmail search');
+    }
     if (unavailableReason(rule, google: google) != null) {
       return const MailRuleRunPlan();
     }
@@ -134,7 +137,9 @@ class MailRuleRunNow {
       for (final e in emails)
         if (e.isMovableFrom(folderId) &&
             seen.add(e.id) &&
-            matcher.matches(enabled, e))
+            (providerMatches != null
+                ? providerMatches.contains(e.id)
+                : matcher.matches(enabled, e)))
           e,
     ];
     // The first move or delete the rule names wins, as when it runs on new
@@ -167,12 +172,3 @@ class MailRuleRunNow {
     );
   }
 }
-
-/// Gmail search syntax beyond plain words: grouping, quotes, negation, `OR` /
-/// `AND`, and `operator:` prefixes.
-final _gmailSearchOperators = RegExp(
-  r'''[(){}"]|(^|\s)-|\b(OR|AND)\b|(^|\s)[a-z]+:''',
-);
-
-bool _hasGmailSearchOperators(String value) =>
-    _gmailSearchOperators.hasMatch(value.trim());

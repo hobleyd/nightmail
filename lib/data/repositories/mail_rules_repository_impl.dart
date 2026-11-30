@@ -208,6 +208,26 @@ class MailRulesRepositoryImpl implements MailRulesRepository {
     });
   }
 
+  @override
+  Future<Either<Failure, Set<String>>> findMailRuleMatches(
+    String accountId,
+    MailRule rule, {
+    required String folderId,
+    required DateTime since,
+  }) async {
+    final datasource = _datasourceFor(accountId);
+    if (datasource is! MailRuleSearchDatasource) {
+      return Left(_unsupported(accountId));
+    }
+    return _execute(
+      () => datasource.searchMailRuleMatches(
+        rule,
+        folderId: folderId,
+        since: since,
+      ),
+    );
+  }
+
   Account? _accountById(String accountId) => _accountManager.accounts
       .cast<Account?>()
       .firstWhere((a) => a?.id == accountId, orElse: () => null);

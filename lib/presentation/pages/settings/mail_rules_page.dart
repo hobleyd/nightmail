@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../domain/entities/email.dart';
 import '../../../domain/entities/email_folder.dart';
 import '../../../domain/entities/mail_rule.dart';
+import '../../../domain/usecases/mail_rules/find_mail_rule_matches.dart';
 import '../../../domain/usecases/mark_email_as_read.dart';
 import '../../../injection_container.dart';
 import '../../../infrastructure/accounts/account.dart';
@@ -468,12 +469,45 @@ Future<void> _runRuleOnFolder(
     );
     return;
   }
+  final google = account is GmailAccount;
+  // A Gmail filter's criteria are Gmail search text, so Gmail decides which
+  // rows match. Bounded by the oldest row the list holds, the only ones a run
+  // acts on. A failed search is reported as not run — never matched locally
+  // instead, which would judge the search text differently from the filter.
+  Set<String>? providerMatches;
+  final candidates = [
+    for (final e in state.emails)
+      if (e.isMovableFrom(folderId)) e,
+  ];
+  if (google && candidates.isNotEmpty) {
+    final since = candidates
+        .map((e) => e.receivedDateTime)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+    final found = await sl<FindMailRuleMatches>()(
+      FindMailRuleMatchesParams(
+        accountId: account.id,
+        rule: rule,
+        folderId: folderId,
+        since: since,
+      ),
+    );
+    final failure = found.getLeft().toNullable();
+    if (failure != null) {
+      report(
+        '${justSaved ? 'Rule saved, but it' : 'The rule'} was not run on '
+        '$folderName: ${failure.message}',
+      );
+      return;
+    }
+    providerMatches = found.getOrElse((_) => const {});
+  }
   final plan = MailRuleRunNow.plan(
     rule,
     state.emails,
     folderId: folderId,
     matcher: MailRuleMatcher(myAddresses: account.allAddresses),
-    google: account is GmailAccount,
+    google: google,
+    providerMatches: google ? providerMatches ?? const {} : null,
   );
   if (plan.isEmpty) {
     report(

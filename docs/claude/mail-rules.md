@@ -86,11 +86,27 @@ app does it:
   ([gmail-quota.md](gmail-quota.md)). The checkbox says older mail is left
   alone. Only rows that are themselves in the folder (`isMovableFrom`) — a
   thread's Sent copy listed beside its reply is not moved.
-- **Matched with `MailRuleMatcher`, so only what it can test is offered.** An
-  untestable condition answers false; as an *exception* that would make the
-  run act on more mail than the rule says. Body tests are refused too — a
-  list row has no body — and so is "has attachments" on Gmail, whose
-  `format=metadata` rows never say. The checkbox is disabled with the reason.
+- **Graph and IMAP: matched with `MailRuleMatcher`, so only what it can test
+  is offered.** An untestable condition answers false; as an *exception* that
+  would make the run act on more mail than the rule says. Body tests are
+  refused too — a list row has no body. The checkbox is disabled with the
+  reason.
+- **Gmail: matched by Gmail's own search, never locally.** A filter's
+  criteria are Gmail search text — braces, negation, `list:`, `has:`, body
+  words — and a re-implementation would judge them differently from the
+  filter (it did: a plain "a OR b" sender was searched for as one string and
+  matched nothing, 30 Nov 2026). `GmailFilterCodec.searchQuery` turns the
+  criteria into the query Gmail's filter screen prints (`from:(…)`,
+  `-{…}` for "Doesn't have" — any term excludes; `-(…)` would need all of
+  them, checked on the HTW mailbox), and `FindMailRuleMatches` runs it as
+  `messages.list` with `labelIds` = the folder and `after:` two days before
+  the oldest loaded row (a date: epoch seconds matched nothing). 5 units a
+  page of 500; all pages are followed, and more than 10 throws rather than
+  answer a truncated set. Only loaded rows Gmail returned are acted on. A
+  failed search reports the run as not done — it never falls back to the
+  local matcher. Every Gmail condition can therefore be run; a filter with
+  parts the entity does not model (size) is still refused, since the dropped
+  part would widen the search.
 - **Only move, delete and mark read** — what the mail list already does,
   through its own events so rows leave at once and the outbox carries the
   change. **Never forward**: that would send old mail on to other people.
@@ -117,13 +133,9 @@ app does it:
   untouched filter writes back byte-for-byte. Several values are ORed, with
   multi-word ones bracketed. The editor separates alternatives with `;`
   (Outlook's separator) because commas occur inside phrases.
-- **…except a plain `a OR b` list, which decodes as its alternatives** —
-  only when re-joining them gives exactly the stored text, so the round trip
-  still holds. Kept whole, Run now searched for "info@e.atlassian.com OR
-  jira@…" as one substring of the sender and matched nothing, while Gmail
-  filtered new mail on it (30 Nov 2026). Any other search syntax left in a
-  value (brackets, quotes, `-`, `AND`, `from:`) makes Run now refuse the
-  filter with a reason rather than silently match nothing.
+- **…except a plain `a OR b` list, which decodes as its alternatives** so
+  the editor shows them as separate values — only when re-joining them gives
+  exactly the stored text, so the round trip still holds.
 - **No forwarding.** Gmail forwards only to an address verified under
   Settings > Forwarding; that flow is not built, so forward is not offered and
   a filter that forwards is view-only.

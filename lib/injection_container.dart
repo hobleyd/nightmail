@@ -131,6 +131,7 @@ import 'domain/usecases/set_out_of_office.dart';
 import 'domain/repositories/out_of_office_repository.dart';
 import 'domain/repositories/mail_rules_repository.dart';
 import 'domain/usecases/mail_rules/delete_mail_rule.dart';
+import 'domain/usecases/mail_rules/find_mail_rule_matches.dart';
 import 'domain/usecases/mail_rules/get_mail_rule_folders.dart';
 import 'domain/usecases/mail_rules/get_mail_rules.dart';
 import 'domain/usecases/mail_rules/reorder_mail_rules.dart';
@@ -532,6 +533,9 @@ Future<void> configureDependencies() async {
   sl.registerLazySingleton(() => GetMailRuleFolders(sl<MailRulesRepository>()));
   sl.registerLazySingleton(() => SaveMailRule(sl<MailRulesRepository>()));
   sl.registerLazySingleton(() => DeleteMailRule(sl<MailRulesRepository>()));
+  sl.registerLazySingleton(
+    () => FindMailRuleMatches(sl<MailRulesRepository>()),
+  );
   sl.registerLazySingleton(() => SetMailRuleEnabled(sl<MailRulesRepository>()));
   sl.registerLazySingleton(() => ReorderMailRules(sl<MailRulesRepository>()));
   sl.registerLazySingleton(() => MoveFolder(sl<EmailRepository>()));

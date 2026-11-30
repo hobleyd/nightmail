@@ -41,4 +41,16 @@ abstract interface class MailRulesRepository {
     String accountId,
     Map<String, int> sequences,
   );
+
+  /// Ids of the messages in [folderId], received on or after [since], that
+  /// [rule] matches — judged by the provider, for running a rule over mail
+  /// already received. Only where the provider can evaluate its own criteria
+  /// (Gmail search); elsewhere [UnsupportedFailure], and the caller matches
+  /// locally with `MailRuleMatcher`.
+  Future<Either<Failure, Set<String>>> findMailRuleMatches(
+    String accountId,
+    MailRule rule, {
+    required String folderId,
+    required DateTime since,
+  });
 }

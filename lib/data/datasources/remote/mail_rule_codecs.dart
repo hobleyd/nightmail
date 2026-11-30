@@ -364,7 +364,35 @@ abstract final class GmailFilterCodec {
     );
   }
 
-  static Map<String, dynamic> encode(MailRule rule) {
+  static Map<String, dynamic> encode(MailRule rule) => {
+    'criteria': _criteria(rule),
+    'action': _encodeActions(rule),
+  };
+
+  /// The Gmail search a filter with [rule]'s criteria stands for, for running
+  /// it over mail already received (`MailRuleRunNow`). Gmail evaluates its own
+  /// syntax, so every operator a filter can hold — body words, `has:`,
+  /// `list:`, braces, negation — is judged exactly as the filter judges new
+  /// mail, rather than by a re-implementation of Gmail search here.
+  ///
+  /// Shaped the way Gmail's filter screen prints a filter: each field
+  /// bracketed after its operator, and "Doesn't have" as `-{…}`, which
+  /// excludes a message holding *any* of its terms (`-(…)` would need all of
+  /// them). Checked against the HTW mailbox on 30 Nov 2026. A rule with parts
+  /// the entity does not model must not reach here — a dropped size test
+  /// would widen the search.
+  static String searchQuery(MailRule rule) {
+    final criteria = _criteria(rule);
+    return [
+      for (final field in const ['from', 'to', 'subject'])
+        if (criteria[field] case final String v) '$field:($v)',
+      if (criteria['query'] case final String v) '($v)',
+      if (criteria['negatedQuery'] case final String v) '-{$v}',
+      if (criteria['hasAttachment'] == true) 'has:attachment',
+    ].join(' ');
+  }
+
+  static Map<String, dynamic> _criteria(MailRule rule) {
     final criteria = <String, dynamic>{};
     for (final c in rule.conditions) {
       final key = switch (c.kind) {
@@ -385,7 +413,10 @@ abstract final class GmailFilterCodec {
       }
       criteria['negatedQuery'] = _query(c.values);
     }
+    return criteria;
+  }
 
+  static Map<String, dynamic> _encodeActions(MailRule rule) {
     final add = <String>[];
     final remove = <String>[];
     for (final a in rule.actions) {
@@ -413,22 +444,15 @@ abstract final class GmailFilterCodec {
     }
 
     return {
-      'criteria': criteria,
-      'action': {
-        if (add.isNotEmpty) 'addLabelIds': add.toSet().toList(),
-        if (remove.isNotEmpty) 'removeLabelIds': remove.toSet().toList(),
-      },
+      if (add.isNotEmpty) 'addLabelIds': add.toSet().toList(),
+      if (remove.isNotEmpty) 'removeLabelIds': remove.toSet().toList(),
     };
   }
 
   /// A plain `a OR b` list as its alternatives, so the editor shows them as
-  /// separate values and Run now tests each one. Anything else stays one
-  /// verbatim value. Split only when [_query] writes the parts back as exactly
-  /// [text], so an untouched filter still round-trips byte for byte.
-  ///
-  /// Kept whole, "info@e.atlassian.com OR jira@…" was tested by Run now as a
-  /// single substring of the sender, " OR " included, and matched nothing
-  /// while Gmail itself filtered new mail on it (30 Nov 2026).
+  /// separate values. Anything else stays one verbatim value. Split only when
+  /// [_query] writes the parts back as exactly [text], so an untouched filter
+  /// still round-trips byte for byte.
   static List<String> _alternatives(String text) {
     final parts = text.split(' OR ');
     if (parts.length < 2 ||

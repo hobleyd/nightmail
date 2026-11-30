@@ -358,7 +358,15 @@ every message recipients see, so it is a product decision, not done here.
 **The format painter copies from the caret too** when nothing is selected, as
 Word does. Text in the editor's own colour paints no colour: that colour is
 the theme's, and dark mode's near-white would otherwise be written into the
-message.
+message. The editor's own font stack is skipped the same way; any other font
+family is painted.
+
+**The painter restyles a list item's number too.** A number or bullet is the
+`<li>`'s `::marker`, styled by the `<li>` — the inline `<font>`/`<b>` the
+commands wrap around the text never reach it, so painting a pasted Calibri
+list left its numbers in Calibri. `_paintListMarkers` puts the painted style
+inline on each `<li>` whose text the selection runs to the end of (Word's
+"the number follows the paragraph mark"). Checked in WKWebView only.
 
 ## Formatting As You Type
 

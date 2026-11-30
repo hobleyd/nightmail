@@ -659,7 +659,8 @@ function toggleFormatPainter() {
   // colour is the theme's: painting it would write dark mode's near-white
   // into the message as an explicit colour. `removeFormat` already puts the
   // target back to the default.
-  const color = cs.color === getComputedStyle(editor).color
+  const base = getComputedStyle(editor);
+  const color = cs.color === base.color
       ? null
       : cssColorToHex(cs.color);
   paintedFormat = {
@@ -668,6 +669,10 @@ function toggleFormatPainter() {
     underline: cs.textDecorationLine.indexOf('underline') !== -1,
     strike: cs.textDecorationLine.indexOf('line-through') !== -1,
     color: color,
+    // The editor's own stack is the default, like its colour: painting it
+    // would pin the theme's font into the message. `removeFormat` strips a
+    // <font face>, so the default comes back without it.
+    fontFamily: cs.fontFamily === base.fontFamily ? null : cs.fontFamily,
     fontSize: Math.round(parseFloat(cs.fontSize)),
   };
   document.getElementById('btn-format-painter').classList.add('active');
@@ -691,11 +696,42 @@ function applyPaintedFormat() {
   if (paintedFormat.underline) document.execCommand('underline', false, null);
   if (paintedFormat.strike) document.execCommand('strikeThrough', false, null);
   if (paintedFormat.color) document.execCommand('foreColor', false, paintedFormat.color);
+  if (paintedFormat.fontFamily) document.execCommand('fontName', false, paintedFormat.fontFamily);
   if (paintedFormat.fontSize) setFontSize(paintedFormat.fontSize);
+  if (sel.rangeCount) _paintListMarkers(sel.getRangeAt(0), paintedFormat);
 
   cancelFormatPainter();
   scheduleToolbarUpdate();
   scheduleChange();
+}
+
+// A list's numbers and bullets are the <li>'s ::marker, styled by the <li>
+// itself — the commands above only wrap the item's text in inline elements,
+// so the markers would keep the old (often pasted Word/Outlook) font, size
+// and colour. As in Word, where the number follows the paragraph mark, an
+// item's marker is painted when the selection reaches the end of the item.
+// The style goes inline on the <li>, which is what Outlook itself writes.
+function _paintListMarkers(range, fmt) {
+  editor.querySelectorAll('li').forEach(function(li) {
+    if (!range.intersectsNode(li)) return;
+    // Nothing but whitespace left in the item after the selection. (A
+    // boundary compare against the <li>'s own end would fail: the end of its
+    // last text node sorts before it.)
+    const rest = document.createRange();
+    rest.selectNodeContents(li);
+    if (li.contains(range.endContainer)) {
+      rest.setStart(range.endContainer, range.endOffset);
+      if (rest.toString().trim() !== '') return;
+    } else if (range.compareBoundaryPoints(Range.END_TO_END, rest) < 0) {
+      return;
+    }
+    li.style.fontWeight = fmt.bold ? 'bold' : '';
+    li.style.fontStyle = fmt.italic ? 'italic' : '';
+    li.style.color = fmt.color || '';
+    li.style.fontFamily = fmt.fontFamily || '';
+    li.style.fontSize = fmt.fontSize ? fmt.fontSize + 'px' : '';
+    if (!li.getAttribute('style')) li.removeAttribute('style');
+  });
 }
 
 function _maybeApplyFormatPainter() {

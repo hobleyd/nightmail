@@ -381,9 +381,14 @@ class _AgentChatPanelState extends State<AgentChatPanel> {
       ),
     );
 
+    // The kit draws every bubble with `Markdown(selectable: false)` and has
+    // no option to change it; its `markdownBuilder` hook would replace the
+    // streaming reveal too. A SelectionArea over the transcript makes the
+    // kit's plain RichText selectable — drag, Cmd+C, right-click Copy — and
+    // the input field keeps its own editable-text selection.
     return Theme(
       data: theme,
-      child: AiChatWidget(
+      child: SelectionArea(child: AiChatWidget(
         currentUser: _user,
         aiUser: _ai,
         controller: _chatController,
@@ -474,7 +479,7 @@ class _AgentChatPanelState extends State<AgentChatPanel> {
                     onPressed: onCancel,
                   ),
         ),
-      ),
+      )),
     );
   }
 }

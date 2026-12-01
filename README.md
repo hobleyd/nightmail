@@ -202,6 +202,8 @@ Settings → Accounts.
 - Click someone's avatar in a chat to call them: a Teams voice or video call on Microsoft 365, a Talk call that rings them on NightMail Server, a Slack huddle, or a Google Meet whose link is sent to them on Google Chat
 - Drop files on a chat conversation to send them straight away, one message each; a drop on an open thread replies in it
 - A chat you've just read stays in the Chat pane's unread list for 45 seconds, below the unread ones, so a quick follow-up is still one click away
+- New chat messages raise a notification (not for the chat already open in front of you), with a per-chat mute; on phones chat is checked in the background, as mail is
+- A video sent on Slack shows its preview frame with a play button; clicking it plays the video in Slack
 
 ### Contacts
 - Typeahead in the compose window drawing from three sources:

@@ -186,6 +186,8 @@ class ChatUnreadCubit extends Cubit<ChatUnreadState> {
       for (var i = 0; i < sources.length; i++) sources[i].id: chats[i],
     };
     if (_notifier case final notifier?) {
+      notifier.polling(
+          [for (final s in sources) if (!s.needsReconnect) s.id]);
       for (var i = 0; i < sources.length; i++) {
         // A refused workspace was not asked; its empty list says nothing.
         if (sources[i].needsReconnect) continue;

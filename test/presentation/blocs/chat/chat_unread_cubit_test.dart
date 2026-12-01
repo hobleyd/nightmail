@@ -7,6 +7,7 @@ import 'package:nightmail/domain/repositories/chat_repository.dart';
 import 'package:nightmail/infrastructure/accounts/account.dart';
 import 'package:nightmail/infrastructure/accounts/account_manager.dart';
 import 'package:nightmail/infrastructure/sync/change_stream_service.dart';
+import 'package:nightmail/presentation/blocs/chat/chat_notifier.dart';
 import 'package:nightmail/presentation/blocs/chat/chat_unread_cubit.dart';
 
 /// The Chat button's model: the systems, unread per system, and whether a
@@ -48,6 +49,67 @@ void main() {
     expect(c.state.total, 3);
     expect(c.state.unreadChats['slack:T1'], hasLength(2));
     expect(c.state.unreadIn('work'), 1);
+  });
+
+  group('notifications', () {
+    late List<ChatNotice> shown;
+    ChatNotifier notifier() => ChatNotifier(
+          notify: (n) async => shown.add(n),
+          enabled: () async => true,
+          mutes: ChatMutes(load: () async => {}, save: (_) async {}),
+          viewing: () async => {},
+        );
+
+    setUp(() => shown = []);
+
+    test('each poll feeds the notifier; only what is new notifies',
+        () async {
+      final unread = {'work': 1};
+      final c = ChatUnreadCubit(
+        accountManager: _Accounts(),
+        repository: _Repo(const [teams], unread, ChatKind.oneOnOne),
+        notifier: notifier(),
+      );
+      await c.refresh();
+      await pumpEventQueue();
+      expect(shown, isEmpty, reason: 'the first poll only seeds');
+      unread['work'] = 2;
+      await c.refresh();
+      await pumpEventQueue();
+      expect(shown.map((n) => n.conversation?.id), ['work-1']);
+    });
+
+    test('a workspace that needs reconnecting is not asked or seeded',
+        () async {
+      const refused = ChatSource(
+          id: 'slack:T2',
+          kind: ChatSourceKind.slack,
+          label: 'Slack · Old',
+          needsReconnect: true);
+      final c = ChatUnreadCubit(
+        accountManager: _Accounts(),
+        repository:
+            _Repo(const [teams, refused], {'slack:T2': 3}, ChatKind.space),
+        notifier: notifier(),
+      );
+      await c.refresh();
+      await c.refresh();
+      await pumpEventQueue();
+      expect(shown, isEmpty);
+    });
+
+    test('a tap points the pane at the system and prefers the live row',
+        () async {
+      final c = await cubit(const [teams, slack], unread: const {'slack:T1': 1});
+      const copy = ChatConversation(
+          id: 'slack:T1-0', kind: ChatKind.oneOnOne, title: 'From payload');
+      c.openFromNotification('slack:T1', copy);
+      expect(c.state.chosen, slack);
+      expect(c.openRequest.value?.conversation, copy);
+      final live = c.liveRow('slack:T1', copy);
+      expect(live.unread, isTrue, reason: 'opens at its first new message');
+      expect(live.title, 'Chat 0');
+    });
   });
 
   test('picking a system points the pane at it', () async {

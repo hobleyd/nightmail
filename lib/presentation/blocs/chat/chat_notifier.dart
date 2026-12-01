@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
+import '../../../core/platform/platform.dart';
+import '../../../core/platform/window_utils.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../domain/entities/chat.dart';
 
@@ -61,29 +63,55 @@ class ChatMutes extends ChangeNotifier {
   }
 }
 
-/// Which conversations this window is showing, so a notification is not
-/// raised for the chat the user is reading — the unread poll can see a
-/// message before the open conversation's own poll marks it read (and on a
-/// NightMail Server the change stream makes that the usual order).
+/// Which conversations are on screen, so a notification is not raised for
+/// the chat the user is reading — the unread poll can see a message before
+/// the open conversation's own poll marks it read (and on a NightMail Server
+/// the change stream makes that the usual order).
 ///
-/// Per isolate: the main window's [ChatNotifier] only knows the pane's
-/// conversation, not the chat window's.
+/// Each isolate records its own ([open], from `ChatConversationCubit`); the
+/// main window asks the chat window for its share ([everywhere]) rather than
+/// being told, so a window that closed cannot leave a stale answer behind.
 abstract final class ChatViewing {
   static final Map<Object, String> _open = {};
+
+  /// What the chat window answers [everywhere] with.
+  static const windowMethod = 'chatViewing';
 
   static void open(Object owner, String sourceId, String conversationKey) =>
       _open[owner] = ChatMutes.keyOf(sourceId, conversationKey);
 
   static void close(Object owner) => _open.remove(owner);
 
-  /// Showing it, with the app in front.
-  static bool isViewing(String sourceId, String conversationKey) {
-    if (!_open.containsValue(ChatMutes.keyOf(sourceId, conversationKey))) {
-      return false;
-    }
+  /// What this isolate shows, as `sourceId|key` — nothing while the app is
+  /// not in front.
+  static Set<String> here() {
     final s = WidgetsBinding.instance.lifecycleState;
-    return s == null || s == AppLifecycleState.resumed;
+    if (s != null && s != AppLifecycleState.resumed) return const {};
+    return {..._open.values};
   }
+
+  /// [here], and what the chat window shows.
+  static Future<Set<String>> everywhere() async {
+    final shown = here();
+    if (kIsWeb ||
+        !AppWindow.isMain ||
+        !(Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
+      return shown;
+    }
+    try {
+      final window = await findSubWindow(windowType);
+      final answer = await window
+          ?.invokeMethod<List<Object?>>(windowMethod)
+          .timeout(const Duration(seconds: 1));
+      return {...shown, ...?answer?.whereType<String>()};
+    } catch (_) {
+      return shown; // Closed meanwhile, or busy: nothing learned.
+    }
+  }
+
+  /// `ChatWindowTarget.windowType` — not imported: widgets depend on this
+  /// file, not the other way round.
+  static const windowType = 'chat';
 
   @visibleForTesting
   static void reset() => _open.clear();
@@ -121,15 +149,15 @@ class ChatNotifier {
     required this._notify,
     required this._enabled,
     required this._mutes,
-    bool Function(String sourceId, String conversationKey)? isViewing,
+    Future<Set<String>> Function()? viewing,
     DateTime Function()? clock,
-  })  : _isViewing = isViewing ?? ChatViewing.isViewing,
+  })  : _viewing = viewing ?? ChatViewing.everywhere,
         _clock = clock ?? DateTime.now;
 
   final Future<void> Function(ChatNotice) _notify;
   final Future<bool> Function() _enabled;
   final ChatMutes _mutes;
-  final bool Function(String, String) _isViewing;
+  final Future<Set<String>> Function() _viewing;
   final DateTime Function() _clock;
 
   /// More than this many in one system in one poll is one summary.
@@ -143,6 +171,23 @@ class ChatNotifier {
 
   /// The newest message last seen per `sourceId|key`.
   final _seen = <String, String>{};
+
+  /// The systems the last poll asked.
+  Set<String> _polled = const {};
+
+  /// Called once per poll, before [check], with the systems it asks. One
+  /// absent from the last poll (an account switched back to, a workspace
+  /// reconnected) is seeded afresh rather than announcing all that arrived
+  /// while it was away. Mutes are re-read too, so a bell showing one follows
+  /// a change made in the chat window.
+  void polling(Iterable<String> sourceIds) {
+    final now = {...sourceIds};
+    for (final id in now.difference(_polled)) {
+      _firstPoll.remove(id);
+    }
+    _polled = now;
+    unawaited(_mutes.reload().catchError((Object _) => const <String>{}));
+  }
 
   static String _signature(ChatConversation c) =>
       c.lastActivity?.toUtc().toIso8601String() ??
@@ -164,11 +209,15 @@ class ChatNotifier {
     _firstPoll[source.id] ??= _clock();
     if (fresh.isEmpty || !await _enabled()) return;
     final muted = await _mutes.reload();
-    final due = [
+    final candidates = [
       for (final c in fresh)
-        if (!muted.contains(ChatMutes.keyOf(source.id, c.key)) &&
-            !_isViewing(source.id, c.key))
-          c,
+        if (!muted.contains(ChatMutes.keyOf(source.id, c.key))) c,
+    ];
+    if (candidates.isEmpty) return;
+    final viewing = await _viewing();
+    final due = [
+      for (final c in candidates)
+        if (!viewing.contains(ChatMutes.keyOf(source.id, c.key))) c,
     ];
     if (due.isEmpty) return;
     if (due.length > maxSingles) {

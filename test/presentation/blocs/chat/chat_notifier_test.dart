@@ -43,7 +43,7 @@ void main() {
       notify: (n) async => shown.add(n),
       enabled: () async => enabled,
       mutes: mutes,
-      isViewing: (s, k) => viewing.contains(ChatMutes.keyOf(s, k)),
+      viewing: () async => viewing,
       clock: () => now,
     );
   });
@@ -136,6 +136,22 @@ void main() {
     expect(shown, hasLength(1));
     expect(shown.single.conversation, isNull);
     expect(shown.single.count, ChatNotifier.maxSingles + 1);
+  });
+
+  test('a system back after a poll without it is seeded afresh', () async {
+    notifier.polling(['acct']);
+    await notifier.check(teams, []);
+    notifier.polling([]); // switched to another account
+    now = t0.add(const Duration(hours: 1));
+    notifier.polling(['acct']); // and back
+    await notifier.check(
+        teams, [chat('a', t0.add(const Duration(minutes: 30)))]);
+    expect(shown, isEmpty);
+    await notifier.check(teams, [
+      chat('a', t0.add(const Duration(minutes: 30))),
+      chat('b', now),
+    ]);
+    expect(shown.map((n) => n.conversation?.id), ['b']);
   });
 
   test('turned off in Settings, nothing notifies', () async {

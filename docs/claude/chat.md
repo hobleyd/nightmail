@@ -403,13 +403,20 @@ the pane's bar and the chat window's header) mutes one.
   `groupKey` `chat_<source>`). More than `maxSingles` (3) in one system in
   one poll is one "N chats have new messages".
 - **Not for the chat on screen**: `ChatConversationCubit.onChange` records
-  what it shows in `ChatViewing`; nothing notifies for it while the app is
-  in front. Per isolate — the chat window's open chat is not known to the
-  main window, which can raise one banner before the window's read reaches
-  it.
+  what each isolate shows in `ChatViewing`; before notifying, the main
+  window asks the chat window for its share (`chatViewing` on the window's
+  method handler, 1 s timeout) — a pull, so a closed window cannot leave a
+  stale answer. Nothing notifies for a chat on screen while the app is in
+  front. On a NightMail Server this matters most: the `chat` signal
+  refreshes the unread poll before the open conversation's 10 s poll marks
+  the message read.
+- **A system that comes back is seeded afresh** (`ChatNotifier.polling`):
+  one absent from the previous poll — an account switched back to, a
+  workspace reconnected — records what is unread rather than announcing
+  everything that arrived while it was away.
 - **Mutes are on disk** (`chat_muted`, `sourceId|key` per line) and
-  re-read before every decision, because the chat window is another
-  isolate. A mute silences notifications only: the dot, bold rows and the
+  re-read every poll, because the chat window is another isolate (the
+  pane's bell follows a mute made there within a poll). A mute silences notifications only: the dot, bold rows and the
   unread list are unchanged. A removed account's mutes are left behind,
   inert.
 - **A tap** opens the Chat pane on that conversation (phones push the chat

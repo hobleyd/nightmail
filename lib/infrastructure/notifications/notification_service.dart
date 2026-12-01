@@ -513,9 +513,15 @@ class NotificationService {
             priority: Priority.high,
             groupKey: 'chat_$group',
           ),
+          // Chat only notifies while the app runs (no background poll), so
+          // the foreground banner is the whole feature on a phone.
           iOS: DarwinNotificationDetails(
             sound: 'default',
             threadIdentifier: 'chat_$group',
+            presentAlert: true,
+            presentBanner: true,
+            presentList: true,
+            presentSound: true,
           ),
           linux: const LinuxNotificationDetails(),
           windows: const WindowsNotificationDetails(),

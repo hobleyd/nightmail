@@ -22,6 +22,7 @@ import '../widgets/chat/chat_window_target.dart';
 import '../widgets/chat/chat_conversation_row.dart';
 import '../widgets/chat/chat_conversation_view.dart';
 import '../widgets/chat/chat_read_relay.dart';
+import '../blocs/chat/chat_notifier.dart';
 import '../widgets/chat/chat_mute_button.dart';
 import '../widgets/chat/chat_rename_dialog.dart';
 
@@ -122,6 +123,10 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
       final controller = await WindowController.fromCurrentEngine();
       await controller.setWindowMethodHandler((MethodCall call) async {
         if (ChatReadRelay.handle(call, sl<ChatRepository>())) return null;
+        // The main window's notifier: no banner for what is open here.
+        if (call.method == ChatViewing.windowMethod) {
+          return ChatViewing.here().toList();
+        }
         if (call.method == ChatWindowTarget.openMethod && mounted) {
           final target = ChatWindowTarget.fromJson(call.arguments);
           if (target != null) {

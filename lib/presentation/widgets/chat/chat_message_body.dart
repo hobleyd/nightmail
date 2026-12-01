@@ -264,6 +264,7 @@ class _ChatHtml {
                 width: double.tryParse(attrs['width'] ?? ''),
                 height: double.tryParse(attrs['height'] ?? ''),
                 videoHref: _safeHref(attrs['data-video-href']),
+                fullSrc: attrs['data-full-src'],
               ),
             ));
             atLineStart = false;
@@ -435,7 +436,8 @@ class _ChatEmojiImageState extends State<ChatEmojiImage> {
 }
 
 /// A picture in a message, at most [maxWidth] × [maxHeight]; tapping it opens
-/// it full size. Sized from the tag's own width and height while it loads, so
+/// it full size — [fullSrc] when the provider shows a thumbnail inline (Slack)
+/// — at its own size, or fitted to the window when it is bigger. Sized from the tag's own width and height while it loads, so
 /// the history does not jump; "[image]" when it cannot be fetched.
 ///
 /// With [videoHref] it is a video's poster frame (`data-video-href`): it
@@ -450,6 +452,7 @@ class ChatImage extends StatefulWidget {
     this.width,
     this.height,
     this.videoHref,
+    this.fullSrc,
   });
 
   final String src;
@@ -458,6 +461,9 @@ class ChatImage extends StatefulWidget {
   final double? width;
   final double? height;
   final String? videoHref;
+
+  /// The original picture (`data-full-src`) when [src] is a thumbnail.
+  final String? fullSrc;
 
   static const maxWidth = 320.0;
   static const maxHeight = 260.0;
@@ -485,27 +491,20 @@ class _ChatImageState extends State<ChatImage> {
   }
 
   void _open(Uint8List bytes) {
+    final w = widget.width, h = widget.height;
+    final full = widget.fullSrc;
+    final hasFull = full != null && full.isNotEmpty;
     showDialog<void>(
       context: context,
-      builder: (context) => Dialog(
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            InteractiveViewer(
-              maxScale: 6,
-              child: Image.memory(bytes, fit: BoxFit.contain),
-            ),
-            Positioned(
-              top: 4,
-              right: 4,
-              child: IconButton.filledTonal(
-                icon: const Icon(Icons.close, size: 18),
-                tooltip: 'Close',
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ),
-          ],
-        ),
+      builder: (context) => ChatImageViewer(
+        preview: bytes,
+        full: hasFull ? widget.load(full) : null,
+        // Beside a full-size source the tag's size is the original's (Slack's
+        // `original_w`/`_h`); otherwise it may be a display size, so the
+        // decoded image decides.
+        size: hasFull && w != null && h != null && w > 0 && h > 0
+            ? Size(w, h)
+            : null,
       ),
     );
   }
@@ -600,6 +599,88 @@ class _ChatImageState extends State<ChatImage> {
               onTap: () => _open(bytes),
               child: picture,
             ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A tapped picture: [preview] (the bytes already shown) until [full] arrives,
+/// at the picture's own size — [size] when the message gives it, else the
+/// decoded image's — shrunk to fit the window when it is bigger.
+class ChatImageViewer extends StatelessWidget {
+  const ChatImageViewer({
+    super.key,
+    required this.preview,
+    this.full,
+    this.size,
+  });
+
+  final Uint8List preview;
+  final Future<Uint8List?>? full;
+  final Size? size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      clipBehavior: Clip.antiAlias,
+      child: FutureBuilder<Uint8List?>(
+        future: full,
+        builder: (context, snap) {
+          final loading =
+              full != null && snap.connectionState != ConnectionState.done;
+          final bytes = snap.data ?? preview;
+          final size = this.size;
+          // Without a known size the image lays itself out at its own pixel
+          // size, keeping its aspect ratio inside the window. With one, the
+          // thumbnail stands in at the final size so nothing jumps.
+          final picture = Image.memory(
+            bytes,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+          );
+          Widget image = picture;
+          if (size != null) {
+            image = LayoutBuilder(builder: (context, box) {
+              final scale = [
+                1.0,
+                box.maxWidth / size.width,
+                box.maxHeight / size.height,
+              ].reduce((a, b) => a < b ? a : b);
+              return SizedBox(
+                width: size.width * scale,
+                height: size.height * scale,
+                child: picture,
+              );
+            });
+          }
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              InteractiveViewer(maxScale: 6, child: image),
+              if (loading)
+                const Positioned(
+                  left: 10,
+                  top: 10,
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton.filledTonal(
+                  icon: const Icon(Icons.close, size: 18),
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ],
           );
         },
       ),

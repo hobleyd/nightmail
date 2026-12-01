@@ -1266,7 +1266,16 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     for (final f in files.where(_isImage)) {
       final src = _imageSrc(f)!;
       final alt = _escape(f['name'] as String? ?? 'image');
-      out.write('<br><img src="${_escape(src)}" alt="$alt">');
+      // The thumbnail is at most 720px; tapping it opens the original, at
+      // its own size.
+      final full = f['url_private'] as String? ?? '';
+      final fullAttr = full.startsWith('https://') && full != src
+          ? ' data-full-src="${_escape(full)}"'
+          : '';
+      final w = (f['original_w'] as num?)?.toInt();
+      final h = (f['original_h'] as num?)?.toInt();
+      final size = w != null && h != null ? ' width="$w" height="$h"' : '';
+      out.write('<br><img src="${_escape(src)}" alt="$alt"$fullAttr$size>');
     }
     // A video is its poster frame; tapping it opens the file in Slack, which
     // plays it — NightMail has no player of its own.

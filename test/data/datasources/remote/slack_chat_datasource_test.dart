@@ -433,6 +433,8 @@ void main() {
                     'mimetype': 'image/png',
                     'thumb_720': 'https://files.slack.com/chart_720.png',
                     'url_private': 'https://files.slack.com/chart.png',
+                    'original_w': 2400,
+                    'original_h': 1200,
                   },
                 ],
               },
@@ -445,6 +447,9 @@ void main() {
       expect(body, contains('src="https://files.slack.com/moving.gif"'));
       expect(body, isNot(contains('still.png')));
       expect(body, contains('src="https://files.slack.com/chart_720.png"'));
+      // Tapping the thumbnail opens the original, at its size.
+      expect(body, contains('data-full-src="https://files.slack.com/chart.png" '
+          'width="2400" height="1200"'));
       expect(page.messages.single.attachmentNames, isEmpty);
     });
 

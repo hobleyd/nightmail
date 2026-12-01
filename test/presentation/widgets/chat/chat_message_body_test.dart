@@ -134,6 +134,62 @@ void main() {
     expect(find.byTooltip('Play clip.mp4'), findsOneWidget);
   });
 
+  testWidgets('tapping a thumbnail opens the original, fitted to the window',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final loaded = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatMessageBody(
+          html: '<img src="https://files.slack.com/thumb.png" alt="big.png" '
+              'data-full-src="https://files.slack.com/big.png" '
+              'width="4000" height="2000">',
+          style: const TextStyle(),
+          loadImage: (src) async {
+            loaded.add(src);
+            return _png;
+          },
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(loaded, ['https://files.slack.com/thumb.png']);
+    await tester.tap(find.byType(ChatImage));
+    await tester.pumpAndSettle();
+    expect(loaded.last, 'https://files.slack.com/big.png');
+    final viewer = find.byType(ChatImageViewer);
+    final shown = tester.getSize(find.descendant(
+        of: viewer, matching: find.byType(Image)));
+    // 4000×2000 into 1000×800 less the 16px inset: as wide as the window.
+    expect(shown, const Size(968, 484));
+  });
+
+  testWidgets('a smaller original opens at its own size', (tester) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatMessageBody(
+          html: '<img src="https://files.slack.com/thumb.png" alt="s.png" '
+              'data-full-src="https://files.slack.com/s.png" '
+              'width="600" height="400">',
+          style: const TextStyle(),
+          loadImage: (_) async => _png,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ChatImage));
+    await tester.pumpAndSettle();
+    expect(
+        tester.getSize(find.descendant(
+            of: find.byType(ChatImageViewer), matching: find.byType(Image))),
+        const Size(600, 400));
+  });
+
   testWidgets('a video link that is not http(s) is just a picture',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

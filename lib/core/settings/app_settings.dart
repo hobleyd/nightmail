@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 
@@ -110,6 +111,29 @@ class AppSettings {
     try {
       final file = await _file(_chatMutedFile);
       await file.writeAsString((muted.toList()..sort()).join('\n'));
+    } catch (_) {}
+  }
+
+  static const String _chatNotifiedFile = 'chat_notified.json';
+
+  /// What chat notifications have already been raised for (see
+  /// `ChatNotifier`) — shared by the foreground and the phones' background
+  /// job, so neither repeats the other.
+  Future<Map<String, Object?>> loadChatNotified() async {
+    try {
+      final file = await _file(_chatNotifiedFile);
+      if (await file.exists()) {
+        final json = jsonDecode(await file.readAsString());
+        if (json is Map<String, Object?>) return json;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> saveChatNotified(Map<String, Object?> record) async {
+    try {
+      final file = await _file(_chatNotifiedFile);
+      await file.writeAsString(jsonEncode(record));
     } catch (_) {}
   }
 

@@ -6,7 +6,11 @@ import 'package:workmanager/workmanager.dart';
 import '../../data/datasources/local/folder_local_datasource.dart';
 import '../../infrastructure/accounts/account_manager.dart';
 import '../../infrastructure/contacts/contact_cache_sync_service.dart';
+import '../../core/settings/app_settings.dart';
+import '../../domain/entities/chat.dart';
+import '../../domain/repositories/chat_repository.dart';
 import '../../infrastructure/notifications/calendar_reminder_service.dart';
+import '../../infrastructure/notifications/chat_notifier.dart';
 import '../../infrastructure/notifications/notification_service.dart';
 import '../../infrastructure/notifications/task_reminder_service.dart';
 import '../../injection_container.dart';
@@ -97,6 +101,9 @@ void _callbackDispatcher() {
 /// (a real registered plugin, reachable here) is used instead to surface new
 /// mail while the app is backgrounded.
 ///
+/// Then checks chat (Teams, Google Chat, NightMail Server, Slack) for new
+/// messages the same way the foreground does — see [_checkChat].
+///
 /// Also reconciles calendar reminders and due-task notifications for every
 /// account (see [CalendarReminderService] and [TaskReminderService]) on this
 /// same cycle, so reminders keep getting (re)scheduled — and tasks that fell
@@ -173,6 +180,14 @@ Future<void> _runBackgroundPoll() async {
   }
 
   try {
+    // Bounded: iOS gives a refresh task ~30 s, and the reminder passes below
+    // still have to run.
+    await _checkChat(accountManager).timeout(const Duration(seconds: 15));
+  } catch (_) {
+    // Same contract as the passes below; the next wake tries again.
+  }
+
+  try {
     await sl<CalendarReminderService>().reconcileAll();
   } catch (_) {
     // Never let a calendar failure break the mail-poll return-true/false
@@ -194,4 +209,36 @@ Future<void> _runBackgroundPoll() async {
   } catch (_) {
     // Same contract as the two passes above.
   }
+}
+
+/// New chat messages while the app is in the background — what the
+/// foreground's `ChatUnreadCubit` does every 60 s, once per wake, for every
+/// account's own chat (not only the active one's) and each Slack workspace.
+/// [ChatNotifier]'s record on disk is shared with the foreground, so a
+/// message announced here is not announced again on opening the app.
+Future<void> _checkChat(AccountManager accountManager) async {
+  final repo = sl<ChatRepository>();
+  final sources = <String, ChatSource>{};
+  for (final account in accountManager.accounts) {
+    try {
+      for (final s in await repo.sources(account.id)) {
+        if (!s.needsReconnect) sources[s.id] ??= s;
+      }
+    } catch (_) {}
+  }
+  if (sources.isEmpty) return;
+  final results = await Future.wait(sources.values.map((s) async {
+    try {
+      return (s, await repo.unreadConversations(s.id));
+    } catch (_) {
+      return (s, const <ChatConversation>[]);
+    }
+  }));
+  await ChatNotifier.fromServices(
+    settings: sl<AppSettings>(),
+    mutes: sl<ChatMutes>(),
+    notifications: sl<NotificationService>(),
+    // One poll per process: the record on disk decides.
+    seedsFirstPoll: false,
+  ).poll(results);
 }

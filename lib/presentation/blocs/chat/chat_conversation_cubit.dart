@@ -11,7 +11,7 @@ import '../../../core/error/failures.dart';
 import '../../../domain/entities/chat.dart';
 import '../../../domain/repositories/chat_repository.dart';
 import 'chat_drafts.dart';
-import 'chat_notifier.dart';
+import '../../../infrastructure/notifications/chat_notifier.dart';
 
 /// Someone the pane will chat with once the first message is sent — there is
 /// no one-on-one with them yet, and opening the pane must not make one (on a

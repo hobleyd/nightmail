@@ -8,7 +8,7 @@ import '../../../domain/entities/chat.dart';
 import '../../../domain/repositories/chat_repository.dart';
 import '../../../infrastructure/accounts/account_manager.dart';
 import '../../../infrastructure/sync/change_stream_service.dart';
-import 'chat_notifier.dart';
+import '../../../infrastructure/notifications/chat_notifier.dart';
 
 /// A notification tap asking the Chat pane to open [conversation] in
 /// [sourceId] (null: just that system — a summary notification). The pane
@@ -186,14 +186,12 @@ class ChatUnreadCubit extends Cubit<ChatUnreadState> {
       for (var i = 0; i < sources.length; i++) sources[i].id: chats[i],
     };
     if (_notifier case final notifier?) {
-      notifier.polling(
-          [for (final s in sources) if (!s.needsReconnect) s.id]);
-      for (var i = 0; i < sources.length; i++) {
-        // A refused workspace was not asked; its empty list says nothing.
-        if (sources[i].needsReconnect) continue;
-        unawaited(notifier.check(sources[i], chats[i]).catchError(
-            (Object e) => debugPrint('[Chat] notification failed: $e')));
-      }
+      // A refused workspace was not asked; its empty list says nothing.
+      unawaited(notifier.poll([
+        for (var i = 0; i < sources.length; i++)
+          if (!sources[i].needsReconnect) (sources[i], chats[i]),
+      ]).catchError(
+          (Object e) => debugPrint('[Chat] notification failed: $e')));
     }
     emit(ChatUnreadState(
       sources: sources,

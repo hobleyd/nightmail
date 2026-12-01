@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../injection_container.dart';
-import '../../blocs/chat/chat_notifier.dart';
+import '../../../infrastructure/notifications/chat_notifier.dart';
 import '../../../core/theme/app_colors.dart';
 
 /// The bell beside a conversation's name: mutes or unmutes its

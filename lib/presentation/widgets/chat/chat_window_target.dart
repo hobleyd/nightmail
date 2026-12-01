@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/platform/window_utils.dart';
 import '../../../domain/entities/chat.dart';
+import '../../../infrastructure/notifications/chat_notifier.dart';
 
 /// What the chat window should open on: a chat system (an account id or a
 /// `slack:{team}` id) and, when the Chat pane has one open, its
@@ -25,18 +26,7 @@ class ChatWindowTarget {
   static const argument = 'target';
   static const openMethod = 'openTarget';
 
-  Map<String, Object?> toJson() => {
-        'source': sourceId,
-        if (conversation case final c?)
-          'conversation': {
-            'id': c.id,
-            'kind': c.kind.name,
-            'title': c.title,
-            'teamId': ?c.teamId,
-            'teamName': ?c.teamName,
-            if (c.threaded) 'threaded': true,
-          },
-      };
+  Map<String, Object?> toJson() => chatTargetJson(sourceId, conversation);
 
   static ChatWindowTarget? fromJson(Object? json) {
     if (json is! Map) return null;

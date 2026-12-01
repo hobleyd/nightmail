@@ -7,7 +7,7 @@ import 'package:nightmail/domain/repositories/chat_repository.dart';
 import 'package:nightmail/infrastructure/accounts/account.dart';
 import 'package:nightmail/infrastructure/accounts/account_manager.dart';
 import 'package:nightmail/infrastructure/sync/change_stream_service.dart';
-import 'package:nightmail/presentation/blocs/chat/chat_notifier.dart';
+import 'package:nightmail/infrastructure/notifications/chat_notifier.dart';
 import 'package:nightmail/presentation/blocs/chat/chat_unread_cubit.dart';
 
 /// The Chat button's model: the systems, unread per system, and whether a
@@ -53,14 +53,20 @@ void main() {
 
   group('notifications', () {
     late List<ChatNotice> shown;
+    var record = <String, Object?>{};
     ChatNotifier notifier() => ChatNotifier(
           notify: (n) async => shown.add(n),
           enabled: () async => true,
           mutes: ChatMutes(load: () async => {}, save: (_) async {}),
+          load: () async => record,
+          save: (r) async => record = r,
           viewing: () async => {},
         );
 
-    setUp(() => shown = []);
+    setUp(() {
+      shown = [];
+      record = {};
+    });
 
     test('each poll feeds the notifier; only what is new notifies',
         () async {

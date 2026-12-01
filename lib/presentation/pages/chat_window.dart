@@ -22,7 +22,7 @@ import '../widgets/chat/chat_window_target.dart';
 import '../widgets/chat/chat_conversation_row.dart';
 import '../widgets/chat/chat_conversation_view.dart';
 import '../widgets/chat/chat_read_relay.dart';
-import '../blocs/chat/chat_notifier.dart';
+import '../../infrastructure/notifications/chat_notifier.dart';
 import '../widgets/chat/chat_mute_button.dart';
 import '../widgets/chat/chat_rename_dialog.dart';
 

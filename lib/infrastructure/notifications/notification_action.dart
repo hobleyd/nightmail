@@ -29,3 +29,11 @@ final class OpenTasksAction extends NotificationAction {
   OpenTasksAction({required this.accountId});
   final String accountId;
 }
+
+/// A new chat message. [target] is the chat window's target JSON
+/// (`ChatWindowTarget.toJson`: `source`, and `conversation` unless it is a
+/// summary of the system) — opaque here, read by the home page.
+final class OpenChatAction extends NotificationAction {
+  OpenChatAction({required this.target});
+  final Map<String, Object?> target;
+}

@@ -1,12 +1,24 @@
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../domain/entities/chat.dart';
 import '../../../domain/repositories/chat_repository.dart';
 import '../../../infrastructure/accounts/account_manager.dart';
 import '../../../infrastructure/sync/change_stream_service.dart';
+import 'chat_notifier.dart';
+
+/// A notification tap asking the Chat pane to open [conversation] in
+/// [sourceId] (null: just that system — a summary notification). The pane
+/// takes it once [sourceId] is among the systems it offers — after an
+/// account switch that is a refresh later.
+class ChatOpenRequest {
+  const ChatOpenRequest({required this.sourceId, this.conversation});
+  final String sourceId;
+  final ChatConversation? conversation;
+}
 
 /// What the Chat button shows: which chat systems it opens and how many
 /// unread chats each has.
@@ -75,11 +87,34 @@ class ChatUnreadCubit extends Cubit<ChatUnreadState> {
     required this._accountManager,
     required this._repository,
     this._changeSignals,
+    this._notifier,
   }) : super(const ChatUnreadState());
 
   final AccountManager _accountManager;
   final ChatRepository _repository;
   final Stream<ChangeSignal>? _changeSignals;
+
+  /// Raises a notification for a newly unread chat (not muted, not open).
+  final ChatNotifier? _notifier;
+
+  /// The latest notification tap for the pane; see [ChatOpenRequest].
+  final openRequest = ValueNotifier<ChatOpenRequest?>(null);
+
+  /// Points the pane at [sourceId] and asks it to open [conversation].
+  void openFromNotification(String sourceId, ChatConversation? conversation) {
+    choose(sourceId);
+    openRequest.value =
+        ChatOpenRequest(sourceId: sourceId, conversation: conversation);
+  }
+
+  /// [conversation] as the latest poll listed it, when it is unread there:
+  /// that copy carries the read marker, so a chat opened from a
+  /// notification starts at its first new message.
+  ChatConversation liveRow(String sourceId, ChatConversation conversation) =>
+      state.unreadChats[sourceId]
+          ?.where((u) => u.key == conversation.key)
+          .firstOrNull ??
+      conversation;
 
   static const pollInterval = Duration(seconds: 60);
 
@@ -150,6 +185,14 @@ class ChatUnreadCubit extends Cubit<ChatUnreadState> {
     final unreadChats = {
       for (var i = 0; i < sources.length; i++) sources[i].id: chats[i],
     };
+    if (_notifier case final notifier?) {
+      for (var i = 0; i < sources.length; i++) {
+        // A refused workspace was not asked; its empty list says nothing.
+        if (sources[i].needsReconnect) continue;
+        unawaited(notifier.check(sources[i], chats[i]).catchError(
+            (Object e) => debugPrint('[Chat] notification failed: $e')));
+      }
+    }
     emit(ChatUnreadState(
       sources: sources,
       chosenId: state.chosenId,
@@ -221,6 +264,7 @@ class ChatUnreadCubit extends Cubit<ChatUnreadState> {
 
   @override
   Future<void> close() {
+    openRequest.dispose();
     _timer?.cancel();
     _reads?.cancel();
     _readKeys?.cancel();

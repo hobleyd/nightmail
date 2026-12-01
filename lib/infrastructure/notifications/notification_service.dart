@@ -316,6 +316,11 @@ class NotificationService {
       } else if (type == 'tasksSummary') {
         final accountId = json['accountId'] as String?;
         if (accountId != null) return OpenTasksAction(accountId: accountId);
+      } else if (type == 'chat') {
+        final target = json['target'];
+        if (target is Map) {
+          return OpenChatAction(target: Map<String, Object?>.from(target));
+        }
       }
     } catch (_) {}
     return null;
@@ -393,6 +398,17 @@ class NotificationService {
         if (accountId != null) {
           _setAction(OpenTasksAction(accountId: accountId));
         }
+      case 'openChat':
+        final args = Map<String, dynamic>.from(call.arguments as Map);
+        final target = args['target'] as String?;
+        if (target == null) return;
+        try {
+          final json = jsonDecode(target);
+          if (json is Map) {
+            _setAction(
+                OpenChatAction(target: Map<String, Object?>.from(json)));
+          }
+        } catch (_) {}
     }
   }
 
@@ -454,6 +470,59 @@ class NotificationService {
       );
     } catch (e) {
       debugPrint('NotificationService.showEmailNotification failed: $e');
+    }
+  }
+
+  /// A new chat message (or a summary of several), raised by the main
+  /// window's unread poll (`ChatNotifier`). [id] is one per conversation, so
+  /// a newer message replaces its banner rather than stacking; [group] (the
+  /// chat system) stacks a system's chats together. [target] is the
+  /// chat-window target JSON a tap hands back as [OpenChatAction].
+  Future<void> showChatNotification({
+    required String id,
+    required String group,
+    required String title,
+    required String body,
+    required Map<String, Object?> target,
+  }) async {
+    if (Platform.isMacOS) {
+      try {
+        await _macChannel.invokeMethod<void>('showChatNotification', {
+          'id': id,
+          'group': group,
+          'title': title,
+          'body': body,
+          'target': jsonEncode(target),
+        });
+      } catch (_) {}
+      return;
+    }
+    await _initLocalNotifications();
+    try {
+      await _plugin?.show(
+        id: _idFor('chat::$id'),
+        title: title,
+        body: body,
+        payload: jsonEncode({'type': 'chat', 'target': target}),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            'chat',
+            'Chat Messages',
+            channelDescription: 'Notifies when a chat message arrives',
+            importance: Importance.high,
+            priority: Priority.high,
+            groupKey: 'chat_$group',
+          ),
+          iOS: DarwinNotificationDetails(
+            sound: 'default',
+            threadIdentifier: 'chat_$group',
+          ),
+          linux: const LinuxNotificationDetails(),
+          windows: const WindowsNotificationDetails(),
+        ),
+      );
+    } catch (e) {
+      debugPrint('NotificationService.showChatNotification failed: $e');
     }
   }
 

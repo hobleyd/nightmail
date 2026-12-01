@@ -380,6 +380,51 @@ account's recent chats is unread (`ChatUnreadCubit`, main window only).
   own read state, which this ignores. Needs `chat.users.readstate` — part of
   `chatScopes`, so a token from before it asks for consent again, once.
 
+## Notifications, and muting a chat or channel
+
+A new message in an unread chat raises an OS notification
+(`ChatNotifier`, fed by `ChatUnreadCubit.refresh` with each system's
+unread chats — so it rides the same 60 s poll and NightMail Server `chat`
+signal as the dot, main window only). Settings > General > **Chat
+notifications** (on by default, `AppSettings.chat_notifications`) turns
+them all off; the bell beside a conversation's name (`ChatMuteButton`, in
+the pane's bar and the chat window's header) mutes one.
+
+- **New means a newest-message time not seen before**
+  (`ChatConversation.lastActivity`, the server's; the preview only where a
+  listing has no time). The first poll of each system — launch, account
+  switch, a workspace connected — only records what is already unread. A
+  message older than that first poll (less `seedSlack`, 2 min of clock
+  skew) never notifies, so a first poll that failed (an empty list) does not
+  flood on the next. What was seen is never forgotten when a chat drops out
+  of a poll, so offline or a failed listing cannot repeat one.
+- **One banner per conversation**: the OS id is `sourceId|key`, so a newer
+  message replaces it; a system's chats stack (`threadIdentifier` /
+  `groupKey` `chat_<source>`). More than `maxSingles` (3) in one system in
+  one poll is one "N chats have new messages".
+- **Not for the chat on screen**: `ChatConversationCubit.onChange` records
+  what it shows in `ChatViewing`; nothing notifies for it while the app is
+  in front. Per isolate — the chat window's open chat is not known to the
+  main window, which can raise one banner before the window's read reaches
+  it.
+- **Mutes are on disk** (`chat_muted`, `sourceId|key` per line) and
+  re-read before every decision, because the chat window is another
+  isolate. A mute silences notifications only: the dot, bold rows and the
+  unread list are unchanged. A removed account's mutes are left behind,
+  inert.
+- **A tap** opens the Chat pane on that conversation (phones push the chat
+  screen; `requestMobileChatNav`), switching account first when it is
+  another account's own chat. It goes through
+  `ChatUnreadCubit.openFromNotification` → `openRequest`, which the pane
+  takes once that system is the one it shows (after an account switch,
+  a refresh later), preferring the live unread row so it opens at the
+  "New" line. The payload is `ChatWindowTarget` JSON; macOS's `didReceive`
+  needs its `chat` branch or a tap falls through to `openCalendarEvent`.
+- **What does not notify**: Teams channels (no per-user read state, never
+  unread); an account that is not the active one (only its systems are
+  polled — Slack workspaces are on every account); a phone with the app in
+  the background (no background chat poll).
+
 ## Search
 
 Microsoft 365: `POST /search/query` with `entityTypes: ['chatMessage']`,

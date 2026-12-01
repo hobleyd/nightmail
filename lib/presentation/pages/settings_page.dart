@@ -362,6 +362,8 @@ class _GeneralSection extends StatelessWidget {
         const _DeleteConfirmSetting(),
         const SizedBox(height: 12),
         const _KeepFoldersOfflineSetting(),
+        const SizedBox(height: 12),
+        const _ChatNotificationsSetting(),
         const SizedBox(height: 20),
         const _SlackSetting(),
       ],
@@ -708,6 +710,70 @@ class _KeepFoldersOfflineSettingState
                 setState(() => _value = val);
                 sl<AppSettings>().saveKeepFoldersOffline(val);
                 sl<FolderBackfillService>().setEnabled(val);
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// New-message notifications for chat (Teams, Google Chat, NightMail Server,
+/// Slack). One chat or channel is muted from the bell beside its name.
+class _ChatNotificationsSetting extends StatefulWidget {
+  const _ChatNotificationsSetting();
+
+  @override
+  State<_ChatNotificationsSetting> createState() =>
+      _ChatNotificationsSettingState();
+}
+
+class _ChatNotificationsSettingState
+    extends State<_ChatNotificationsSetting> {
+  bool _value = AppSettings.defaultChatNotifications;
+
+  @override
+  void initState() {
+    super.initState();
+    sl<AppSettings>().loadChatNotifications().then((v) {
+      if (mounted) setState(() => _value = v);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Chat notifications',
+                style: TextStyle(color: c.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Notifies you of new chat messages. To mute one chat or '
+                'channel, use the bell beside its name.',
+                style: TextStyle(color: c.textTertiary, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          width: 180,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Checkbox(
+              value: _value,
+              onChanged: (val) {
+                if (val == null) return;
+                setState(() => _value = val);
+                sl<AppSettings>().saveChatNotifications(val);
               },
             ),
           ),

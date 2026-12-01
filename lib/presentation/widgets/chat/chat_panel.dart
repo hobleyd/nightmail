@@ -20,6 +20,7 @@ import '../../blocs/chat/chat_unread_cubit.dart';
 import '../../blocs/email_detail/email_detail_bloc.dart';
 import '../../blocs/email_detail/email_detail_state.dart';
 import 'chat_conversation_view.dart';
+import 'chat_mute_button.dart';
 import 'chat_pane_search.dart';
 import 'chat_rename_dialog.dart';
 import 'chat_source_picker.dart';
@@ -119,9 +120,17 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
     String? chosen,
   })? _lastOpen;
 
+  late final ChatUnreadCubit _unreadCubit = context.read<ChatUnreadCubit>();
+
+  /// A notification tap's request arrived: rebuild, which takes it.
+  void _onOpenRequest() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    _unreadCubit.openRequest.addListener(_onOpenRequest);
     if (_lastOpen case final last?) {
       _chat = last.chat;
       _picked = last.picked;
@@ -140,6 +149,7 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
 
   @override
   void dispose() {
+    _unreadCubit.openRequest.removeListener(_onOpenRequest);
     _lastOpen = (
       chat: _chat,
       picked: _picked,
@@ -314,6 +324,24 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
     final unreadState = context.watch<ChatUnreadCubit>().state;
     final source = unreadState.chosen;
     final chatId = source?.id ?? account?.id;
+    // A notification tap: open its chat, held like an unread pick, once its
+    // system is the one shown (an account switch lands a refresh later).
+    final request = _unreadCubit.openRequest.value;
+    if (request != null && source?.id == request.sourceId) {
+      final asked = request.conversation;
+      _chat = asked == null
+          ? null
+          : _unreadCubit.liveRow(request.sourceId, asked);
+      _picked = null;
+      _held = asked != null;
+      _chatSourceId = request.sourceId;
+      _chatEmailId = email?.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_unreadCubit.openRequest.value == request) {
+          _unreadCubit.openRequest.value = null;
+        }
+      });
+    }
     final everyone =
         account == null ? const <ChatPerson>[] : candidatesFor(email, account);
     if (chatId != null) {
@@ -557,6 +585,23 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
                   letterSpacing: -0.2,
                 ),
               ),
+            ),
+            BlocBuilder<ChatConversationCubit, ChatConversationState>(
+              buildWhen: (a, b) =>
+                  a.accountId != b.accountId ||
+                  a.conversation?.key != b.conversation?.key,
+              builder: (context, state) {
+                final accountId = state.accountId;
+                final open = state.conversation;
+                return accountId == null || open == null
+                    ? const SizedBox.shrink()
+                    : ChatMuteButton(
+                        key: ValueKey('$accountId|${open.key}'),
+                        sourceId: accountId,
+                        conversationKey: open.key,
+                        size: touchIcon(15),
+                      );
+              },
             ),
             BlocBuilder<ChatConversationCubit, ChatConversationState>(
               buildWhen: (a, b) =>

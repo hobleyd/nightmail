@@ -83,6 +83,8 @@ import 'presentation/blocs/chat/chat_conversation_cubit.dart';
 import 'presentation/blocs/chat/chat_drafts.dart';
 import 'presentation/blocs/chat/chat_unread_cubit.dart';
 import 'presentation/blocs/chat/chat_list_cubit.dart';
+import 'presentation/blocs/chat/chat_notifier.dart';
+import 'presentation/widgets/chat/chat_notification.dart';
 import 'presentation/blocs/commitments/commitments_cubit.dart';
 import 'presentation/blocs/out_of_office/meeting_sweep_cubit.dart';
 import 'presentation/blocs/out_of_office/out_of_office_cubit.dart';
@@ -678,11 +680,19 @@ Future<void> configureDependencies() async {
       reminders: sl<TaskReminderService>(),
     ),
   );
+  sl.registerLazySingleton(() => ChatMutes.fromSettings(sl<AppSettings>()));
   sl.registerLazySingleton(
     () => ChatUnreadCubit(
       accountManager: sl<AccountManager>(),
       repository: sl<ChatRepository>(),
       changeSignals: sl<ChangeStreamService>().signals,
+      // Started only by the main window's HomePage, which owns the
+      // notification plugin.
+      notifier: ChatNotifier(
+        notify: (n) => showChatNotice(sl<NotificationService>(), n),
+        enabled: sl<AppSettings>().loadChatNotifications,
+        mutes: sl<ChatMutes>(),
+      ),
     ),
   );
 

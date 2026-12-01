@@ -100,6 +100,15 @@ class HomeCubit extends Cubit<HomeState> {
     emit(state.copyWith(mobileTasksNavRequested: false));
   }
 
+  /// Tells _MobileLayout to show the chat screen — a chat notification's tap.
+  void requestMobileChatNav() {
+    emit(state.copyWith(mobileChatNavRequested: true));
+  }
+
+  void clearMobileChatNavRequest() {
+    emit(state.copyWith(mobileChatNavRequested: false));
+  }
+
   void clearEmail() {
     emit(state.copyWith(clearEmail: true));
   }
@@ -148,6 +157,7 @@ class HomeState extends Equatable {
     this.notificationEmailId,
     this.mobileInboxNavRequested = false,
     this.mobileTasksNavRequested = false,
+    this.mobileChatNavRequested = false,
   });
 
   final String? selectedFolderId;
@@ -169,6 +179,9 @@ class HomeState extends Equatable {
   /// Set transiently by [HomeCubit.requestMobileTasksNav].
   final bool mobileTasksNavRequested;
 
+  /// Set transiently by [HomeCubit.requestMobileChatNav].
+  final bool mobileChatNavRequested;
+
   HomeState copyWith({
     String? selectedFolderId,
     String? selectedEmailId,
@@ -179,6 +192,7 @@ class HomeState extends Equatable {
     bool clearNotificationNav = false,
     bool? mobileInboxNavRequested,
     bool? mobileTasksNavRequested,
+    bool? mobileChatNavRequested,
   }) {
     return HomeState(
       selectedFolderId: selectedFolderId ?? this.selectedFolderId,
@@ -192,6 +206,8 @@ class HomeState extends Equatable {
           mobileInboxNavRequested ?? this.mobileInboxNavRequested,
       mobileTasksNavRequested:
           mobileTasksNavRequested ?? this.mobileTasksNavRequested,
+      mobileChatNavRequested:
+          mobileChatNavRequested ?? this.mobileChatNavRequested,
     );
   }
 
@@ -204,5 +220,6 @@ class HomeState extends Equatable {
         notificationEmailId,
         mobileInboxNavRequested,
         mobileTasksNavRequested,
+        mobileChatNavRequested,
       ];
 }

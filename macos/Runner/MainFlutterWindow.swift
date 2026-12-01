@@ -79,6 +79,9 @@ class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
       case "showTasksSummaryNotification":
         let args = call.arguments as? [String: Any] ?? [:]
         self.handleShowTasksSummaryNotification(args: args, result: result)
+      case "showChatNotification":
+        let args = call.arguments as? [String: Any] ?? [:]
+        self.handleShowChatNotification(args: args, result: result)
       case "scheduleReminder":
         let args = call.arguments as? [String: Any] ?? [:]
         self.handleScheduleReminder(args: args, result: result)
@@ -453,6 +456,34 @@ class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
     }
   }
 
+  /// A new chat message. One identifier per conversation, so a newer
+  /// message replaces its banner; a thread per chat system stacks them.
+  /// `target` is opaque JSON handed back to Dart on a tap.
+  private func handleShowChatNotification(args: [String: Any], result: @escaping FlutterResult) {
+    let id     = args["id"]     as? String ?? ""
+    let group  = args["group"]  as? String ?? ""
+    let title  = args["title"]  as? String ?? ""
+    let body   = args["body"]   as? String ?? ""
+    let target = args["target"] as? String ?? ""
+
+    let content              = UNMutableNotificationContent()
+    content.title            = title
+    content.body             = body
+    content.sound            = .default
+    content.threadIdentifier = "chat_\(group)"
+    content.userInfo         = ["type": "chat", "target": target]
+
+    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
+    let request = UNNotificationRequest(
+      identifier: "chat_\(id)",
+      content: content,
+      trigger: trigger
+    )
+    UNUserNotificationCenter.current().add(request) { _ in
+      DispatchQueue.main.async { result(nil) }
+    }
+  }
+
   // Called when a notification is delivered while the app is in the foreground.
   func userNotificationCenter(
     _ center: UNUserNotificationCenter,
@@ -546,6 +577,12 @@ class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
         "openTasks",
         arguments: ["accountId": accountId]
       )
+    } else if type == "chat" {
+      let target = userInfo["target"] as? String ?? ""
+      mainNotificationChannel?.invokeMethod(
+        "openChat",
+        arguments: ["target": target]
+      )
     } else {
       // Calendar reminder tap (or legacy notification without a type).
       let eventId  = userInfo["eventId"]  as? String ?? ""
@@ -619,6 +656,9 @@ class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
       case "showTasksSummaryNotification":
         let args = call.arguments as? [String: Any] ?? [:]
         self.handleShowTasksSummaryNotification(args: args, result: result)
+      case "showChatNotification":
+        let args = call.arguments as? [String: Any] ?? [:]
+        self.handleShowChatNotification(args: args, result: result)
       case "scheduleReminder":
         let args = call.arguments as? [String: Any] ?? [:]
         self.handleScheduleReminder(args: args, result: result)

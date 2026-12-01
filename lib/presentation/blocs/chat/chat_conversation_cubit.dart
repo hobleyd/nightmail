@@ -11,6 +11,7 @@ import '../../../core/error/failures.dart';
 import '../../../domain/entities/chat.dart';
 import '../../../domain/repositories/chat_repository.dart';
 import 'chat_drafts.dart';
+import 'chat_notifier.dart';
 
 /// Someone the pane will chat with once the first message is sent — there is
 /// no one-on-one with them yet, and opening the pane must not make one (on a
@@ -1251,8 +1252,23 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         _ => f.message,
       };
 
+  /// What this cubit shows is what [ChatViewing] says this window is
+  /// reading: no notification for it while the app is in front.
+  @override
+  void onChange(Change<ChatConversationState> change) {
+    super.onChange(change);
+    final accountId = change.nextState.accountId;
+    final conversation = change.nextState.conversation;
+    if (accountId != null && conversation != null) {
+      ChatViewing.open(this, accountId, conversation.key);
+    } else {
+      ChatViewing.close(this);
+    }
+  }
+
   @override
   Future<void> close() {
+    ChatViewing.close(this);
     _lifecycle?.dispose();
     _poll?.cancel();
     return super.close();

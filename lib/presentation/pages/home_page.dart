@@ -31,6 +31,7 @@ import '../blocs/calendar/calendar_event.dart';
 import '../blocs/calendar/calendar_state.dart';
 import '../blocs/tasks/overdue_tasks_cubit.dart';
 import '../blocs/chat/chat_unread_cubit.dart';
+import '../widgets/chat/chat_window_target.dart';
 import '../blocs/update/update_cubit.dart';
 import '../blocs/tasks/tasks_bloc.dart';
 import '../blocs/tasks/tasks_event.dart';
@@ -247,7 +248,49 @@ class _HomeViewState extends State<_HomeView> {
         _openTaskFromNotification(taskId, listId, accountId);
       case OpenTasksAction(:final accountId):
         _openTaskFromNotification(null, null, accountId);
+      case OpenChatAction(:final target):
+        _openChatFromNotification(target);
     }
+  }
+
+  /// A chat notification: the Chat pane on its system and conversation —
+  /// after switching account when it is another account's own chat (Slack
+  /// workspaces are offered on every account). Phones push the chat screen.
+  void _openChatFromNotification(Map<String, Object?> json) {
+    final target = ChatWindowTarget.fromJson(json);
+    if (target == null) return;
+
+    void show() {
+      context
+          .read<ChatUnreadCubit>()
+          .openFromNotification(target.sourceId, target.conversation);
+      final home = context.read<HomeCubit>();
+      if (MediaQuery.of(context).size.width < 600) {
+        home.requestMobileChatNav();
+      } else {
+        home.showChat();
+      }
+    }
+
+    final accountCubit = context.read<AccountCubit>();
+    final accountState = accountCubit.state;
+    if (accountState is AccountsLoaded) {
+      final idx =
+          accountState.accounts.indexWhere((a) => a.id == target.sourceId);
+      if (idx >= 0 && idx != accountState.activeIndex) {
+        accountCubit.switchToAccount(idx).then((_) {
+          if (!mounted) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) show();
+            });
+          });
+        });
+        return;
+      }
+    }
+    show();
   }
 
   void _openEmailFromNotification(String emailId, String accountId) {
@@ -599,6 +642,7 @@ abstract final class _MobileRoute {
   static const emailList = 'emailList';
   static const readingPane = 'readingPane';
   static const tasks = 'tasks';
+  static const chat = 'chat';
 
   /// The email list narrowed to one conversation, pushed over Tasks when a
   /// task's linked email is tapped, so Back from it returns to the tasks.
@@ -845,6 +889,7 @@ class _MobileLayoutState extends State<_MobileLayout> {
     final chatUnreadCubit = context.read<ChatUnreadCubit>();
     _nav?.push<void>(
       MaterialPageRoute(
+        settings: const RouteSettings(name: _MobileRoute.chat),
         fullscreenDialog: true,
         builder: (ctx) => Scaffold(
           body: SafeArea(
@@ -983,6 +1028,15 @@ class _MobileLayoutState extends State<_MobileLayout> {
                 (curr is! EmailListLoaded || curr.focusedThreadId == null),
             listener: (context, _) {
               if (_topRoute == _MobileRoute.thread) _nav?.pop();
+            },
+          ),
+          BlocListener<HomeCubit, HomeState>(
+            listenWhen: (prev, curr) =>
+                curr.mobileChatNavRequested && !prev.mobileChatNavRequested,
+            listener: (context, state) {
+              context.read<HomeCubit>().clearMobileChatNavRequest();
+              // Already showing: the pane takes the request itself.
+              if (_topRoute != _MobileRoute.chat) _openChat();
             },
           ),
           BlocListener<HomeCubit, HomeState>(

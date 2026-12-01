@@ -22,6 +22,7 @@ import '../widgets/chat/chat_window_target.dart';
 import '../widgets/chat/chat_conversation_row.dart';
 import '../widgets/chat/chat_conversation_view.dart';
 import '../widgets/chat/chat_read_relay.dart';
+import '../widgets/chat/chat_mute_button.dart';
 import '../widgets/chat/chat_rename_dialog.dart';
 
 /// The chat window, opened by double-clicking the Chat button: every chat
@@ -863,6 +864,13 @@ class _ConversationPane extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (state.accountId case final sourceId?)
+                      ChatMuteButton(
+                        key: ValueKey('$sourceId|${conversation.key}'),
+                        sourceId: sourceId,
+                        conversationKey: conversation.key,
+                        compact: true,
+                      ),
                     if (context.read<ChatConversationCubit>().canRename)
                       IconButton(
                         icon: Icon(Icons.edit_outlined,

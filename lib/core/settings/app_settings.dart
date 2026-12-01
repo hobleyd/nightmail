@@ -67,6 +67,52 @@ class AppSettings {
     } catch (_) {}
   }
 
+  static const bool defaultChatNotifications = true;
+  static const String _chatNotificationsFile = 'chat_notifications';
+  static const String _chatMutedFile = 'chat_muted';
+
+  /// Settings > General > "Notify me of new chat messages".
+  Future<bool> loadChatNotifications() async {
+    try {
+      final file = await _file(_chatNotificationsFile);
+      if (await file.exists()) {
+        return (await file.readAsString()).trim() == 'true';
+      }
+    } catch (_) {}
+    return defaultChatNotifications;
+  }
+
+  Future<void> saveChatNotifications(bool value) async {
+    try {
+      final file = await _file(_chatNotificationsFile);
+      await file.writeAsString('$value');
+    } catch (_) {}
+  }
+
+  /// Chats and channels muted for notifications, as `sourceId|key`
+  /// (`ChatMutes.keyOf`), one per line. A file rather than memory because
+  /// the chat window is its own isolate: a mute made there must reach the
+  /// main window's poll, which re-reads this on every pass.
+  Future<Set<String>> loadChatMuted() async {
+    try {
+      final file = await _file(_chatMutedFile);
+      if (await file.exists()) {
+        return {
+          for (final line in await file.readAsLines())
+            if (line.trim().isNotEmpty) line.trim(),
+        };
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> saveChatMuted(Set<String> muted) async {
+    try {
+      final file = await _file(_chatMutedFile);
+      await file.writeAsString((muted.toList()..sort()).join('\n'));
+    } catch (_) {}
+  }
+
   static const double defaultChatPaneSplit = 0.3;
   static const String _chatPaneSplitFile = 'chat_pane_split';
 

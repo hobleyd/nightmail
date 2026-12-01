@@ -267,4 +267,15 @@ class _FixedChatUnreadCubit extends Cubit<ChatUnreadState>
 
   @override
   Future<void> refresh() async {}
+
+  @override
+  final openRequest = ValueNotifier<ChatOpenRequest?>(null);
+
+  @override
+  void openFromNotification(
+      String sourceId, ChatConversation? conversation) {}
+
+  @override
+  ChatConversation liveRow(String sourceId, ChatConversation conversation) =>
+      conversation;
 }

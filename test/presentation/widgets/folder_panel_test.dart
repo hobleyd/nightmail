@@ -11,6 +11,7 @@ import 'package:mockito/mockito.dart';
 import 'package:nightmail/core/error/failures.dart';
 import 'package:nightmail/core/usecases/usecase.dart';
 import 'package:nightmail/data/datasources/local/migration_local_datasource.dart';
+import 'package:nightmail/domain/entities/chat.dart';
 import 'package:nightmail/domain/entities/email_folder.dart';
 import 'package:nightmail/domain/usecases/create_folder.dart';
 import 'package:nightmail/domain/usecases/delete_folder.dart';
@@ -1375,4 +1376,15 @@ class _FixedChatUnreadCubit extends Cubit<ChatUnreadState>
 
   @override
   Future<void> refresh() async {}
+
+  @override
+  final openRequest = ValueNotifier<ChatOpenRequest?>(null);
+
+  @override
+  void openFromNotification(
+      String sourceId, ChatConversation? conversation) {}
+
+  @override
+  ChatConversation liveRow(String sourceId, ChatConversation conversation) =>
+      conversation;
 }

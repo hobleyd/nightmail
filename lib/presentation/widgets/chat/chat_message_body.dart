@@ -263,6 +263,7 @@ class _ChatHtml {
                 alt: alt,
                 width: double.tryParse(attrs['width'] ?? ''),
                 height: double.tryParse(attrs['height'] ?? ''),
+                videoHref: _safeHref(attrs['data-video-href']),
               ),
             ));
             atLineStart = false;
@@ -436,6 +437,10 @@ class _ChatEmojiImageState extends State<ChatEmojiImage> {
 /// A picture in a message, at most [maxWidth] × [maxHeight]; tapping it opens
 /// it full size. Sized from the tag's own width and height while it loads, so
 /// the history does not jump; "[image]" when it cannot be fetched.
+///
+/// With [videoHref] it is a video's poster frame (`data-video-href`): it
+/// wears a play badge and a tap opens [videoHref] — the provider's own page
+/// plays it — instead of the picture.
 class ChatImage extends StatefulWidget {
   const ChatImage({
     super.key,
@@ -444,6 +449,7 @@ class ChatImage extends StatefulWidget {
     this.alt = '',
     this.width,
     this.height,
+    this.videoHref,
   });
 
   final String src;
@@ -451,6 +457,7 @@ class ChatImage extends StatefulWidget {
   final String alt;
   final double? width;
   final double? height;
+  final String? videoHref;
 
   static const maxWidth = 320.0;
   static const maxHeight = 260.0;
@@ -530,30 +537,68 @@ class _ChatImageState extends State<ChatImage> {
             );
           }
           final bytes = snap.data;
+          final video = widget.videoHref;
+          final kind = video != null ? 'video' : 'image';
           final missing = Text(
-            widget.alt.isNotEmpty ? '[image: ${widget.alt}]' : '[image]',
+            widget.alt.isNotEmpty ? '[$kind: ${widget.alt}]' : '[$kind]',
             style: TextStyle(fontSize: 12, color: scheme.onSurface.withAlpha(140)),
           );
-          if (bytes == null) return missing;
+          void play() =>
+              launchUrl(Uri.parse(video!), mode: LaunchMode.externalApplication);
+          if (bytes == null) {
+            if (video == null) return missing;
+            // No poster, but the video can still be opened.
+            return MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(onTap: play, child: missing),
+            );
+          }
+          final picture = ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: ChatImage.maxWidth,
+              maxHeight: ChatImage.maxHeight,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(
+                bytes,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => missing,
+              ),
+            ),
+          );
+          if (video != null) {
+            return Tooltip(
+              message: 'Play${widget.alt.isNotEmpty ? ' ${widget.alt}' : ''}',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: play,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      picture,
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: const BoxDecoration(
+                          color: Color(0x99000000),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.play_arrow_rounded,
+                            size: 32, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
           return MouseRegion(
             cursor: SystemMouseCursors.zoomIn,
             child: GestureDetector(
               onTap: () => _open(bytes),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: ChatImage.maxWidth,
-                  maxHeight: ChatImage.maxHeight,
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.memory(
-                    bytes,
-                    fit: BoxFit.contain,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => missing,
-                  ),
-                ),
-              ),
+              child: picture,
             ),
           );
         },

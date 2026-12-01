@@ -447,6 +447,47 @@ void main() {
       expect(body, contains('src="https://files.slack.com/chart_720.png"'));
       expect(page.messages.single.attachmentNames, isEmpty);
     });
+
+    test('an uploaded video shows its poster, linked to play it in Slack',
+        () async {
+      routes['conversations.history'] = (_) => {
+            'ok': true,
+            'messages': [
+              {
+                'ts': '1700000000.000400',
+                'user': 'UANN',
+                'text': '',
+                'files': [
+                  {
+                    'name': 'clip.mp4',
+                    'mimetype': 'video/mp4',
+                    'thumb_video': 'https://files.slack.com/clip_thumb.jpg',
+                    'thumb_video_w': 1280,
+                    'thumb_video_h': 720,
+                    'permalink': 'https://x.slack.com/files/UANN/F1/clip.mp4',
+                    'url_private': 'https://files.slack.com/clip.mp4',
+                  },
+                  {
+                    // No poster: still only a name.
+                    'name': 'old.mov',
+                    'mimetype': 'video/quicktime',
+                    'permalink': 'https://x.slack.com/files/UANN/F2/old.mov',
+                  },
+                ],
+              },
+            ],
+          };
+      routes['users.info'] = (_) => user('UANN', 'Ann');
+      final page = await datasource().messages(const ChatConversation(
+          id: 'C1', kind: ChatKind.space, title: '#general', threaded: true));
+      final m = page.messages.single;
+      expect(m.bodyHtml, contains('src="https://files.slack.com/clip_thumb.jpg"'));
+      expect(m.bodyHtml,
+          contains('data-video-href="https://x.slack.com/files/UANN/F1/clip.mp4"'));
+      expect(m.bodyHtml, contains('width="1280" height="720"'));
+      expect(m.bodyHtml, isNot(contains('old.mov')));
+      expect(m.attachmentNames, ['old.mov']);
+    });
   });
 
   group('mrkdwn', () {

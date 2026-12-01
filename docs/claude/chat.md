@@ -854,6 +854,14 @@ fetches anything itself, and without a loader an image reads "[image]".
   The URL is built whole (`baseUrl/media/…`): a resource name is base64 and
   can hold `//`, which Dio folds to `/` in a relative path. A GIF from Chat's
   own GIF search is `attachedGifs[].uri`, public https, fetched without it.
+- **Slack** uploads are `files[]`: a picture shows Slack's own thumbnail
+  (a GIF a rendition that moves). A **video** (`video/*` with a
+  `thumb_video` poster and a `permalink`) shows its poster as
+  `<img data-video-href="{permalink}">`; `ChatImage` puts a play badge on
+  it and a tap opens the permalink, where Slack plays it. NightMail has no
+  player: inline playback would need a video plugin streaming
+  `files.slack.com` with the workspace token. A video without a poster,
+  and any other file, stays a paperclip-and-name row (`attachmentNames`).
 - `fetchImageBytes` (`chat_images.dart`) asks with `Accept: image/*` (not
   the API client's JSON) and returns null for anything that is neither an
   `image/*` answer nor bytes that start like a picture (`looksLikeImage`:

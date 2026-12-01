@@ -114,6 +114,59 @@ void main() {
     expect(find.byType(Image), findsNothing);
   });
 
+  testWidgets('a video is its poster with a play badge, opening its page',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatMessageBody(
+          html: '<img src="https://files.slack.com/poster.jpg" alt="clip.mp4" '
+              'data-video-href="https://x.slack.com/files/U1/F1/clip.mp4" '
+              'width="1280" height="720">',
+          style: const TextStyle(),
+          loadImage: (_) async => _png,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final image = tester.widget<ChatImage>(find.byType(ChatImage));
+    expect(image.videoHref, 'https://x.slack.com/files/U1/F1/clip.mp4');
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    expect(find.byTooltip('Play clip.mp4'), findsOneWidget);
+  });
+
+  testWidgets('a video link that is not http(s) is just a picture',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatMessageBody(
+          html: '<img src="https://x/p.jpg" alt="v" '
+              'data-video-href="javascript:alert(1)">',
+          style: const TextStyle(),
+          loadImage: (_) async => _png,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChatImage>(find.byType(ChatImage)).videoHref, isNull);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+  });
+
+  testWidgets('a video whose poster will not load reads [video: name]',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatMessageBody(
+          html: '<img src="https://x/p.jpg" alt="clip.mp4" '
+              'data-video-href="https://x.slack.com/files/F1">',
+          style: const TextStyle(),
+          loadImage: (_) async => null,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('[video: clip.mp4]'), findsOneWidget);
+  });
+
   testWidgets('a workspace emoji is a picture the size of the text',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

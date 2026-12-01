@@ -1173,7 +1173,9 @@ class SlackChatDatasource implements ChatRemoteDatasource {
       ],
       attachmentNames: [
         for (final f in files)
-          if (!_isImage(f) && (f['name'] as String?)?.isNotEmpty == true)
+          if (!_isImage(f) &&
+              !_isVideo(f) &&
+              (f['name'] as String?)?.isNotEmpty == true)
             f['name'] as String,
       ],
       editableText: editableTextOf(m),
@@ -1235,6 +1237,14 @@ class SlackChatDatasource implements ChatRemoteDatasource {
       (f['mimetype'] as String? ?? '').startsWith('image/') &&
       _imageSrc(f) != null;
 
+  /// An uploaded video Slack made a poster frame for (`thumb_video`, on
+  /// `files.slack.com`) and that has a page to play it on (`permalink`).
+  /// One without either stays a named attachment.
+  static bool _isVideo(Map<String, dynamic> f) =>
+      (f['mimetype'] as String? ?? '').startsWith('video/') &&
+      (f['thumb_video'] as String? ?? '').startsWith('https://') &&
+      (f['permalink'] as String? ?? '').startsWith('https://');
+
   /// Which rendition of an uploaded picture to show. A GIF's `thumb_720` is
   /// a still of its first frame; `thumb_480_gif`/`thumb_360_gif` move, and
   /// the original does too.
@@ -1248,14 +1258,26 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     return null;
   }
 
-  /// Uploaded pictures after the text, from Slack's own thumbnails (still
-  /// `files.slack.com`, so [image] fetches them with the token).
+  /// Uploaded pictures and videos after the text, from Slack's own
+  /// thumbnails (still `files.slack.com`, so [image] fetches them with the
+  /// token).
   static String _imagesHtml(List<Map<String, dynamic>> files) {
     final out = StringBuffer();
     for (final f in files.where(_isImage)) {
       final src = _imageSrc(f)!;
       final alt = _escape(f['name'] as String? ?? 'image');
       out.write('<br><img src="${_escape(src)}" alt="$alt">');
+    }
+    // A video is its poster frame; tapping it opens the file in Slack, which
+    // plays it — NightMail has no player of its own.
+    for (final f in files.where(_isVideo)) {
+      final alt = _escape(f['name'] as String? ?? 'video');
+      final w = (f['thumb_video_w'] as num?)?.toInt();
+      final h = (f['thumb_video_h'] as num?)?.toInt();
+      final size = w != null && h != null ? ' width="$w" height="$h"' : '';
+      out.write('<br><img src="${_escape(f['thumb_video'] as String)}" '
+          'alt="$alt" data-video-href="${_escape(f['permalink'] as String)}"'
+          '$size>');
     }
     return out.toString();
   }

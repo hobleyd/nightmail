@@ -877,31 +877,42 @@ class _ThreadPanel extends StatelessWidget {
         ),
         Divider(height: 1, color: c.separator),
         Expanded(
+          // Reversed, as the history is, so a thread opens at its newest
+          // reply (offset 0) and stays there as replies land; children run
+          // newest first. Shrink-wrapped against the top, a short thread
+          // still reads down from its post. Keyed by the post so another
+          // thread does not inherit this one's scroll offset.
           child: SelectionArea(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              children: [
-                if (post != null)
-                  _MessageTile(
-                      message: post!,
-                      showHeader: true,
-                      isPost: false,
-                      selected: false,
-                      inThread: true),
-                if (post != null)
-                  Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    child: Divider(color: c.separator),
-                  ),
-                for (final r in replies)
-                  _MessageTile(
-                      message: r,
-                      showHeader: true,
-                      isPost: false,
-                      selected: false,
-                      inThread: true),
-              ],
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ListView(
+                key: ValueKey(post?.id),
+                reverse: true,
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                children: [
+                  for (final r in replies.reversed)
+                    _MessageTile(
+                        message: r,
+                        showHeader: true,
+                        isPost: false,
+                        selected: false,
+                        inThread: true),
+                  if (post != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
+                      child: Divider(color: c.separator),
+                    ),
+                  if (post != null)
+                    _MessageTile(
+                        message: post!,
+                        showHeader: true,
+                        isPost: false,
+                        selected: false,
+                        inThread: true),
+                ],
+              ),
             ),
           ),
         ),

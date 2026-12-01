@@ -1078,6 +1078,11 @@ than falling into an account lookup that answers null.
   lands. Slack's `latest_reply` rides on the post as `latestReplyAt`;
   Graph and Google list replies with the post. A newer post, or a channel
   not listed unread, leaves the thread shut.
+- **A thread opens at its newest reply.** The thread panel's list is
+  reversed like the history (offset 0 = newest), shrink-wrapped against the
+  top so a short thread still reads down from its post, and keyed by the
+  post so another thread starts at the bottom too. Before 2.4.6 it opened
+  at the post, and a thread opened for its new reply hid that reply.
 - **A poll's answer is remembered** (`_wasUnread`, per isolate): a
   conversation not asked about this poll keeps its last answer, or an
   unread channel blinked out whenever the rotation passed it by — the

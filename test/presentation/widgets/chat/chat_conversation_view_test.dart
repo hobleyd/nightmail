@@ -410,6 +410,33 @@ void main() {
       await cubit.close();
     });
 
+    testWidgets('a long thread opens at its newest reply; a short one reads '
+        'down from its post', (tester) async {
+      final (repo, cubit) = await pump(tester, slack: true, wide: true);
+      repo.threadReplies = [
+        for (var i = 0; i < 40; i++) msg('r$i', 'Ann Lee', 'u-ann', 10 + i),
+      ];
+      await cubit.openThread('1');
+      await tester.pumpAndSettle();
+      final panel = find.ancestor(
+          of: find.text('Thread'), matching: find.byType(Column)).first;
+      Finder inPanel(String text) => find.descendant(
+          of: panel, matching: find.textContaining(text, findRichText: true));
+      expect(inPanel('message r39'), findsOneWidget);
+      expect(inPanel('message 1'), findsNothing,
+          reason: 'the post is scrolled away above');
+
+      repo.threadReplies = [msg('r0', 'Ann Lee', 'u-ann', 10)];
+      cubit.closeThread();
+      await cubit.openThread('1');
+      await tester.pumpAndSettle();
+      final threadTop = tester.getTopLeft(find.text('Thread')).dy;
+      expect(tester.getTopLeft(inPanel('message 1')).dy - threadTop,
+          lessThan(150),
+          reason: 'the post sits under the header, not at the bottom');
+      await cubit.close();
+    });
+
     for (final wide in [false, true]) {
       testWidgets('Reply puts the caret in the thread\'s box '
           '(${wide ? 'beside the list' : 'in place of it'})', (tester) async {

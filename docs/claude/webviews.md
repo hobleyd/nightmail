@@ -125,6 +125,18 @@ Only `http`/`https` and `www.`-prefixed hosts are linked. Guessing at bare
 addresses and `mailto:` URLs are linked too, but the last label must be
 alphabetic, or `package@1.2.3` becomes a way to mail somebody.
 
+## Dialogs Over the Web Build's Iframe
+
+On the web, `html_view` is an `<iframe>` in an `HtmlElementView`. Flutter draws
+a dialog over it correctly, but the canvas holding the dialog lets pointer
+events through, so the dialog's buttons and checkboxes never get a click (the
+Delete email confirmation was unusable). The web `HtmlViewWidget` watches the
+same signals the native one hides its webview on — a `ModalRoute` above its
+route, or `HtmlViewOverlayGuard` held — and sets the iframe to
+`pointer-events: none` meanwhile. It stays visible behind the barrier. A new
+non-route overlay over a message on the web needs the guard for the same reason
+it does on Windows.
+
 ## The Compose Editor Is a Platform View on a Phone
 
 `html_view` draws its webview as a **native sibling view laid over the Flutter

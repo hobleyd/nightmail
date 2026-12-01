@@ -251,6 +251,16 @@ class HtmlViewController {
     _iframe?.style.visibility = visible ? 'visible' : 'hidden';
   }
 
+  /// Lets pointer events reach the iframe, or passes them through it.
+  ///
+  /// Flutter web paints anything drawn over a platform view — a dialog, a
+  /// menu, a hover card — on a canvas stacked above the iframe that takes no
+  /// pointer events itself, so a click on the dialog's button lands in the
+  /// iframe instead. [HtmlViewWidget] turns this off while one is up.
+  void setInteractive(bool interactive) {
+    _iframe?.style.pointerEvents = interactive ? '' : 'none';
+  }
+
   Future<void> dispose() async {
     await _messageSub?.cancel();
     await _loadSub?.cancel();

@@ -158,7 +158,10 @@ class _ChatVideoPlayerState extends State<ChatVideoPlayer> {
   Future<Either<Failure, ChatVideo>> _fetch(Directory dir) => widget.load(
         widget.src,
         dir: dir.path,
-        onProgress: (received, total) => _progress.value = (received, total),
+        onProgress: (received, total) {
+          // A late chunk after the player closed lands on a disposed notifier.
+          if (!_closed.isCompleted) _progress.value = (received, total);
+        },
         cancelled: _closed.future,
       );
 

@@ -961,7 +961,8 @@ void main() {
         ChatConversation(id: '19:c', kind: ChatKind.oneOnOne, title: 'Ann');
     const sp = 'https://contoso.sharepoint.com/personal/ann/Documents/clip.mp4';
 
-    test('an attached video is a <video> tile, not a named attachment',
+    test('an attached video is a <video> tile, not a named attachment; '
+        'the sender\'s own <video> is dropped',
         () async {
       routes['/chats/19:c/messages'] = (_) => {
             'value': [
@@ -972,7 +973,11 @@ void main() {
                 'from': {
                   'user': {'id': 'u-ann', 'displayName': 'Ann'},
                 },
-                'body': {'contentType': 'html', 'content': '<p>look</p>'},
+                'body': {
+                  'contentType': 'html',
+                  'content': '<p>look<video src="https://evil.test/x.mp4">'
+                      '</video></p>',
+                },
                 'attachments': [
                   {'contentType': 'reference', 'contentUrl': sp, 'name': 'clip.mp4'},
                   {

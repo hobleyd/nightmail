@@ -429,9 +429,14 @@ class AccountManager {
   /// account changes: the new token lands under the same per-account key with
   /// its existing scopes intact (Microsoft re-requests the base set, Google is
   /// told `include_granted_scopes`).
+  ///
+  /// From a sub-window (a Teams video in the chat window) it runs in the main
+  /// window instead — see [ChatConsentChannel] for why the token must be
+  /// replaced where the accounts live.
   Future<bool> requestCloudDriveAccess(String accountId) async {
     final account = accountById(accountId);
     if (account == null) throw StateError('Unknown account: $accountId');
+    if (!AppWindow.isMain) return ChatConsentChannel.requestFiles(accountId);
 
     final extraScopes = switch (account) {
       MicrosoftAccount(isNightmailServer: true) => null,

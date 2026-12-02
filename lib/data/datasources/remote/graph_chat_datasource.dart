@@ -823,6 +823,9 @@ class GraphChatDatasource implements ChatRemoteDatasource {
     final contentType = body is Map ? body['contentType'] as String? : null;
     var content = body is Map ? (body['content'] as String?) ?? '' : '';
     if (contentType == 'text') content = _escape(content);
+    // Only [_videosHtml] writes a `<video>`: one in the sender's own HTML
+    // would be a tile the player hands straight back to [video].
+    content = content.replaceAll(_videoTag, '');
     final isSystem = raw['messageType'] == 'systemEventMessage' ||
         raw['messageType'] == 'unknownFutureValue';
     if (isSystem) content = _escape(_describeEvent(raw['eventDetail']));
@@ -976,6 +979,8 @@ class GraphChatDatasource implements ChatRemoteDatasource {
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
       .replaceAll('\n', '<br>');
+
+  static final _videoTag = RegExp(r'</?video\b[^>]*>', caseSensitive: false);
 
   static String _attr(String s) => s
       .replaceAll('&', '&amp;')

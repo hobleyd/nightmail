@@ -139,7 +139,8 @@ isolate; a sign-in there would replace the Keychain token while the main
 window's auth service kept refreshing from the old one — without the new
 scopes — and the next refresh would drop them again. `requestChatAccess` in a
 sub-window goes over `ChatConsentChannel` and waits for the main window's
-answer (`home_page.dart` registers the listener).
+answer (`home_page.dart` registers the listener). The file-read scope a
+Teams video needs (`requestCloudDriveAccess`) takes the same route.
 
 ## Cache on disk
 
@@ -878,8 +879,7 @@ Google. A YouTube-style link in the text is just a link.
   `<video src="{its own reference}" title="{name}" poster="…" data-href="…"
   width height>` after the text, and leaves the file out of
   `attachmentNames`. `src` is only ever handed back to the same datasource's
-  `video()`, which answers null for anything it did not write — so a sender's
-  own `<video>` in Teams HTML fetches nothing. With a `poster` the renderer
+  `video()`, which answers null for anything it would not have written. With a `poster` the renderer
   draws a `ChatImage` with a play badge (`onPlay`); without one a
   `ChatVideoTile`. The old `<img data-video-href>` (Slack messages cached
   before the player) still opens the permalink.
@@ -899,8 +899,17 @@ Google. A YouTube-style link in the text is just a link.
   incrementally like a cloud link in mail (body-links.md). The repository
   answers `CloudDriveAccessNotGranted` for a Microsoft 365 account without
   it, the player asks (`askForCloudDriveAccess`, shared with the reading
-  pane), and declining opens the link in the browser. A NightMail Server's
-  token reads its own Nextcloud with no prompt.
+  pane), and declining opens the link in the browser. From the chat window
+  the sign-in runs in the main window (`ChatConsentChannel.requestFiles`), as
+  chat consent does. A NightMail Server's token reads its own Nextcloud with
+  no prompt. A `<video>` in the sender's own Teams HTML is dropped, so the
+  only tiles are the ones `_videosHtml` wrote.
+- **Previews:** a video is not in `attachmentNames`, so a message that is
+  only a video previews as its `title` (`ChatRepositoryImpl.videoTitleIn`).
+- **Cached history:** opening a conversation replaces the cache's copy of the
+  newest page (`joinCached`), so recent videos play at once. Older cached
+  messages keep their pre-player rendering (a paperclip name, or Slack's
+  `<img data-video-href>`) until "load older" re-fetches them.
 - **Downloads go to disk, never memory** (`downloadChatVideo`,
   `chat_videos.dart`). The file is named by its content type (WebKit types a
   file URL by extension), capped at 1 GB, and refused when the answer is

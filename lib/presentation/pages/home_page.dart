@@ -109,7 +109,8 @@ class HomePage extends StatelessWidget {
     // The chat window's consent sign-ins run here, where the accounts live.
     unawaited(ChatConsentChannel.listen(
         sl<AccountManager>().requestChatAccess,
-        calls: sl<AccountManager>().requestCallAccess));
+        calls: sl<AccountManager>().requestCallAccess,
+        files: sl<AccountManager>().requestCloudDriveAccess));
     // A chat read here un-bolds in the chat window at once, and the reverse.
     ChatReadRelay.start(sl<ChatRepository>());
     return MultiBlocProvider(

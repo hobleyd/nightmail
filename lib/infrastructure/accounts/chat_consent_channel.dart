@@ -26,19 +26,22 @@ abstract final class ChatConsentChannel {
 
   static const _method = 'requestChatAccess';
   static const _callsMethod = 'requestCallAccess';
+  static const _filesMethod = 'requestFileAccess';
 
   /// A browser sign-in can sit for as long as the user takes; the auth flow
   /// itself gives up at five minutes.
   static const _timeout = Duration(minutes: 6);
 
   /// Main window only: answers consent requests with [run].
-  /// [calls] answers the calling consent (Google Meet) the same way.
+  /// [calls] answers the calling consent (Google Meet) the same way, and
+  /// [files] the file-read consent (a Teams video in the chat window).
   static Future<void> listen(
     Future<({bool chats, bool channels})> Function(
       String accountId, {
       bool channels,
     }) run, {
     Future<bool> Function(String accountId)? calls,
+    Future<bool> Function(String accountId)? files,
   }) async {
     if (!AppWindow.isMain) return;
     try {
@@ -46,9 +49,14 @@ abstract final class ChatConsentChannel {
         final args = call.arguments is Map ? call.arguments as Map : const {};
         final accountId = args['accountId'] as String?;
         if (accountId == null) return null;
-        if (call.method == _callsMethod && calls != null) {
+        final granting = switch (call.method) {
+          _callsMethod => calls,
+          _filesMethod => files,
+          _ => null,
+        };
+        if (granting != null) {
           try {
-            return {'granted': await calls(accountId)};
+            return {'granted': await granting(accountId)};
           } on AuthException catch (e) {
             return {'error': e.message};
           } catch (e) {
@@ -72,11 +80,18 @@ abstract final class ChatConsentChannel {
   }
 
   /// Sub-window only: asks the main window to run the calling consent.
-  static Future<bool> requestCalls(String accountId) async {
+  static Future<bool> requestCalls(String accountId) =>
+      _requestGrant(_callsMethod, accountId);
+
+  /// Sub-window only: asks the main window to run the file-read consent.
+  static Future<bool> requestFiles(String accountId) =>
+      _requestGrant(_filesMethod, accountId);
+
+  static Future<bool> _requestGrant(String method, String accountId) async {
     final Object? reply;
     try {
       reply = await _channel.invokeMethod<Object?>(
-          _callsMethod, {'accountId': accountId}).timeout(_timeout);
+          method, {'accountId': accountId}).timeout(_timeout);
     } catch (e) {
       throw AuthException(
           message: 'Could not reach the main NightMail window: $e');

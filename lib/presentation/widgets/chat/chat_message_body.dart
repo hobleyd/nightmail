@@ -701,6 +701,10 @@ class ChatImageViewer extends StatelessWidget {
             fit: BoxFit.contain,
             gaplessPlayback: true,
             filterQuality: FilterQuality.medium,
+            // An original Flutter cannot decode (HEIC on some platforms)
+            // falls back to the thumbnail that was already showing.
+            errorBuilder: (_, _, _) =>
+                Image.memory(preview, fit: BoxFit.contain),
           );
           Widget image = picture;
           if (size != null) {

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:fpdart/fpdart.dart';
 
 import '../../core/error/exceptions.dart';
@@ -853,7 +853,9 @@ class ChatRepositoryImpl implements ChatRepository {
         ? 'Deleted message'
         : text.isNotEmpty
             ? text
-            : newest.attachmentNames.firstOrNull ?? '';
+            : newest.attachmentNames.firstOrNull ??
+                videoTitleIn(newest.bodyHtml) ??
+                '';
     if (preview.isEmpty) return;
     if (last == newest.createdAt && listed.lastMessagePreview == preview) return;
     final updated = listed.copyWith(
@@ -865,6 +867,23 @@ class ChatRepositoryImpl implements ChatRepository {
     ]..sort(_byActivity);
     _learn(accountId, updated);
     _saveList(accountId);
+  }
+
+  static final _videoTitle = RegExp(r'<video\b[^>]*\btitle="([^"]*)"');
+
+  /// The name of the first `<video>` a datasource wrote into [html]: a video
+  /// is not in `attachmentNames`, so a message that is only a video would
+  /// otherwise preview as nothing.
+  @visibleForTesting
+  static String? videoTitleIn(String html) {
+    final title = _videoTitle
+        .firstMatch(html)
+        ?.group(1)
+        ?.replaceAll('&quot;', '"')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&amp;', '&');
+    return title == null || title.isEmpty ? null : title;
   }
 
   void _touch(String accountId, ChatConversation c, ChatMessage sent) {

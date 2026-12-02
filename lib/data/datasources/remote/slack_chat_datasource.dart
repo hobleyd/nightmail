@@ -62,6 +62,11 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   /// reply is activity too, and [markRead] marks past it.
   static final _replyLatest = <String, String>{};
 
+  /// The text of the newest unread thread reply per `team|conversation`, by
+  /// that reply's `ts`: what its notification says, read once rather than
+  /// on every poll while the channel stays unread.
+  static final _replyPreview = <String, (String, String)>{};
+
   /// Conversations the last check of each found unread, per `team|id`. A
   /// poll only asks about some of them, so one not asked about this time
   /// keeps the answer it had — or an unread channel would blink out of the
@@ -123,6 +128,7 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     _users.clear();
     _byEmail.clear();
     _latest.clear();
+    _replyPreview.clear();
     _replyLatest.clear();
     _wasUnread.clear();
     _ims.clear();
@@ -213,6 +219,7 @@ class SlackChatDatasource implements ChatRemoteDatasource {
           final checked = parsed.copyWith(
             unread: state.unread,
             lastActivity: state.latest,
+            lastMessagePreview: state.preview,
             readUpTo: _ts(channel['last_read'] as String?),
           );
           final key = '$teamId|${checked.id}';
@@ -270,7 +277,12 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   /// settles a read one; otherwise `last_read` and the newest messages
   /// decide — read whether or not any came after it, so a quiet channel's
   /// activity is learned too. Only [_unreadSubtypes] count.
-  Future<({bool unread, DateTime? latest})> _readState(
+  ///
+  /// An unread one comes with the newest unread message's text — a thread
+  /// reply's when that is newer than any unread post. Without it the
+  /// notification fell back to the listed preview, the newest *post*: a
+  /// reply announced itself with the thread's opening message.
+  Future<({bool unread, DateTime? latest, String? preview})> _readState(
       Map<String, dynamic> channel, String own) async {
     final id = channel['id'] as String;
     final latest = channel['latest'];
@@ -284,7 +296,11 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     // `assistant_app_thread` parent, read in Slack's side panel, which
     // need not move the DM's own marker — its count can stay above 0.
     if (count is num && (count <= 0 || lastRead == null)) {
-      return (unread: count > 0, latest: _activity('$teamId|$id'));
+      return (
+        unread: count > 0,
+        latest: _activity('$teamId|$id'),
+        preview: null,
+      );
     }
     final history = await _call('conversations.history',
         {'channel': id, 'limit': '$_postsChecked'});
@@ -314,17 +330,82 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     } else {
       _replyLatest.remove(key);
     }
+    threads.sort((a, b) =>
+        (b['latest_reply'] as String).compareTo(a['latest_reply'] as String));
+    Map<String, dynamic>? reply;
     if (!unread && lastRead != null) {
-      threads.sort((a, b) =>
-          (b['latest_reply'] as String).compareTo(a['latest_reply'] as String));
       for (final parent in threads.take(_threadsChecked)) {
-        if (await _threadUnread(id, parent, lastRead, own, counts)) {
+        reply = await _threadUnread(id, parent, lastRead, own, counts);
+        if (reply != null) {
           unread = true;
           break;
         }
       }
     }
-    return (unread: unread, latest: _activity(key));
+    if (!unread) {
+      _replyPreview.remove(key);
+      return (unread: false, latest: _activity(key), preview: null);
+    }
+    final post = newer.where((m) => counts(m, lastRead!)).firstOrNull;
+    final postTs = post?['ts'] as String?;
+    String? preview;
+    if (reply != null) {
+      preview = await _replyText(key, reply);
+    } else if (threads.firstOrNull case final parent?
+        when postTs == null ||
+            (parent['latest_reply'] as String).compareTo(postTs) > 0) {
+      // A reply is newer than the newest unread post.
+      preview = await _newestReplyText(key, id, parent, lastRead!, own, counts);
+    }
+    if (preview == null && post != null) {
+      await _resolveUsers(_userIdsIn([post]));
+      preview = _plain(_previewText(post));
+    }
+    return (unread: true, latest: _activity(key), preview: preview);
+  }
+
+  /// [reply]'s text, names resolved, remembered by its `ts`.
+  Future<String> _replyText(String key, Map<String, dynamic> reply) async {
+    await _resolveUsers(_userIdsIn([reply]));
+    final text = _plain(_previewText(reply));
+    _replyPreview[key] = (reply['ts'] as String, text);
+    return text;
+  }
+
+  /// The text of the newest reply someone else wrote in [parent]'s thread
+  /// since [lastRead] — remembered, so a channel left unread does not read
+  /// the thread again every poll.
+  Future<String?> _newestReplyText(
+    String key,
+    String channel,
+    Map<String, dynamic> parent,
+    String lastRead,
+    String own,
+    bool Function(Map<String, dynamic>, String) counts,
+  ) async {
+    final latest = parent['latest_reply'] as String;
+    if (_replyPreview[key] case (final ts, final text) when ts == latest) {
+      return text;
+    }
+    final users = parent['reply_users'];
+    if (users is List && users.isNotEmpty && users.every((u) => u == own)) {
+      return null;
+    }
+    try {
+      final data = await _call('conversations.replies', {
+        'channel': channel,
+        'ts': parent['ts'] as String,
+        'oldest': lastRead,
+        'limit': '50',
+      });
+      final reply = _list(data['messages'])
+          .where((m) => m['ts'] != parent['ts'] && counts(m, lastRead))
+          .lastOrNull;
+      return reply == null ? null : await _replyText(key, reply);
+    } on ServerException catch (e) {
+      if (e is SlackReconnectException) rethrow;
+      return null;
+    }
   }
 
   /// Whether [parent]'s thread has a reply from someone else past both
@@ -333,7 +414,9 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   /// own) and gives a thread the user follows. A thread the user has never
   /// followed has none, so the channel's marker decides: opening the
   /// channel here clears it ([markRead] marks past its newest reply).
-  Future<bool> _threadUnread(
+  ///
+  /// The newest such reply, or null when there is none.
+  Future<Map<String, dynamic>?> _threadUnread(
     String channel,
     Map<String, dynamic> parent,
     String lastRead,
@@ -341,11 +424,11 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     bool Function(Map<String, dynamic>, String) counts,
   ) async {
     final ts = parent['ts'] as String?;
-    if (ts == null) return false;
+    if (ts == null) return null;
     // Someone's only reply being the user's own is no news.
     final users = parent['reply_users'];
     if (users is List && users.isNotEmpty && users.every((u) => u == own)) {
-      return false;
+      return null;
     }
     final data = await _call('conversations.replies',
         {'channel': channel, 'ts': ts, 'oldest': lastRead, 'limit': '50'});
@@ -356,8 +439,9 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     final after = threadRead != null && threadRead.compareTo(lastRead) > 0
         ? threadRead
         : lastRead;
-    final unread = replies.any((m) => m['ts'] != ts && counts(m, after));
-    if (unread) {
+    final unread =
+        replies.where((m) => m['ts'] != ts && counts(m, after)).lastOrNull;
+    if (unread != null) {
       debugPrint('[Slack] $teamId: $channel unread by a reply in thread $ts '
           '(${threadRead == null ? 'channel' : 'thread'} last_read)');
     }

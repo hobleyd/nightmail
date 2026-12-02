@@ -1232,6 +1232,18 @@ than falling into an account lookup that answers null.
   goes unseen; a thread the user never followed, read only in Slack,
   stays lit until the channel is opened here; a DM Slack counts read
   (`unread_count_display` 0) is not checked for replies.
+- **The notification says the reply.** An unread conversation's
+  `lastMessagePreview` from `listRecentChats` is the newest unread
+  message's text (`_readState`), a thread reply's when one is newer than
+  any unread post: the reply `_threadUnread` found, or one
+  `conversations.replies` read for the newest thread
+  (`_newestReplyText`), remembered by its `ts` in `_replyPreview` so a
+  channel left unread is not re-read each poll. Before, the poll carried
+  no preview and the notice fell back to the listed one, the newest
+  *post* (`channelActivity`, `conversations.history` limit 1), so a reply
+  announced itself with the thread's opening message.
+  `ChatRepositoryImpl._refreshStale` gives the list row that preview
+  as is, rather than reading the newest post again.
 - **Opening it shows the reply.** A threaded conversation opened from the
   unread list (`open` with `unread`, never `openPerson`) opens the thread
   whose newest reply is newer than every post

@@ -405,22 +405,50 @@ class ChatRepositoryImpl implements ChatRepository {
   }
 
   /// Conversations the unread poll saw something newer in than the list
-  /// shows, where that listing carries no preview (Slack): their newest
-  /// message is read again, so a row does not keep the preview looked up
-  /// when the window opened. A few a poll, newest first.
+  /// shows (Slack). One the poll found unread carries its newest unread
+  /// message's text — a thread reply's, which the newest post would not
+  /// say — and takes it as is; the rest have their newest message read
+  /// again, so a row does not keep the preview looked up when the window
+  /// opened. A few a poll, newest first.
   void _refreshStale(String accountId, List<ChatConversation> recent) {
     if (!ChatSource.isSlackId(accountId)) return;
     final list = _conversations[accountId];
     if (list == null) return;
     final listed = {for (final c in list) c.key: c};
-    final stale = [
+    final newer = [
       for (final c in recent)
-        if (c.lastMessagePreview == null &&
-            c.lastActivity != null &&
+        if (c.lastActivity != null &&
             listed[c.key] != null &&
             (listed[c.key]!.lastActivity == null ||
                 c.lastActivity!.isAfter(listed[c.key]!.lastActivity!)))
-          listed[c.key]!,
+          c,
+    ];
+    final previewed = {
+      for (final c in newer)
+        if (c.lastMessagePreview != null) c.key: c,
+    };
+    if (previewed.isNotEmpty) {
+      _conversations[accountId] = [
+        for (final c in list)
+          if (previewed[c.key] case final p?)
+            c.copyWith(
+              lastActivity: p.lastActivity,
+              lastMessagePreview: p.lastMessagePreview,
+            )
+          else
+            c,
+      ]..sort(_byActivity);
+      for (final p in previewed.values) {
+        _learn(accountId, listed[p.key]!.copyWith(
+          lastActivity: p.lastActivity,
+          lastMessagePreview: p.lastMessagePreview,
+        ));
+      }
+      _saveList(accountId);
+    }
+    final stale = [
+      for (final c in newer)
+        if (!previewed.containsKey(c.key)) listed[c.key]!,
     ]..sort(_byActivity);
     for (final c in stale.take(_stalePerPoll)) {
       unawaited(channelActivity(accountId, c));

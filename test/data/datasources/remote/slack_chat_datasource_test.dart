@@ -955,6 +955,57 @@ void main() {
           reason: 'the reply is the activity, past any mark made here');
     });
 
+    test('says the reply, not the thread\'s opening post', () async {
+      parents = {
+        'CNEW': {...parent('1700000300.000000'), 'text': 'Opening post'},
+      };
+      replies = {
+        'CNEW': [
+          {...reply('1700000200.000000', 'UANN'), 'text': 'First reply'},
+          {...reply('1700000300.000000', 'UANN'), 'text': 'Latest reply'},
+        ],
+      };
+      final chat = (await datasource().listRecentChats()).single;
+      expect(chat.unread, isTrue);
+      expect(chat.lastMessagePreview, 'Latest reply');
+    });
+
+    test('a reply newer than an unread post is what it says, read once',
+        () async {
+      parents = {
+        'CNEW': {...parent('1700000300.000000'), 'text': 'Opening post'},
+      };
+      replies = {
+        'CNEW': [
+          {...reply('1700000300.000000', 'UANN'), 'text': 'Latest reply'},
+        ],
+      };
+      routes['conversations.history'] = (o) => {
+            'ok': true,
+            'messages': [
+              {'ts': '1700000200.000000', 'user': 'UBOB', 'text': 'A post'},
+              parents['CNEW'],
+            ],
+          };
+      final ds = datasource();
+      expect((await ds.listRecentChats()).single.lastMessagePreview,
+          'Latest reply');
+      expect((await ds.listRecentChats()).single.lastMessagePreview,
+          'Latest reply');
+      expect(repliesAsked, ['CNEW'], reason: 'the same reply is not re-read');
+
+      // A post newer than any reply is what it says.
+      routes['conversations.history'] = (o) => {
+            'ok': true,
+            'messages': [
+              {'ts': '1700000400.000000', 'user': 'UBOB', 'text': 'Newer post'},
+              parents['CNEW'],
+            ],
+          };
+      expect((await ds.listRecentChats()).single.lastMessagePreview,
+          'Newer post');
+    });
+
     test('marking the channel read marks past its newest reply', () async {
       await connected(scopes: const {'channels:write', 'groups:write'});
       parents = {'CNEW': parent('1700000200.000000')};

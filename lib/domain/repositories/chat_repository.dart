@@ -4,6 +4,7 @@ import 'package:fpdart/fpdart.dart';
 
 import '../../core/error/failures.dart';
 import '../entities/chat.dart';
+import '../entities/chat_video.dart';
 
 /// What an account can do with chat right now.
 enum ChatAccess {
@@ -257,6 +258,20 @@ abstract interface class ChatRepository {
   /// The bytes of an `<img src>` in a message body, or null when it cannot
   /// be shown. Remembered for the session, misses included.
   Future<Uint8List?> image(String accountId, String src);
+
+  /// A `<video src>` in a message body, for the in-app player: downloaded
+  /// into [dir] (an empty directory the caller owns and removes), or a
+  /// stream. [cancelled] completing abandons a download. A Teams file needs
+  /// the account's file-read scope, so a Microsoft 365 account without it
+  /// answers [CloudDriveAccessNotGranted] — grant, then ask again — and any
+  /// [src] the provider cannot play here [UnsupportedFailure].
+  Future<Either<Failure, ChatVideo>> video(
+    String accountId,
+    String src, {
+    required String dir,
+    ChatVideoProgress? onProgress,
+    Future<void>? cancelled,
+  });
 
   /// The photo of [userId] (a [ChatMessage.senderUserId]), or null when they
   /// have none. Remembered for the session, misses included.

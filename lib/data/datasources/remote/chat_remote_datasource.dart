@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../../domain/entities/chat_video.dart';
 import '../../../domain/entities/chat.dart';
 
 /// One provider's chat: Graph (Microsoft 365 and NightMail Server,
@@ -171,6 +172,18 @@ abstract interface class ChatRemoteDatasource {
   /// account's own server goes with its token; anywhere else only over https
   /// and with no credentials.
   Future<Uint8List?> image(String src);
+
+  /// A `<video src>` this datasource wrote into a message body, for the
+  /// in-app player: downloaded into [dir] with the account's credentials, or
+  /// a pre-authenticated stream. Null when [src] is not one of its own — the
+  /// player then offers the provider's page. Throws [ServerException],
+  /// [NetworkException] or [AuthException] when it cannot be fetched.
+  Future<ChatVideo?> video(
+    String src, {
+    required String dir,
+    ChatVideoProgress? onProgress,
+    Future<void>? cancelled,
+  });
 
   /// The photo of the user a [ChatMessage.senderUserId] names, or null when
   /// they have none (or are outside the directory). Best effort: never throws.

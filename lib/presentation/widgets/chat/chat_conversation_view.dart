@@ -434,6 +434,7 @@ class _MessageTile extends StatelessWidget {
       html: m.bodyHtml,
       style: TextStyle(fontSize: 13, height: 1.35, color: c.textBody),
       loadImage: context.read<ChatConversationCubit>().image,
+      loadVideo: context.read<ChatConversationCubit>().video,
     );
     final person = ChatPersonStyle.of(context, m);
 

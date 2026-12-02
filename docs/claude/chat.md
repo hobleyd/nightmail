@@ -855,13 +855,10 @@ fetches anything itself, and without a loader an image reads "[image]".
   can hold `//`, which Dio folds to `/` in a relative path. A GIF from Chat's
   own GIF search is `attachedGifs[].uri`, public https, fetched without it.
 - **Slack** uploads are `files[]`: a picture shows Slack's own thumbnail
-  (a GIF a rendition that moves). A **video** (`video/*` with a
-  `thumb_video` poster and a `permalink`) shows its poster as
-  `<img data-video-href="{permalink}">`; `ChatImage` puts a play badge on
-  it and a tap opens the permalink, where Slack plays it. NightMail has no
-  player: inline playback would need a video plugin streaming
-  `files.slack.com` with the workspace token. A video without a poster,
-  and any other file, stays a paperclip-and-name row (`attachmentNames`).
+  (a GIF a rendition that moves) and carries the original as
+  `data-full-src` with its `original_w`/`_h`, which the tap-to-open viewer
+  loads. A video is a `<video>` (see Videos). Any other file stays a
+  paperclip-and-name row (`attachmentNames`).
 - `fetchImageBytes` (`chat_images.dart`) asks with `Accept: image/*` (not
   the API client's JSON) and returns null for anything that is neither an
   `image/*` answer nor bytes that start like a picture (`looksLikeImage`:
@@ -870,6 +867,57 @@ fetches anything itself, and without a loader an image reads "[image]".
   `diagnostics.log`. The repository remembers results (misses too) per
   `account|src`, 300 deep, so polling never re-fetches — a fix only shows
   after a restart.
+
+### Videos
+
+An attached or uploaded video plays in NightMail's own player
+(`chat_video_player.dart`) instead of sending the reader to Slack, Teams or
+Google. A YouTube-style link in the text is just a link.
+
+- **One markup on every provider.** The datasource writes
+  `<video src="{its own reference}" title="{name}" poster="…" data-href="…"
+  width height>` after the text, and leaves the file out of
+  `attachmentNames`. `src` is only ever handed back to the same datasource's
+  `video()`, which answers null for anything it did not write — so a sender's
+  own `<video>` in Teams HTML fetches nothing. With a `poster` the renderer
+  draws a `ChatImage` with a play badge (`onPlay`); without one a
+  `ChatVideoTile`. The old `<img data-video-href>` (Slack messages cached
+  before the player) still opens the permalink.
+- **Slack:** `files.slack.com` only, with the workspace token. Slack's own
+  MP4 transcode (`mp4`) is preferred over `url_private`: an iPhone `.mov` may
+  be HEVC, which WebView2 and WebKitGTK may not decode. Poster
+  `thumb_video`, `data-href` the `permalink`.
+- **Google:** an uploaded `video/*` attachment is `gchat-media:{resourceName}`,
+  downloaded from `media/…?alt=media` with the token, as pictures are. No
+  poster (Chat's `thumbnailUri` needs a browser session) and no page to open.
+  A Drive video stays a named attachment.
+- **Teams:** a `reference` attachment whose name ends `.mp4/.mov/.m4v/.webm`.
+  `src` and `data-href` are both its SharePoint/OneDrive URL. `video()` asks
+  `/shares/{u!…}/driveItem/content` with `followRedirects: false`, and the
+  player **streams** the signed URL from the 302 `Location`, so a meeting
+  recording is not downloaded first. This needs `Files.Read.All`, asked for
+  incrementally like a cloud link in mail (body-links.md). The repository
+  answers `CloudDriveAccessNotGranted` for a Microsoft 365 account without
+  it, the player asks (`askForCloudDriveAccess`, shared with the reading
+  pane), and declining opens the link in the browser. A NightMail Server's
+  token reads its own Nextcloud with no prompt.
+- **Downloads go to disk, never memory** (`downloadChatVideo`,
+  `chat_videos.dart`). The file is named by its content type (WebKit types a
+  file URL by extension), capped at 1 GB, and refused when the answer is
+  text or JSON (a sign-in page or an error). `fetchImageBytes` is wrong for
+  this: it buffers, caps at 15 MB and sniffs for pictures.
+- **The player is the platform's web engine**, not a video plugin.
+  `html_view` on desktop and `webview_flutter` on mobile load a `player.html`
+  holding one `<video controls autoplay>`. An FFI player (media_kit) would
+  break the main-window-only rule (`lib/core/platform/CLAUDE.md`), and the
+  chat window is a sub-window. The page and the file share one temporary
+  directory (`nightmail_chat_video/v…`) because `loadFileURL` grants read
+  access only to the page's directory. It is deleted on close, and a later
+  player sweeps leftovers older than six hours, since Windows keeps a file
+  the webview had open locked. The header (title, open the original, close)
+  sits **above** the webview, never over it: the native view paints over
+  Flutter. A format the engine cannot decode shows a line in the page saying
+  so. The web build has no player and opens `data-href`.
 
 ### Who is talking
 

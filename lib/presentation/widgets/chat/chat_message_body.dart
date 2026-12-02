@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'chat_video_player.dart';
+
 /// A chat message's HTML as styled text — no webview.
 ///
 /// Chat bodies are a small dialect: Teams sends `<p>`, `<b>`/`<strong>`,
@@ -20,11 +22,16 @@ class ChatMessageBody extends StatefulWidget {
     required this.html,
     required this.style,
     this.loadImage,
+    this.loadVideo,
   });
 
   final String html;
   final TextStyle style;
   final Future<Uint8List?> Function(String src)? loadImage;
+
+  /// Plays a `<video>` in NightMail's player; without one a video opens its
+  /// provider's page (`data-href`).
+  final ChatVideoLoader? loadVideo;
 
   @override
   State<ChatMessageBody> createState() => _ChatMessageBodyState();
@@ -61,6 +68,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
         rule: Theme.of(context).colorScheme.onSurface.withAlpha(50),
         onRecognizer: _recognizers.add,
         loadImage: widget.loadImage,
+        loadVideo: widget.loadVideo,
       ).render(widget.html);
       _builtFor = widget.html;
       _builtBrightness = brightness;
@@ -79,6 +87,7 @@ class _ChatHtml {
     required this.rule,
     required this.onRecognizer,
     this.loadImage,
+    this.loadVideo,
   });
 
   final TextStyle base;
@@ -87,6 +96,7 @@ class _ChatHtml {
   final Color rule;
   final void Function(TapGestureRecognizer) onRecognizer;
   final Future<Uint8List?> Function(String src)? loadImage;
+  final ChatVideoLoader? loadVideo;
 
   static final _token = RegExp(r'<(/?)([a-zA-Z0-9]+)([^>]*)>|([^<]+)');
   static final _tableEnd = RegExp(r'</table\s*>', caseSensitive: false);
@@ -221,6 +231,47 @@ class _ChatHtml {
             listCounters[listCounters.length - 1] = n + 1;
             text('${n + 1}.  ');
           }
+        case 'video':
+          // A video the datasource wrote (`src` is its own reference, only
+          // ever handed back to it): its poster with a play badge, or a tile.
+          final src = attrs['src'] ?? '';
+          final title = attrs['title'] ?? '';
+          final href = _safeHref(attrs['data-href']);
+          final poster = attrs['poster'] ?? '';
+          final width = double.tryParse(attrs['width'] ?? '');
+          final height = double.tryParse(attrs['height'] ?? '');
+          final playable = src.isNotEmpty && loadVideo != null;
+          if (!playable && href == null) {
+            text(title.isEmpty ? '[video]' : '[video: $title]');
+            continue;
+          }
+          void play(BuildContext context) => playChatVideo(
+                context,
+                src: playable ? src : '',
+                title: title.isEmpty ? 'Video' : title,
+                href: href,
+                size: width != null && height != null
+                    ? Size(width, height)
+                    : null,
+                load: loadVideo,
+              );
+          final load = loadImage;
+          newline();
+          out.add(WidgetSpan(
+            alignment: PlaceholderAlignment.bottom,
+            child: poster.isNotEmpty && load != null
+                ? ChatImage(
+                    src: poster,
+                    load: load,
+                    alt: title,
+                    width: width,
+                    height: height,
+                    videoHref: href,
+                    onPlay: play,
+                  )
+                : ChatVideoTile(title: title, onPlay: play),
+          ));
+          atLineStart = false;
         case 'img' when attrs.containsKey('data-emoji'):
           // A workspace's own emoji (Slack): a picture the size of the text.
           final src = attrs['src'] ?? '';
@@ -453,6 +504,7 @@ class ChatImage extends StatefulWidget {
     this.height,
     this.videoHref,
     this.fullSrc,
+    this.onPlay,
   });
 
   final String src;
@@ -464,6 +516,10 @@ class ChatImage extends StatefulWidget {
 
   /// The original picture (`data-full-src`) when [src] is a thumbnail.
   final String? fullSrc;
+
+  /// Makes this a video's poster that plays in NightMail's player on a tap,
+  /// rather than opening [videoHref].
+  final void Function(BuildContext context)? onPlay;
 
   static const maxWidth = 320.0;
   static const maxHeight = 260.0;
@@ -537,15 +593,19 @@ class _ChatImageState extends State<ChatImage> {
           }
           final bytes = snap.data;
           final video = widget.videoHref;
-          final kind = video != null ? 'video' : 'image';
+          final onPlay = widget.onPlay;
+          final isVideo = video != null || onPlay != null;
+          final kind = isVideo ? 'video' : 'image';
           final missing = Text(
             widget.alt.isNotEmpty ? '[$kind: ${widget.alt}]' : '[$kind]',
             style: TextStyle(fontSize: 12, color: scheme.onSurface.withAlpha(140)),
           );
-          void play() =>
-              launchUrl(Uri.parse(video!), mode: LaunchMode.externalApplication);
+          void play() => onPlay != null
+              ? onPlay(context)
+              : launchUrl(Uri.parse(video!),
+                  mode: LaunchMode.externalApplication);
           if (bytes == null) {
-            if (video == null) return missing;
+            if (!isVideo) return missing;
             // No poster, but the video can still be opened.
             return MouseRegion(
               cursor: SystemMouseCursors.click,
@@ -567,7 +627,7 @@ class _ChatImageState extends State<ChatImage> {
               ),
             ),
           );
-          if (video != null) {
+          if (isVideo) {
             return Tooltip(
               message: 'Play${widget.alt.isNotEmpty ? ' ${widget.alt}' : ''}',
               child: MouseRegion(
@@ -683,6 +743,62 @@ class ChatImageViewer extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// A video with no poster: a play icon and its name, played on a tap.
+class ChatVideoTile extends StatelessWidget {
+  const ChatVideoTile({super.key, required this.title, required this.onPlay});
+
+  final String title;
+  final void Function(BuildContext context) onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Tooltip(
+        message: 'Play${title.isNotEmpty ? ' $title' : ''}',
+        child: Material(
+          color: scheme.onSurface.withAlpha(15),
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => onPlay(context),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: ChatImage.maxWidth),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: const BoxDecoration(
+                        color: Color(0x99000000),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.play_arrow_rounded,
+                          size: 22, color: Colors.white),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        title.isEmpty ? 'Video' : title,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

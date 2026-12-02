@@ -1,11 +1,14 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightmail/core/error/exceptions.dart';
 import 'package:nightmail/data/datasources/remote/graph_chat_datasource.dart';
+import 'package:nightmail/data/datasources/remote/graph_drive_datasource_impl.dart';
 import 'package:nightmail/domain/entities/chat.dart';
+import 'package:nightmail/domain/entities/chat_video.dart';
 
 /// The chat datasource talks to Microsoft and to a NightMail Server with one
 /// set of requests, so what it asks for is pinned to what both accept
@@ -30,6 +33,7 @@ void main() {
               headers: _json);
         }
         final body = handler(o);
+        if (body is ResponseBody) return body;
         if (body is int) {
           return ResponseBody.fromString(
               '{"error":{"message":"status $body"}}', body,
@@ -951,6 +955,66 @@ void main() {
       );
     });
   });
+
+  group('videos', () {
+    const chat =
+        ChatConversation(id: '19:c', kind: ChatKind.oneOnOne, title: 'Ann');
+    const sp = 'https://contoso.sharepoint.com/personal/ann/Documents/clip.mp4';
+
+    test('an attached video is a <video> tile, not a named attachment',
+        () async {
+      routes['/chats/19:c/messages'] = (_) => {
+            'value': [
+              {
+                'id': '1',
+                'messageType': 'message',
+                'createdDateTime': '2026-11-25T09:00:00Z',
+                'from': {
+                  'user': {'id': 'u-ann', 'displayName': 'Ann'},
+                },
+                'body': {'contentType': 'html', 'content': '<p>look</p>'},
+                'attachments': [
+                  {'contentType': 'reference', 'contentUrl': sp, 'name': 'clip.mp4'},
+                  {
+                    'contentType': 'reference',
+                    'contentUrl': 'https://contoso.sharepoint.com/x/plan.docx',
+                    'name': 'plan.docx',
+                  },
+                ],
+              },
+            ],
+          };
+      final page = await datasource(server: false).messages(chat);
+      final m = page.messages.single;
+      expect(m.bodyHtml,
+          '<p>look</p><p><video src="$sp" title="clip.mp4" data-href="$sp"></video></p>');
+      expect(m.attachmentNames, ['plan.docx']);
+    });
+
+    test('a video streams from the signed URL /content redirects to, '
+        'never downloaded', () async {
+      routes['/driveItem/content'] = (o) {
+        expect(o.followRedirects, isFalse,
+            reason: 'the signed URL refuses the Authorization header');
+        return ResponseBody.fromString('', 302, headers: {
+          'location': ['https://contoso-my.sharepoint.com/download?tempauth=t'],
+        });
+      };
+      final v = await datasource(server: false)
+          .video(sp, dir: Directory.systemTemp.path);
+      expect(v, const ChatVideo.stream(
+          'https://contoso-my.sharepoint.com/download?tempauth=t'));
+      expect(requests.single.uri.path,
+          endsWith('/shares/${GraphDriveDatasourceImpl.encodeSharingUrl(sp)}'
+              '/driveItem/content'));
+    });
+
+    test('anything but an https link is not a video here', () async {
+      expect(await datasource().video('gchat-media:x', dir: '/tmp'), isNull);
+      expect(requests, isEmpty);
+    });
+  });
+
 }
 
 const _json = {

@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fpdart/fpdart.dart';
 
 import '../../../core/error/failures.dart';
 import '../../../domain/entities/chat.dart';
+import '../../../domain/entities/chat_video.dart';
 import '../../../domain/repositories/chat_repository.dart';
 import 'chat_drafts.dart';
 import '../../../infrastructure/notifications/chat_notifier.dart';
@@ -1092,6 +1094,22 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     return accountId == null
         ? Future.value()
         : _repo.image(accountId, src);
+  }
+
+  /// A `<video src>` in the open conversation, for the player.
+  Future<Either<Failure, ChatVideo>> video(
+    String src, {
+    required String dir,
+    ChatVideoProgress? onProgress,
+    Future<void>? cancelled,
+  }) {
+    final accountId = state.accountId;
+    if (accountId == null) {
+      return Future.value(
+          const Left(UnsupportedFailure(message: 'No conversation is open')));
+    }
+    return _repo.video(accountId, src,
+        dir: dir, onProgress: onProgress, cancelled: cancelled);
   }
 
   /// A sender's photo, for their avatar.

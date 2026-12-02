@@ -8,9 +8,11 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import '../../../core/error/exceptions.dart';
 import '../../../core/text/emoji.dart';
 import '../../../domain/entities/chat.dart';
+import '../../../domain/entities/chat_video.dart';
 import '../../../domain/entities/chat_mentions.dart';
 import '../../../infrastructure/slack/slack_workspaces.dart';
 import 'chat_images.dart';
+import 'chat_videos.dart';
 import 'chat_remote_datasource.dart';
 
 /// Slack's Web API as the signed-in user of one workspace (a user token from
@@ -1007,6 +1009,33 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     return fetchImageBytes(publicImageClient, src);
   }
 
+  /// An uploaded video (`files.slack.com`), downloaded with the workspace's
+  /// token — the same host rule as [image].
+  @override
+  Future<ChatVideo?> video(
+    String src, {
+    required String dir,
+    ChatVideoProgress? onProgress,
+    Future<void>? cancelled,
+  }) async {
+    final uri = Uri.tryParse(src);
+    if (uri == null || uri.scheme != 'https' || uri.host != 'files.slack.com') {
+      return null;
+    }
+    final token = await _workspaces.accessToken(teamId);
+    return downloadChatVideo(
+      Dio(BaseOptions(
+        headers: {'Authorization': 'Bearer $token'},
+        connectTimeout: const Duration(seconds: 10),
+      )),
+      src,
+      dir: dir,
+      name: uri.pathSegments.isEmpty ? null : uri.pathSegments.last,
+      onProgress: onProgress,
+      cancelled: cancelled,
+    );
+  }
+
   /// The profile picture `users.info` named (on Slack's public avatar CDN or
   /// Gravatar — no token).
   @override
@@ -1237,13 +1266,25 @@ class SlackChatDatasource implements ChatRemoteDatasource {
       (f['mimetype'] as String? ?? '').startsWith('image/') &&
       _imageSrc(f) != null;
 
-  /// An uploaded video Slack made a poster frame for (`thumb_video`, on
-  /// `files.slack.com`) and that has a page to play it on (`permalink`).
-  /// One without either stays a named attachment.
+  /// An uploaded video NightMail can play ([video] fetches it from
+  /// `files.slack.com`). Its poster frame (`thumb_video`) and page
+  /// (`permalink`) are used when Slack made them.
   static bool _isVideo(Map<String, dynamic> f) =>
       (f['mimetype'] as String? ?? '').startsWith('video/') &&
-      (f['thumb_video'] as String? ?? '').startsWith('https://') &&
-      (f['permalink'] as String? ?? '').startsWith('https://');
+      _videoSrc(f) != null;
+
+  /// Which rendition of an uploaded video to play: Slack's own MP4
+  /// transcode (`mp4`) when there is one — an iPhone's `.mov` original may
+  /// be HEVC, which not every desktop webview decodes — else the original.
+  static String? _videoSrc(Map<String, dynamic> f) {
+    for (final k in const ['mp4', 'url_private']) {
+      if (f[k] case final String url
+          when url.startsWith('https://files.slack.com/')) {
+        return url;
+      }
+    }
+    return null;
+  }
 
   /// Which rendition of an uploaded picture to show. A GIF's `thumb_720` is
   /// a still of its first frame; `thumb_480_gif`/`thumb_360_gif` move, and
@@ -1277,16 +1318,19 @@ class SlackChatDatasource implements ChatRemoteDatasource {
       final size = w != null && h != null ? ' width="$w" height="$h"' : '';
       out.write('<br><img src="${_escape(src)}" alt="$alt"$fullAttr$size>');
     }
-    // A video is its poster frame; tapping it opens the file in Slack, which
-    // plays it — NightMail has no player of its own.
+    // A video is its poster frame, or a tile without one; tapping it plays
+    // it in NightMail's player, which offers the file in Slack too.
     for (final f in files.where(_isVideo)) {
-      final alt = _escape(f['name'] as String? ?? 'video');
+      final title = _escape(f['name'] as String? ?? 'video');
+      final poster = f['thumb_video'] as String? ?? '';
+      final href = f['permalink'] as String? ?? '';
       final w = (f['thumb_video_w'] as num?)?.toInt();
       final h = (f['thumb_video_h'] as num?)?.toInt();
-      final size = w != null && h != null ? ' width="$w" height="$h"' : '';
-      out.write('<br><img src="${_escape(f['thumb_video'] as String)}" '
-          'alt="$alt" data-video-href="${_escape(f['permalink'] as String)}"'
-          '$size>');
+      out.write('<br><video src="${_escape(_videoSrc(f)!)}" title="$title"'
+          '${poster.startsWith('https://') ? ' poster="${_escape(poster)}"' : ''}'
+          '${href.startsWith('https://') ? ' data-href="${_escape(href)}"' : ''}'
+          '${w != null && h != null ? ' width="$w" height="$h"' : ''}>'
+          '</video>');
     }
     return out.toString();
   }

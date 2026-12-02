@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,9 +8,12 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../../core/error/exceptions.dart';
 import '../../../core/utils/latest_reply.dart' show htmlToPlainText;
 import '../../../domain/entities/chat.dart';
+import '../../../domain/entities/chat_video.dart';
 import '../../../domain/entities/chat_mentions.dart';
 import 'chat_images.dart';
+import 'chat_videos.dart';
 import 'chat_remote_datasource.dart';
+import 'graph_drive_datasource_impl.dart' show GraphDriveDatasourceImpl;
 
 /// Graph's chat and Teams-channel API, as Microsoft 365 and a NightMail
 /// Server (Nextcloud Talk behind Graph's shapes, nightware ADR 0009) both
@@ -843,7 +847,7 @@ class GraphChatDatasource implements ChatRemoteDatasource {
       createdAt: _date(raw['createdDateTime']) ?? DateTime.now(),
       senderName: (user is Map ? user['displayName'] as String? : null) ?? '',
       senderUserId: user is Map ? user['id'] as String? : null,
-      bodyHtml: content,
+      bodyHtml: isSystem ? content : content + _videosHtml(raw['attachments']),
       replyToId: raw['replyToId'] as String?,
       subject: (raw['subject'] as String?)?.trim().isEmpty ?? true
           ? null
@@ -867,6 +871,7 @@ class GraphChatDatasource implements ChatRemoteDatasource {
           // A quoted reply in a chat travels as a messageReference
           // attachment; it is not a file.
           if (a['contentType'] != 'messageReference' &&
+              _videoUrl(a) == null &&
               (a['name'] as String?)?.isNotEmpty == true)
             a['name'] as String,
       ],
@@ -972,6 +977,12 @@ class GraphChatDatasource implements ChatRemoteDatasource {
       .replaceAll('>', '&gt;')
       .replaceAll('\n', '<br>');
 
+  static String _attr(String s) => s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
+
   static DateTime? _date(Object? v) =>
       v is String ? DateTime.tryParse(v)?.toLocal() : null;
 
@@ -1000,6 +1011,86 @@ class GraphChatDatasource implements ChatRemoteDatasource {
     if (own) return fetchImageBytes(_dio, src);
     if (uri.scheme != 'https') return null;
     return fetchImageBytes(publicImageClient, src);
+  }
+
+  /// A video file attached to a message (`reference`, on SharePoint or
+  /// OneDrive — or a NightMail Server's Nextcloud): its sharing URL, which
+  /// [video] resolves through `/shares`. Null for anything else.
+  static String? _videoUrl(Map<String, dynamic> a) {
+    final url = a['contentUrl'];
+    final name = a['name'];
+    if (a['contentType'] != 'reference' ||
+        url is! String ||
+        !url.startsWith('https://') ||
+        name is! String ||
+        !isChatVideoName(name)) {
+      return null;
+    }
+    return url;
+  }
+
+  /// Attached videos, after the text, as `<video>` tiles the renderer plays
+  /// through [video]; the sharing URL doubles as the page to open instead.
+  static String _videosHtml(Object? attachments) {
+    final out = StringBuffer();
+    for (final a in _list(attachments)) {
+      final url = _videoUrl(a);
+      if (url == null) continue;
+      final src = _attr(url);
+      out.write('<p><video src="$src" title="${_attr(a['name'] as String)}" '
+          'data-href="$src"></video></p>');
+    }
+    return out.toString();
+  }
+
+  /// A [_videosHtml] video: Graph answers the file's `/content` with a 302
+  /// to a short-lived signed URL, which the player streams from directly —
+  /// a meeting recording is not downloaded first. Needs `Files.Read.All` on
+  /// Microsoft 365 (asked for by the repository); a NightMail Server's token
+  /// reads its own Nextcloud. Should a server answer with the bytes instead,
+  /// they are downloaded.
+  @override
+  Future<ChatVideo?> video(
+    String src, {
+    required String dir,
+    ChatVideoProgress? onProgress,
+    Future<void>? cancelled,
+  }) async {
+    final uri = Uri.tryParse(src);
+    if (uri == null || uri.scheme != 'https') return null;
+    final path = '/shares/${GraphDriveDatasourceImpl.encodeSharingUrl(src)}'
+        '/driveItem/content';
+    try {
+      final r = await _dio.get<ResponseBody>(
+        path,
+        options: Options(
+          responseType: ResponseType.stream,
+          // Load-bearing: the signed URL refuses the Authorization header
+          // Dio would carry across the redirect (see body-links.md).
+          followRedirects: false,
+          validateStatus: (s) => s != null && s < 400,
+        ),
+      );
+      final location = r.headers.value('location');
+      if (location != null && location.startsWith('https://')) {
+        unawaited(r.data?.stream.listen(null).cancel());
+        return ChatVideo.stream(location);
+      }
+      unawaited(r.data?.stream.listen(null).cancel());
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == null) {
+        throw NetworkException(message: e.message ?? 'Network error');
+      }
+      throw ServerException(
+          message: 'The video could not be opened (HTTP $status)',
+          statusCode: status);
+    }
+    return downloadChatVideo(_dio, path,
+        dir: dir,
+        name: uri.pathSegments.isEmpty ? null : uri.pathSegments.last,
+        onProgress: onProgress,
+        cancelled: cancelled);
   }
 
   /// Microsoft serves a 64-pixel rendition; a NightMail Server only the

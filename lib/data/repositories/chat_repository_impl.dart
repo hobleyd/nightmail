@@ -8,6 +8,7 @@ import '../../core/error/exceptions.dart';
 import '../../core/error/failures.dart';
 import '../../core/utils/latest_reply.dart' show htmlToPlainText;
 import '../../domain/entities/chat.dart';
+import '../../domain/entities/chat_video.dart';
 import '../../core/utils/consumer_email_domain.dart';
 import '../../domain/repositories/chat_repository.dart';
 import '../../domain/repositories/contact_cache_repository.dart';
@@ -961,6 +962,35 @@ class ChatRepositoryImpl implements ChatRepository {
     final ds = _ds(accountId);
     if (ds == null) return Future.value();
     return _cachedImage('$accountId|img|$src', () => ds.image(src));
+  }
+
+  @override
+  Future<Either<Failure, ChatVideo>> video(
+    String accountId,
+    String src, {
+    required String dir,
+    ChatVideoProgress? onProgress,
+    Future<void>? cancelled,
+  }) async {
+    // A Teams video is a SharePoint/OneDrive file: `Files.Read.All`, asked
+    // for incrementally, as a cloud link in mail is (body-links.md). A
+    // NightMail Server's token reads its own files; Slack and Google's
+    // uploads go with the chat token.
+    final account = _accounts.accountById(accountId);
+    if (account is MicrosoftAccount &&
+        !account.isNightmailServer &&
+        !await _accounts.hasCloudDriveAccess(accountId)) {
+      return Left(CloudDriveAccessNotGranted(
+        message: 'NightMail needs permission to read Microsoft 365 files',
+        accountId: accountId,
+        accountEmail: account.emailAddress,
+      ));
+    }
+    final result = await _guard(accountId, (ds) => ds.video(src,
+        dir: dir, onProgress: onProgress, cancelled: cancelled));
+    return result.flatMap((v) => v == null
+        ? const Left(UnsupportedFailure(message: 'This video cannot be played here'))
+        : Right(v));
   }
 
   @override

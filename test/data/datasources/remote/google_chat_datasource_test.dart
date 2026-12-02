@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -32,6 +33,7 @@ void main() {
             .firstOrNull
             ?.value;
         final body = handler == null ? 404 : handler(o);
+        if (body is ResponseBody) return body;
         if (body is int) {
           return ResponseBody.fromString(
               jsonEncode({
@@ -413,6 +415,76 @@ void main() {
     expect(m.bodyHtml,
         '<p><img src="https://media.tenor.com/a/b.gif?x=1&amp;y=2" alt="GIF"></p>');
     expect(m.editableText, isNull);
+  });
+
+  group('videos', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('gchat_video'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('an uploaded video is a <video> tile; a Drive one stays a name',
+        () async {
+      routes['/spaces/g/messages'] = (_) => {
+            'messages': [
+              {
+                'name': 'spaces/g/messages/1',
+                'createTime': '2026-11-26T00:00:00Z',
+                'sender': {'name': 'users/1', 'displayName': 'Ann'},
+                'attachment': [
+                  {
+                    'contentName': 'clip.mp4',
+                    'contentType': 'video/mp4',
+                    'attachmentDataRef': {'resourceName': 'R/1+='},
+                  },
+                  {
+                    'contentName': 'drive.mp4',
+                    'contentType': 'video/mp4',
+                    'driveDataRef': {'driveFileId': 'D1'},
+                  },
+                ],
+              },
+            ],
+          };
+      final page = await datasource().messages(const ChatConversation(
+          id: 'spaces/g', kind: ChatKind.group, title: 'G'));
+      final m = page.messages.single;
+      expect(m.bodyHtml,
+          '<p><video src="gchat-media:R%2F1%2B%3D" title="clip.mp4"></video></p>');
+      expect(m.attachmentNames, ['drive.mp4']);
+    });
+
+    test('a video downloads from media with alt=media, named by its type',
+        () async {
+      routes['/media/R/1'] = (o) {
+        expect(o.queryParameters['alt'], 'media');
+        return ResponseBody.fromBytes([0, 0, 0, 24, 102, 116, 121, 112], 200,
+            headers: {
+              Headers.contentTypeHeader: ['video/quicktime'],
+            });
+      };
+      final v = await datasource()
+          .video('gchat-media:${Uri.encodeComponent('R/1')}', dir: dir.path);
+      expect(v!.filePath, '${dir.path}/video.mov');
+      expect(File(v.filePath!).lengthSync(), 8);
+      expect(File('${dir.path}/video.part').existsSync(), isFalse);
+    });
+
+    test('an error page is not a video', () async {
+      routes['/media/R'] = (_) => ResponseBody.fromString('<html>', 200,
+          headers: {
+            Headers.contentTypeHeader: ['text/html'],
+          });
+      await expectLater(
+          datasource().video('gchat-media:R', dir: dir.path),
+          throwsA(isA<ServerException>()));
+    });
+
+    test('only its own references', () async {
+      expect(
+          await datasource().video('https://x.test/a.mp4', dir: dir.path),
+          isNull);
+      expect(requests, isEmpty);
+    });
   });
 
   test('a reply goes to the post\'s thread', () async {

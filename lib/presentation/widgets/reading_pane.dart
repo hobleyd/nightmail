@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:html_view/html_view.dart';
 import 'package:flutter/material.dart';
 import 'adaptive_alert_dialog.dart';
+import 'cloud_drive_access_prompt.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:file_selector/file_selector.dart';
@@ -789,62 +790,9 @@ class _EmailViewState extends State<_EmailView> {
     return dot <= 0 ? name : name.substring(0, dot);
   }
 
-  /// Asks for read access to the account's cloud files, then runs the OAuth
-  /// flow if the reader agrees.
-  ///
-  /// Worth asking rather than requesting the scope at sign-in: it is a heavier
-  /// permission than mail (Google classes Drive read as restricted, and a
-  /// tenant may require an admin to consent to Files.Read.All), and an
-  /// authorization request carrying a scope nobody has consented to fails
-  /// outright — which would break *adding an account* over a feature the
-  /// reader may never use.
-  Future<bool> _askForCloudDriveAccess(
-      CloudDriveAccessNotGranted failure) async {
-    final c = context.colors;
-    final agreed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AdaptiveAlertDialog(
-        backgroundColor: c.surfacePanel,
-        title: const Text('Preview cloud documents?'),
-        content: Text(
-          'To show this document inside NightMail, ${failure.accountEmail} '
-          'needs to grant read-only access to its files.\n\n'
-          'You will be asked to sign in once. Decline and the link opens in '
-          'your browser as usual.',
-          style: TextStyle(color: c.textBody, fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Open in browser'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Grant access'),
-          ),
-        ],
-      ),
-    );
-    if (agreed != true) return false;
-
-    try {
-      final granted =
-          await sl<AccountManager>().requestCloudDriveAccess(failure.accountId);
-      if (!granted && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Access was not granted — opening in your browser'),
-        ));
-      }
-      return granted;
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not grant access: $e')),
-        );
-      }
-      return false;
-    }
-  }
+  /// See [askForCloudDriveAccess].
+  Future<bool> _askForCloudDriveAccess(CloudDriveAccessNotGranted failure) =>
+      askForCloudDriveAccess(context, failure);
 
   Future<void> _doPrint(BuildContext context) async {
     final ctrl = _bodyController;

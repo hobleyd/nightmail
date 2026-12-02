@@ -1,10 +1,16 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart' show Left;
+import 'package:nightmail/core/error/failures.dart';
 import 'package:nightmail/presentation/widgets/chat/chat_message_body.dart';
+import 'package:nightmail/presentation/widgets/chat/chat_video_player.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 /// Chat bodies are rendered as text, not in a webview: markup becomes style,
 /// images are fetched only through the loader the conversation gives (never
@@ -190,6 +196,118 @@ void main() {
         const Size(600, 400));
   });
 
+  group('a <video>', () {
+    late Directory temp;
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('chat_video_test');
+      PathProviderPlatform.instance = _Paths(temp.path);
+    });
+    tearDown(() => temp.deleteSync(recursive: true));
+
+    Future<void> pumpBody(WidgetTester tester, String html,
+        {ChatVideoLoader? loadVideo}) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ChatMessageBody(
+            html: html,
+            style: const TextStyle(),
+            loadImage: (_) async => _png,
+            loadVideo: loadVideo,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('with a poster is the poster with a play badge',
+        (tester) async {
+      await pumpBody(
+          tester,
+          '<video src="https://files.slack.com/clip.mp4" title="clip.mp4" '
+          'poster="https://files.slack.com/thumb.jpg" width="1280" '
+          'height="720"></video>',
+          loadVideo: (src, {required dir, onProgress, cancelled}) async =>
+              const Left(ServerFailure(message: 'x')));
+      final image = tester.widget<ChatImage>(find.byType(ChatImage));
+      expect(image.src, 'https://files.slack.com/thumb.jpg');
+      expect(image.onPlay, isNotNull);
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    });
+
+    testWidgets('without one is a tile with its name', (tester) async {
+      await pumpBody(
+          tester, '<video src="gchat-media:R" title="clip.mp4"></video>',
+          loadVideo: (src, {required dir, onProgress, cancelled}) async =>
+              const Left(ServerFailure(message: 'x')));
+      expect(find.byType(ChatVideoTile), findsOneWidget);
+      expect(find.text('clip.mp4'), findsOneWidget);
+    });
+
+    testWidgets('with nothing to play and nowhere to go reads [video: name]',
+        (tester) async {
+      await pumpBody(
+          tester, '<video src="gchat-media:R" title="clip.mp4"></video>');
+      expect(find.byType(ChatVideoTile), findsNothing);
+      final text = tester.widget<Text>(find.byType(Text).first);
+      expect(text.textSpan!.toPlainText(), contains('[video: clip.mp4]'));
+    });
+
+    testWidgets('a tap opens the player, which asks for it in a directory '
+        'of its own and offers the original when it cannot', (tester) async {
+      final asked = <(String, String)>[];
+      await pumpBody(
+          tester,
+          '<video src="https://files.slack.com/clip.mp4" title="clip.mp4" '
+          'data-href="https://x.slack.com/files/U1/F1/clip.mp4"></video>',
+          loadVideo: (src, {required dir, onProgress, cancelled}) async {
+        asked.add((src, dir));
+        expect(Directory(dir).existsSync(), isTrue);
+        return const Left(ServerFailure(message: 'The video is gone'));
+      });
+      // Real file I/O: let it run, then let its callbacks land, in turn.
+      Future<void> settleIo() async {
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump();
+        }
+      }
+
+      await tester.tap(find.byType(ChatVideoTile));
+      await settleIo();
+      expect(find.byType(ChatVideoPlayer), findsOneWidget);
+      expect(asked.single.$1, 'https://files.slack.com/clip.mp4');
+      expect(asked.single.$2,
+          startsWith('${temp.path}/${ChatVideoPlayer.tempFolder}/'));
+      expect(find.text('The video is gone'), findsOneWidget);
+      expect(find.text('Open the original'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await settleIo();
+      expect(find.byType(ChatVideoPlayer), findsNothing);
+      expect(Directory(asked.single.$2).existsSync(), isFalse,
+          reason: 'the player removes its directory on close');
+    });
+  });
+
+  test('the player opens at the video\'s size, or fitted to the window', () {
+    expect(fitVideo(const Size(640, 360), const Size(1000, 800)),
+        const Size(640, 360));
+    final big = fitVideo(const Size(3840, 2160), const Size(1000, 800));
+    expect(big.width, closeTo(1000, 0.01));
+    expect(big.height, closeTo(562.5, 0.01));
+    expect(fitVideo(null, const Size(2000, 2000)), const Size(960, 540));
+  });
+
+  test('the player page escapes its source and plays with controls', () {
+    final html = playerHtml('a"b.mp4');
+    expect(html, contains('<video src="a&quot;b.mp4" controls'));
+    expect(html, isNot(contains('Open the original')));
+    expect(playerHtml('v.mp4', canOpenOriginal: true),
+        contains('Open the original'));
+  });
+
   testWidgets('a video link that is not http(s) is just a picture',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
@@ -290,3 +408,13 @@ void _tables() {
 /// A 1×1 transparent PNG.
 final _png = Uint8List.fromList(base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+
+class _Paths extends Fake
+    with MockPlatformInterfaceMixin
+    implements PathProviderPlatform {
+  _Paths(this.temp);
+  final String temp;
+
+  @override
+  Future<String?> getTemporaryPath() async => temp;
+}

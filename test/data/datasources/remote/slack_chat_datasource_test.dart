@@ -453,7 +453,7 @@ void main() {
       expect(page.messages.single.attachmentNames, isEmpty);
     });
 
-    test('an uploaded video shows its poster, linked to play it in Slack',
+    test('an uploaded video is a <video>: Slack\'s MP4, its poster and page',
         () async {
       routes['conversations.history'] = (_) => {
             'ok': true,
@@ -471,9 +471,16 @@ void main() {
                     'thumb_video_h': 720,
                     'permalink': 'https://x.slack.com/files/UANN/F1/clip.mp4',
                     'url_private': 'https://files.slack.com/clip.mp4',
+                    'mp4': 'https://files.slack.com/files-tmb/clip.mp4',
                   },
                   {
-                    // No poster: still only a name.
+                    // No poster: a tile that plays the original.
+                    'name': 'raw.mov',
+                    'mimetype': 'video/quicktime',
+                    'url_private': 'https://files.slack.com/raw.mov',
+                  },
+                  {
+                    // Nothing to fetch: still only a name.
                     'name': 'old.mov',
                     'mimetype': 'video/quicktime',
                     'permalink': 'https://x.slack.com/files/UANN/F2/old.mov',
@@ -486,10 +493,17 @@ void main() {
       final page = await datasource().messages(const ChatConversation(
           id: 'C1', kind: ChatKind.space, title: '#general', threaded: true));
       final m = page.messages.single;
-      expect(m.bodyHtml, contains('src="https://files.slack.com/clip_thumb.jpg"'));
-      expect(m.bodyHtml,
-          contains('data-video-href="https://x.slack.com/files/UANN/F1/clip.mp4"'));
-      expect(m.bodyHtml, contains('width="1280" height="720"'));
+      expect(
+          m.bodyHtml,
+          contains('<video src="https://files.slack.com/files-tmb/clip.mp4" '
+              'title="clip.mp4" '
+              'poster="https://files.slack.com/clip_thumb.jpg" '
+              'data-href="https://x.slack.com/files/UANN/F1/clip.mp4" '
+              'width="1280" height="720"></video>'));
+      expect(
+          m.bodyHtml,
+          contains('<video src="https://files.slack.com/raw.mov" '
+              'title="raw.mov"></video>'));
       expect(m.bodyHtml, isNot(contains('old.mov')));
       expect(m.attachmentNames, ['old.mov']);
     });
@@ -1032,6 +1046,12 @@ void main() {
     final ds = datasource();
     expect(await ds.image('http://files.slack.com/x.png'), isNull,
         reason: 'https only');
+  });
+
+  test('a video is fetched only from files.slack.com', () async {
+    final ds = datasource();
+    expect(await ds.video('https://evil.test/x.mp4', dir: '/tmp'), isNull);
+    expect(await ds.video('http://files.slack.com/x.mp4', dir: '/tmp'), isNull);
   });
 
   test('sends to the thread a reply belongs to', () async {

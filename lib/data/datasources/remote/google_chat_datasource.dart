@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../../core/error/exceptions.dart';
 import '../../../domain/entities/chat.dart';
+import '../../../domain/entities/chat_video.dart';
 import '../../../domain/entities/chat_mentions.dart';
 import 'chat_remote_datasource.dart';
 import 'chat_images.dart';
+import 'chat_videos.dart';
 
 /// Google Chat (`chat.googleapis.com/v1`) as the signed-in Workspace user.
 ///
@@ -653,6 +655,7 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
       senderIsApp: sender is Map && sender['type'] == 'BOT',
       bodyHtml: chatTextToHtml(raw['text'] as String? ?? '') +
           _imagesHtml(raw['attachment']) +
+          _videosHtml(raw['attachment']) +
           _gifsHtml(raw['attachedGifs']),
       editedAt: _date(raw['lastUpdateTime']),
       isDeleted: raw['deleteTime'] != null,
@@ -670,7 +673,8 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
       attachmentNames: [
         for (final a in _list(raw['attachment']))
           if ((a['contentName'] as String?)?.isNotEmpty == true &&
-              _mediaRef(a) == null)
+              _mediaRef(a) == null &&
+              _mediaRef(a, kind: 'video/') == null)
             a['contentName'] as String,
       ],
     );
@@ -683,10 +687,10 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
 
   /// An uploaded image attachment's resource name; null for anything else,
   /// including a Drive file (which stays a named attachment).
-  static String? _mediaRef(Map<String, dynamic> a) {
+  static String? _mediaRef(Map<String, dynamic> a, {String kind = 'image/'}) {
     final type = a['contentType'] as String? ?? '';
     final ref = a['attachmentDataRef'];
-    if (!type.startsWith('image/') || ref is! Map) return null;
+    if (!type.startsWith(kind) || ref is! Map) return null;
     final name = ref['resourceName'] as String?;
     return name == null || name.isEmpty ? null : name;
   }
@@ -704,6 +708,25 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
           .replaceAll('<', '&lt;');
       out.write('<p><img src="$mediaScheme:${Uri.encodeComponent(ref)}" '
           'alt="$alt"></p>');
+    }
+    return out.toString();
+  }
+
+  /// Uploaded videos, after the text, as `<video>` tiles the renderer plays
+  /// through [video]. Chat's own thumbnail and page need a browser session,
+  /// so there is no poster and nothing to open instead; a Drive video stays
+  /// a named attachment.
+  static String _videosHtml(Object? attachments) {
+    final out = StringBuffer();
+    for (final a in _list(attachments)) {
+      final ref = _mediaRef(a, kind: 'video/');
+      if (ref == null) continue;
+      final title = (a['contentName'] as String? ?? '')
+          .replaceAll('&', '&amp;')
+          .replaceAll('"', '&quot;')
+          .replaceAll('<', '&lt;');
+      out.write('<p><video src="$mediaScheme:${Uri.encodeComponent(ref)}" '
+          'title="$title"></video></p>');
     }
     return out.toString();
   }
@@ -748,6 +771,24 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
     final uri = Uri.tryParse(src);
     if (uri == null || uri.scheme != 'https') return null;
     return fetchImageBytes(publicImageClient, src);
+  }
+
+  /// An uploaded video: `gchat-media:{resourceName}`, downloaded from
+  /// `media/{resourceName}?alt=media` with the token, as [image] does.
+  @override
+  Future<ChatVideo?> video(
+    String src, {
+    required String dir,
+    ChatVideoProgress? onProgress,
+    Future<void>? cancelled,
+  }) async {
+    if (!src.startsWith('$mediaScheme:')) return null;
+    final ref = Uri.decodeComponent(src.substring(mediaScheme.length + 1));
+    return downloadChatVideo(_dio, '${_dio.options.baseUrl}/media/$ref',
+        query: {'alt': 'media'},
+        dir: dir,
+        onProgress: onProgress,
+        cancelled: cancelled);
   }
 
   /// A Chat user's `users/{id}` is their People API id, so the photo comes

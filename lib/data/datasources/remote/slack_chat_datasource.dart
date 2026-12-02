@@ -1343,6 +1343,10 @@ class SlackChatDatasource implements ChatRemoteDatasource {
           if (m['user'] is String) m['user'] as String,
           for (final match in _mention.allMatches(m['text'] as String? ?? ''))
             match[1]!,
+          // Who wrote a forwarded message.
+          for (final a in _list(m['attachments']))
+            if (_isShared(a) && a['author_id'] is String)
+              a['author_id'] as String,
         ],
       };
 
@@ -1569,6 +1573,7 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     String? Function(String userId)? userName,
     SlackCustomEmoji? Function(String name)? customEmoji,
   ) {
+    if (_isShared(a)) return _sharedHtml(a, md, userName, customEmoji);
     final blocks = _list(a['blocks']);
     if (blocks.isNotEmpty) {
       final html = _blocksHtml(blocks, md, userName, customEmoji);
@@ -1609,6 +1614,69 @@ class SlackChatDatasource implements ChatRemoteDatasource {
         if (str('fallback') case final f?) md(f),
     ].map((s) => '<div>$s</div>').join();
   }
+
+  /// A forwarded (shared) message, or the unfurl of a pasted message link.
+  static bool _isShared(Map<String, dynamic> a) =>
+      a['is_share'] == true || a['is_msg_unfurl'] == true;
+
+  /// A forwarded message as Slack shows it: who wrote it, what they wrote,
+  /// and where. Slack names a person's message by `author_id` and
+  /// `author_subname` — `author_name` is only an app's — so the attachment
+  /// path alone dropped the name.
+  static String _sharedHtml(
+    Map<String, dynamic> a,
+    String Function(String) md,
+    String? Function(String userId)? userName,
+    SlackCustomEmoji? Function(String name)? customEmoji,
+  ) {
+    String? str(String k) {
+      final v = a[k];
+      return v is String && v.trim().isNotEmpty ? v : null;
+    }
+
+    final author = switch (str('author_id')) {
+          final id? => userName?.call(id),
+          null => null,
+        } ??
+        str('author_subname') ??
+        str('author_name');
+    // `text` is the message's mrkdwn; a message of blocks alone (a table)
+    // has them in `message_blocks`.
+    var body = str('text') != null ? md(str('text')!) : '';
+    if (body.isEmpty) {
+      body = _blocksHtml([
+        for (final mb in _list(a['message_blocks']))
+          if (mb['message'] case final Map<String, dynamic> msg)
+            ..._list(msg['blocks']),
+      ], md, userName, customEmoji);
+    }
+    final files = [
+      for (final f in _list(a['files']))
+        if (f['name'] case final String n when n.isNotEmpty) '📎 ${_escape(n)}',
+    ];
+    final posted = str('footer');
+    final when = _ts(a['ts'] is String ? a['ts'] as String : null);
+    final footer = [
+      if (posted != null) md(posted),
+      if (when != null) _escape(_shareDate(when.toLocal())),
+    ].join(' · ');
+    return [
+      if (str('pretext') case final p?) md(p),
+      '<i>Forwarded from <b>${_escape(author ?? 'someone')}</b></i>',
+      if (body.isNotEmpty) '<blockquote>$body</blockquote>',
+      ...files,
+      if (footer.isNotEmpty) '<i>$footer</i>',
+    ].map((s) => '<div>$s</div>').join();
+  }
+
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  static String _shareDate(DateTime d) => '${d.day} ${_months[d.month - 1]} '
+      '${d.year}, ${d.hour.toString().padLeft(2, '0')}:'
+      '${d.minute.toString().padLeft(2, '0')}';
 
   /// Block Kit as the renderer's HTML: one `<div>` per block. Dividers,
   /// inputs, buttons without a link and a context block's icons have

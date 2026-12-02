@@ -402,6 +402,66 @@ void main() {
               'alt="GIPHY: party" width="200" height="100">'));
     });
 
+    test('a forwarded message says who wrote it', () {
+      final shared = {
+        'is_share': true,
+        'is_msg_unfurl': true,
+        'ts': '1700000000.000100',
+        'author_id': 'U2',
+        'author_subname': 'Sam Display',
+        'text': 'Lunch is *on me*',
+        'fallback': '[November 15th, 2023 9:13 AM] Sam: Lunch is on me',
+        'footer': 'Posted in #general',
+        'from_url': 'https://x.slack.com/archives/C1/p1700000000000100',
+      };
+      final named = SlackChatDatasource.messageHtml(
+        {'text': 'FYI', 'attachments': [shared]},
+        userName: (id) => id == 'U2' ? 'Sam Smith' : null,
+      );
+      expect(named, contains('Forwarded from <b>Sam Smith</b>'));
+      expect(named, contains('<blockquote>Lunch is <b>on me</b></blockquote>'));
+      expect(named, contains('Posted in #general'));
+      expect(named, startsWith('<div>FYI</div>'));
+
+      // A person not yet looked up keeps the name Slack sent.
+      final unnamed = SlackChatDatasource.messageHtml(
+          {'text': '', 'attachments': [shared]});
+      expect(unnamed, contains('Forwarded from <b>Sam Display</b>'));
+    });
+
+    test('a forwarded message of blocks alone shows them', () {
+      final html = SlackChatDatasource.messageHtml({
+        'text': '',
+        'attachments': [
+          {
+            'is_share': true,
+            'author_subname': 'Sam',
+            'message_blocks': [
+              {
+                'message': {
+                  'blocks': [
+                    {
+                      'type': 'rich_text',
+                      'elements': [
+                        {
+                          'type': 'rich_text_section',
+                          'elements': [
+                            {'type': 'text', 'text': 'from blocks'},
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+      expect(html, contains('Forwarded from <b>Sam</b>'));
+      expect(html, contains('from blocks'));
+    });
+
     test('a picture that is not https is not shown', () {
       final html = SlackChatDatasource.messageHtml({
         'text': '',

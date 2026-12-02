@@ -1296,6 +1296,13 @@ than falling into an account lookup that answers null.
   `image_width`/`image_height`) plus a context block whose logo icon is left
   out; a pasted GIF link unfurls as an attachment's `image_url`. Both used
   to be dropped, leaving only the fallback text.
+- **Forwards:** a forwarded message (or a pasted message link's unfurl) is
+  an attachment with `is_share`/`is_msg_unfurl`, naming a person by
+  `author_id` + `author_subname` — `author_name` is only set for an app, so
+  the generic attachment path showed the text with no author. `_sharedHtml`
+  says "Forwarded from **name**" (`author_id` resolved through `_users`,
+  which `_userIdsIn` now feeds), the text quoted (`message_blocks` when
+  there is no `text`), then the footer ("Posted in #x") and date.
 - **Tables:** a table drawn in Slack's composer is a `table` block (rows of
   `raw_text`/`rich_text` cells, the first row the header) and the message's
   `text` is only Slack's "This message contains interactive elements." —

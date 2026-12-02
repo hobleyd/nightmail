@@ -1009,8 +1009,8 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     return fetchImageBytes(publicImageClient, src);
   }
 
-  /// An uploaded video (`files.slack.com`), downloaded with the workspace's
-  /// token — the same host rule as [image].
+  /// An uploaded video (`files.slack.com`), streamed or downloaded with the
+  /// workspace's token — the same host rule as [image].
   @override
   Future<ChatVideo?> video(
     String src, {
@@ -1022,10 +1022,11 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     if (uri == null || uri.scheme != 'https' || uri.host != 'files.slack.com') {
       return null;
     }
-    final token = await _workspaces.accessToken(teamId);
-    return downloadChatVideo(
-      Dio(BaseOptions(
-        headers: {'Authorization': 'Bearer $token'},
+    return streamOrDownloadChatVideo(
+      () async => Dio(BaseOptions(
+        headers: {
+          'Authorization': 'Bearer ${await _workspaces.accessToken(teamId)}',
+        },
         connectTimeout: const Duration(seconds: 10),
       )),
       src,

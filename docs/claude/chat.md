@@ -883,7 +883,8 @@ Google. A YouTube-style link in the text is just a link.
   draws a `ChatImage` with a play badge (`onPlay`); without one a
   `ChatVideoTile`. The old `<img data-video-href>` (Slack messages cached
   before the player) still opens the permalink.
-- **Slack:** `files.slack.com` only, with the workspace token. Slack's own
+- **Slack:** `files.slack.com` only, with the workspace token (streamed
+  through the relay when Slack answers ranges). Slack's own
   MP4 transcode (`mp4`) is preferred over `url_private`: an iPhone `.mov` may
   be HEVC, which WebView2 and WebKitGTK may not decode. Poster
   `thumb_video`, `data-href` the `permalink`.
@@ -910,6 +911,28 @@ Google. A YouTube-style link in the text is just a link.
   newest page (`joinCached`), so recent videos play at once. Older cached
   messages keep their pre-player rendering (a paperclip name, or Slack's
   `<img data-video-href>`) until "load older" re-fetches them.
+- **Slack and Google stream through a loopback relay when they can**
+  (`ChatVideoRelay`, `streamOrDownloadChatVideo`). A `<video>` cannot send
+  their token, so on desktop the player loads
+  `http://127.0.0.1:{port}/{64 hex}/video.ext` and the relay forwards each
+  request, `Range` included, through the provider's client (asked for
+  afresh per request, so a refreshed token is used) and pipes the answer
+  back. It binds loopback only, serves GET only, and drops each path when
+  its player closes. Release macOS already has `network.server` for the
+  Gmail sign-in listener. A provider is relayed only if it answers
+  `Range: bytes=0-1` with 206: WebKit opens with exactly that request and
+  will not play from a server that ignores it. Anything else, a relay that
+  cannot bind, and mobile (whose webviews would need cleartext-loopback
+  exceptions) fall back to the download below.
+- **Not media_kit, although it streams with headers** (`Media(url,
+  httpHeaders:)`, as Shackleton uses it): each `Player` hands libmpv a
+  `NativeCallable` wakeup callback that only `dispose()` clears
+  (`initializer_native_callable.dart`, 1.2.6; the isolate route is only for
+  exec-restricted Linux/Android). The chat window closes without
+  intercepting, its engine is shut down, and libmpv's next event would hit a
+  deleted callback, a VM FATAL for the whole app (the FFI rule in
+  `lib/core/platform/CLAUDE.md`). Shackleton never shuts sub-window engines
+  down, which masks it. What libmpv would add is HEVC on Windows and Linux.
 - **Downloads go to disk, never memory** (`downloadChatVideo`,
   `chat_videos.dart`). The file is named by its content type (WebKit types a
   file URL by extension), capped at 1 GB, and refused when the answer is

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -5,10 +6,95 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/error/exceptions.dart';
 import '../../../domain/entities/chat_video.dart';
+import 'chat_video_relay.dart';
 
 /// The largest chat video downloaded for the in-app player. Beyond it the
 /// player offers the provider's own page instead.
 const maxChatVideoBytes = 1024 * 1024 * 1024;
+
+/// Plays [url] without downloading it when it can: on desktop, an upstream
+/// that answers a byte range (206) is streamed through [ChatVideoRelay], which
+/// adds [client]'s credentials to every request the webview makes. Anything
+/// else — no range support, a relay that cannot bind, mobile (whose webviews
+/// would need cleartext-loopback exceptions) — is downloaded as before.
+Future<ChatVideo> streamOrDownloadChatVideo(
+  Future<Dio> Function() client,
+  String url, {
+  required String dir,
+  Map<String, dynamic>? query,
+  String? name,
+  ChatVideoProgress? onProgress,
+  Future<void>? cancelled,
+  @visibleForTesting bool? relay,
+}) async {
+  final dio = await client();
+  final useRelay = relay ??
+      (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux));
+  if (useRelay) {
+    final type = await _servesRanges(dio, url, query);
+    if (type != null) {
+      try {
+        final ext = videoExtension(type: type, name: name);
+        return ChatVideo.stream(await ChatVideoRelay.instance.register(
+          client: client,
+          url: url,
+          query: query,
+          extension: ext,
+          contentType: videoMimeType(ext),
+          until: cancelled ?? Completer<void>().future,
+        ));
+      } catch (e) {
+        debugPrint('[ChatVideo] relay unavailable, downloading: $e');
+      }
+    }
+  }
+  return downloadChatVideo(dio, url,
+      dir: dir,
+      query: query,
+      name: name,
+      onProgress: onProgress,
+      cancelled: cancelled);
+}
+
+/// The content type when [url] answers `Range: bytes=0-1` with 206, else
+/// null. Only the two bytes are read.
+Future<String?> _servesRanges(
+    Dio dio, String url, Map<String, dynamic>? query) async {
+  final cancel = CancelToken();
+  try {
+    final r = await dio.get<ResponseBody>(
+      url,
+      queryParameters: query,
+      cancelToken: cancel,
+      options: Options(
+        responseType: ResponseType.stream,
+        headers: {
+          'Accept': 'video/*,*/*;q=0.8',
+          HttpHeaders.rangeHeader: 'bytes=0-1',
+        },
+      ),
+    );
+    final type =
+        (r.headers.value(Headers.contentTypeHeader) ?? '').toLowerCase();
+    final ok = r.statusCode == 206 &&
+        !type.startsWith('text/') &&
+        !type.contains('json');
+    if (!cancel.isCancelled) cancel.cancel('probed');
+    return ok ? type : null;
+  } catch (_) {
+    // The download reports whatever is wrong, with its own status.
+    return null;
+  }
+}
+
+/// The type a webview needs to hear for a file of [extension].
+String videoMimeType(String extension) => switch (extension) {
+      'mov' => 'video/quicktime',
+      'webm' => 'video/webm',
+      'm4v' => 'video/x-m4v',
+      'ogv' => 'video/ogg',
+      _ => 'video/mp4',
+    };
 
 /// Downloads the video at [url] with [dio] (the caller's choice decides the
 /// credentials, as for images) into [dir], streaming to disk — a video is

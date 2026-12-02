@@ -773,8 +773,9 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
     return fetchImageBytes(publicImageClient, src);
   }
 
-  /// An uploaded video: `gchat-media:{resourceName}`, downloaded from
-  /// `media/{resourceName}?alt=media` with the token, as [image] does.
+  /// An uploaded video: `gchat-media:{resourceName}`, from
+  /// `media/{resourceName}?alt=media` with the token, as [image] does —
+  /// streamed when Google answers ranges, else downloaded.
   @override
   Future<ChatVideo?> video(
     String src, {
@@ -784,7 +785,8 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
   }) async {
     if (!src.startsWith('$mediaScheme:')) return null;
     final ref = Uri.decodeComponent(src.substring(mediaScheme.length + 1));
-    return downloadChatVideo(_dio, '${_dio.options.baseUrl}/media/$ref',
+    return streamOrDownloadChatVideo(
+        () async => _dio, '${_dio.options.baseUrl}/media/$ref',
         query: {'alt': 'media'},
         dir: dir,
         onProgress: onProgress,

@@ -150,7 +150,10 @@ replaces it (`ChatLocalDatasource`, schema v22 `cached_chat_lists` /
 one **encrypted** JSON blob per list and per conversation — the same
 `CacheEncryptionService` as mail, so no message text is readable in the
 file; a blob that will not decrypt is a miss. A conversation keeps its newest
-`maxMessages` (100). Pagination cursors are never stored (Graph's skiptokens
+`maxMessages` (100). A message blob carries `messageRendering`: a cached
+`bodyHtml` is a datasource's rendering, so a change to that rendering raises
+the number and every older blob reads as a miss (rendering 1, a bare list,
+held Slack videos as posters that opened Slack). Pagination cursors are never stored (Graph's skiptokens
 expire): "load older" always continues from the fresh page.
 
 - **Opening** (`ChatConversationCubit._load`): the cache paints, then the
@@ -907,10 +910,12 @@ Google. A YouTube-style link in the text is just a link.
   only tiles are the ones `_videosHtml` wrote.
 - **Previews:** a video is not in `attachmentNames`, so a message that is
   only a video previews as its `title` (`ChatRepositoryImpl.videoTitleIn`).
-- **Cached history:** opening a conversation replaces the cache's copy of the
-  newest page (`joinCached`), so recent videos play at once. Older cached
-  messages keep their pre-player rendering (a paperclip name, or Slack's
-  `<img data-video-href>`) until "load older" re-fetches them.
+- **Cached history:** messages cached before the player had the old
+  rendering (a paperclip name, or Slack's `<img data-video-href>` that
+  opened Slack), and `joinCached` only replaces the newest page — the
+  2.4.9 release shipped like that, and older videos still opened Slack. So
+  the player raised `messageRendering` to 2: those caches are dropped and
+  re-fetched. The renderer still honours `data-video-href` for safety.
 - **Slack and Google stream through a loopback relay when they can**
   (`ChatVideoRelay`, `streamOrDownloadChatVideo`). A `<video>` cannot send
   their token, so on desktop the player loads

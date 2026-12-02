@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -143,6 +145,26 @@ void main() {
           ),
         );
     expect(await ds.messages('acct', 'c1'), isEmpty);
+  });
+
+  test('messages cached with an older rendering are a miss, so they are '
+      'fetched and rendered again', () async {
+    // Rendering 1: a bare list, from when a Slack video was a poster that
+    // opened Slack.
+    final old = [ChatLocalDatasourceImpl.messageToJson(post)];
+    await db.into(db.cachedChatMessages).insert(
+          CachedChatMessagesCompanion.insert(
+            accountId: 'slack:T1',
+            conversationKey: 'C1',
+            updatedAtMs: 0,
+            encryptedData:
+                await _ReversingEncryption().encrypt(jsonEncode(old)),
+          ),
+        );
+    expect(await ds.messages('slack:T1', 'C1'), isEmpty);
+
+    await ds.saveMessages('slack:T1', 'C1', [post]);
+    expect(await ds.messages('slack:T1', 'C1'), [post]);
   });
 
   test('clearing an account leaves the others', () async {

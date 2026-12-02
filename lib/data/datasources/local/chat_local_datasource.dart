@@ -20,6 +20,14 @@ abstract interface class ChatLocalDatasource {
   /// How many of a conversation's newest messages are kept.
   static const maxMessages = 100;
 
+  /// The rendering cached messages were made with. A message's `bodyHtml` is
+  /// the datasource's rendering of it, so when that changes — a Slack video
+  /// was once a poster that opened Slack, and is now a `<video>` the player
+  /// takes — messages cached before would keep the old markup until they
+  /// scrolled out of the cache. Raise this with such a change: a cache made
+  /// with another rendering reads as empty and the server fills it again.
+  static const messageRendering = 2;
+
   /// Empty when nothing is cached (or the blob no longer decrypts).
   Future<List<ChatConversation>> conversations(String accountId);
 
@@ -83,9 +91,15 @@ class ChatLocalDatasourceImpl implements ChatLocalDatasource {
               t.accountId.equals(accountId) &
               t.conversationKey.equals(conversationKey)))
         .getSingleOrNull();
-    final list = await _decode(row?.encryptedData);
+    final stored = await _decodeAny(row?.encryptedData);
+    // Rendering 1 was a bare list.
+    if (stored is! Map ||
+        stored['rendering'] != ChatLocalDatasource.messageRendering ||
+        stored['messages'] is! List) {
+      return const [];
+    }
     return [
-      for (final m in list)
+      for (final m in stored['messages'] as List)
         if (m is Map<String, dynamic>) messageFromJson(m),
     ];
   }
@@ -93,10 +107,13 @@ class ChatLocalDatasourceImpl implements ChatLocalDatasource {
   @override
   Future<void> saveMessages(String accountId, String conversationKey,
       List<ChatMessage> messages) async {
-    final data = await _encryption.encrypt(jsonEncode([
-      for (final m in messages.take(ChatLocalDatasource.maxMessages))
-        messageToJson(m),
-    ]));
+    final data = await _encryption.encrypt(jsonEncode({
+      'rendering': ChatLocalDatasource.messageRendering,
+      'messages': [
+        for (final m in messages.take(ChatLocalDatasource.maxMessages))
+          messageToJson(m),
+      ],
+    }));
     await _db.into(_db.cachedChatMessages).insertOnConflictUpdate(
           CachedChatMessagesCompanion.insert(
             accountId: accountId,
@@ -120,12 +137,16 @@ class ChatLocalDatasourceImpl implements ChatLocalDatasource {
   /// A blob that will not decrypt — a key reset, a format from another
   /// version — is a cache miss, not an error: the server fills it again.
   Future<List<Object?>> _decode(String? stored) async {
-    if (stored == null) return const [];
+    final decoded = await _decodeAny(stored);
+    return decoded is List ? decoded : const [];
+  }
+
+  Future<Object?> _decodeAny(String? stored) async {
+    if (stored == null) return null;
     try {
-      final decoded = jsonDecode(await _encryption.decrypt(stored));
-      return decoded is List ? decoded : const [];
+      return jsonDecode(await _encryption.decrypt(stored));
     } catch (_) {
-      return const [];
+      return null;
     }
   }
 

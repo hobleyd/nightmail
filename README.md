@@ -204,6 +204,7 @@ Settings → Accounts.
 - A chat you've just read stays in the Chat pane's unread list for 45 seconds, below the unread ones, so a quick follow-up is still one click away
 - New chat messages raise a notification (not for the chat already open in front of you), with a per-chat mute; on phones chat is checked in the background, as mail is
 - A video sent on Slack shows its preview frame with a play button; clicking it plays the video in Slack
+- Videos sent on Slack, Teams and Google Chat play inside NightMail; Slack and Google videos stream straight away on desktop, and Teams recordings stream from SharePoint/OneDrive without a download
 
 ### Contacts
 - Typeahead in the compose window drawing from three sources:

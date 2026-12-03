@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -1156,16 +1156,39 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   /// The consent can sit in the browser for minutes: if the user has moved
   /// to another conversation by then, nothing is made or sent.
   Future<String?> callLink(ChatMessage m, {required bool video}) async {
+    try {
+      return await _callLink(m, video: video);
+    } catch (e) {
+      // Nothing above the avatar's tap handler would catch this: without it
+      // a failed call is a click that does nothing, with nothing logged.
+      debugPrint('[Call] failed: $e');
+      if (!isClosed) {
+        emit(state.copyWith(
+            error: () => 'Could not call ${m.senderName}: $e'));
+      }
+      return null;
+    }
+  }
+
+  Future<String?> _callLink(ChatMessage m, {required bool video}) async {
     final accountId = state.accountId;
     final conversation = state.conversation;
-    if (callingFor(m) == ChatCalling.none ||
+    final calling = callingFor(m);
+    if (calling == ChatCalling.none ||
         accountId == null ||
         conversation == null) {
+      debugPrint('[Call] not offered: ${calling.name}, '
+          'conversation ${conversation == null ? 'none' : 'open'}');
       return null;
     }
     final gen = _generation;
-    if (await _repo.callNeedsConsent(accountId)) {
+    final needsConsent = await _repo.callNeedsConsent(accountId);
+    debugPrint('[Call] ${calling.name} in $accountId'
+        '${needsConsent ? ', asking for consent' : ''}');
+    if (needsConsent) {
       final consent = await _repo.requestCallConsent(accountId);
+      debugPrint('[Call] consent: '
+          '${consent.match((f) => 'failed: ${f.message}', (ok) => '$ok')}');
       if (gen != _generation || isClosed) return null;
       final granted = consent.match((f) {
         emit(state.copyWith(
@@ -1186,6 +1209,8 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         ChatMember(displayName: m.senderName, userId: m.senderUserId);
     final result = await _repo.callLink(accountId, conversation, person,
         video: video);
+    debugPrint('[Call] link: '
+        '${result.match((f) => 'failed: ${f.message}', (l) => l)}');
     if (gen != _generation || isClosed) return null;
     return result.match(
       (f) {

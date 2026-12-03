@@ -84,8 +84,19 @@ class ChatCallableAvatar extends StatelessWidget {
       },
     );
     if (video == null) return;
-    if (await cubit.callNeedsConsent()) {
-      if (!context.mounted) return;
+    bool needsConsent;
+    try {
+      needsConsent = await cubit.callNeedsConsent();
+    } catch (e) {
+      // callLink checks again, and reports what failed.
+      debugPrint('[Call] consent check failed: $e');
+      needsConsent = false;
+    }
+    if (needsConsent) {
+      if (!context.mounted) {
+        debugPrint('[Call] avatar gone before the consent dialog');
+        return;
+      }
       final go = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -109,6 +120,11 @@ class ChatCallableAvatar extends StatelessWidget {
       if (go != true) return;
     }
     final link = await cubit.callLink(message, video: video);
-    if (link != null) await launch(link);
+    if (link == null) return;
+    try {
+      await launch(link);
+    } catch (e) {
+      debugPrint('[Call] could not open $link: $e');
+    }
   }
 }

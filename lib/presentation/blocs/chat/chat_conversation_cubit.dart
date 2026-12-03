@@ -907,6 +907,40 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     return own != null && r.userIds.contains(own);
   }
 
+  /// Who gave [r], as the chip's hover names them: "You" first, then the
+  /// others by the conversation's roster or the names they wrote under
+  /// ([mentionable] — the roster is fetched once per conversation), and
+  /// "N others" for the rest the provider counted but did not name (Slack
+  /// lists only some; Google's summaries name no one). Empty when no one is
+  /// named at all.
+  Future<List<String>> reactorNames(ChatReaction r) async {
+    if (r.userIds.isEmpty) return const [];
+    final known = {
+      for (final m in await mentionable())
+        ?m.userId: m.displayName,
+    };
+    final own = state.ownUserId;
+    final names = <String>[];
+    var unnamed = 0;
+    var you = false;
+    for (final id in r.userIds.toSet()) {
+      if (id == own) {
+        you = true;
+      } else if (known[id] case final name? when name.trim().isNotEmpty) {
+        names.add(name.trim());
+      } else {
+        unnamed++;
+      }
+    }
+    final named = names.length + (you ? 1 : 0);
+    if (r.count - named > unnamed) unnamed = r.count - named;
+    return [
+      if (you) 'You',
+      ...names,
+      if (unnamed > 0) unnamed == 1 ? '1 other' : '$unnamed others',
+    ];
+  }
+
   /// Adds the user's [emoji] reaction to [m]. Nothing when the user's is
   /// already there (as far as the provider says who reacted); counted once
   /// the server has it, and only if it was new.

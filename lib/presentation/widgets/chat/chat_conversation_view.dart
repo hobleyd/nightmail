@@ -515,6 +515,7 @@ class _MessageTile extends StatelessWidget {
                   _ReactionChip(
                     reaction: r,
                     own: cubit.isOwnReaction(r),
+                    names: () => cubit.reactorNames(r),
                     // Tapping someone else's adds the user's own; tapping
                     // the user's own takes it off.
                     onTap: !reactable
@@ -755,44 +756,100 @@ class _ReactionGridState extends State<_ReactionGrid> {
 
 /// One reaction under a message: outlined when it includes the user's own.
 /// When [onTap] is given, a tap adds the user's, or — [own] — takes it off.
-class _ReactionChip extends StatelessWidget {
+/// Hovering names who gave it ([names], asked on the first hover).
+class _ReactionChip extends StatefulWidget {
   const _ReactionChip({
     required this.reaction,
     required this.own,
+    required this.names,
     required this.onTap,
     required this.child,
   });
 
   final ChatReaction reaction;
   final bool own;
+  final Future<List<String>> Function() names;
   final VoidCallback? onTap;
   final Widget child;
 
   @override
+  State<_ReactionChip> createState() => _ReactionChipState();
+}
+
+class _ReactionChipState extends State<_ReactionChip> {
+  List<String>? _names;
+  bool _asked = false;
+
+  @override
+  void didUpdateWidget(_ReactionChip old) {
+    super.didUpdateWidget(old);
+    // Someone reacted or took theirs off: ask again on the next hover.
+    if (old.reaction != widget.reaction) {
+      _names = null;
+      _asked = false;
+    }
+  }
+
+  Future<void> _ask() async {
+    if (_asked) return;
+    _asked = true;
+    final reaction = widget.reaction;
+    List<String> names;
+    try {
+      names = await widget.names();
+    } catch (_) {
+      names = const [];
+    }
+    if (mounted && widget.reaction == reaction) {
+      setState(() => _names = names);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final r = widget.reaction;
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: c.badgeBg,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-            color: own ? AppColors.accent : Colors.transparent),
+            color: widget.own ? AppColors.accent : Colors.transparent),
       ),
-      child: child,
+      child: widget.child,
     );
-    if (onTap == null) return chip;
-    return Tooltip(
-      message: own
-          ? 'Remove your ${reaction.emoji}'
-          : 'React with ${reaction.emoji}',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: chip,
+    final names = _names;
+    final who = names == null || names.isEmpty
+        ? null
+        : '${_joined(names)} reacted with ${r.emoji}';
+    final action = widget.onTap == null
+        ? null
+        : widget.own
+            ? 'Remove your ${r.emoji}'
+            : 'React with ${r.emoji}';
+    final message = [?who, ?action].join('\n');
+    return MouseRegion(
+      onEnter: (_) => _ask(),
+      child: Tooltip(
+        message: message,
+        // A touch screen's long press: there is no hover to ask on.
+        onTriggered: _ask,
+        child: widget.onTap == null
+            ? chip
+            : InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: widget.onTap,
+                child: chip,
+              ),
       ),
     );
   }
+
+  /// "A", "A and B", "A, B and C".
+  static String _joined(List<String> names) => names.length < 2
+      ? names.join()
+      : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 }
 
 /// [builder] told whether the pointer is over it.

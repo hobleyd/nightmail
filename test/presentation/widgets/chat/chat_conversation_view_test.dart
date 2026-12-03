@@ -625,6 +625,32 @@ void main() {
       expect(find.text('❤️'), findsNothing, reason: 'it was the only one');
       await cubit.close();
     });
+
+    testWidgets('hovering a reaction names who gave it', (tester) async {
+      final (_, cubit) = await pump(
+        tester,
+        ChatMessage(
+          id: '1',
+          createdAt: DateTime(2026, 11, 25, 10),
+          senderName: 'Ann Lee',
+          senderUserId: 'u-ann',
+          bodyHtml: 'hi',
+          reactions: const [
+            ChatReaction(emoji: '👍', count: 2, userIds: ['u-ann', 'u-me']),
+          ],
+        ),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text('👍 2')));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('You and Ann Lee reacted with 👍\nRemove your 👍'),
+          findsOneWidget);
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      await cubit.close();
+    });
   });
 
   group('editing', () {

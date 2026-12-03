@@ -763,6 +763,14 @@ it, the conversation shows "Drop to send to {title}" (or "the thread").
   summaries name no one, so a Google chip is known to be the user's only
   once they added it here, or the server answered a repeat as already there
   (`withReactor`) — then the next tap takes it off.
+- **Hovering a chip names who reacted** (`ChatConversationCubit
+  .reactorNames`): "You" first, then each id by the conversation's roster
+  or the name they wrote under (`mentionable` — the roster is fetched once
+  per conversation, on the first hover or `@`), and "N others" for the rest
+  — ids nobody here names, and Slack's count beyond the `users` it lists.
+  Google's summaries name no one, so a Google chip says only what a tap
+  does. Asked on the first hover (a long press on touch), again after the
+  reaction changes.
 - **Calls and scopes:** Graph `POST …/setReaction` `{reactionType: "🎉"}` on
   the chat message, post or reply (`Chat.ReadWrite`; a Microsoft 365
   *channel* needs only `ChannelMessage.Send`, which NightMail already holds,

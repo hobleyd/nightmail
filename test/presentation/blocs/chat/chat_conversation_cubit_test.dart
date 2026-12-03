@@ -395,6 +395,23 @@ void main() {
       expect(repo.saved.single.reactions.single.count, 1, reason: 'cached');
     });
 
+    test('hover names who reacted: You first, roster or senders, then others',
+        () async {
+      repo.roster = const [ChatMember(displayName: 'Bob', userId: 'UBOB')];
+      await opened([reacted('a', const [])]);
+      expect(
+          await cubit.reactorNames(const ChatReaction(
+              emoji: '❤️', count: 5, userIds: ['UANN', 'UME', 'UBOB', 'UX'])),
+          ['You', 'Ann', 'Bob', '2 others'],
+          reason: 'Ann wrote here, Bob is on the roster, UX is unknown and '
+              'one more was counted but not listed');
+      expect(
+          await cubit.reactorNames(
+              const ChatReaction(emoji: '👍', count: 3)),
+          isEmpty,
+          reason: 'Google names no one');
+    });
+
     test('joins someone else\'s reaction; never doubles the user\'s own',
         () async {
       await opened([
@@ -611,6 +628,13 @@ void main() {
 }
 
 class _Repo implements ChatRepository {
+  List<ChatMember> roster = const [];
+
+  @override
+  Future<Either<Failure, List<ChatMember>>> mentionable(
+          String accountId, ChatConversation conversation) async =>
+      Right(roster);
+
   List<ChatMessage> cached = const [];
   ChatMessagePage page = const ChatMessagePage(messages: []);
   Failure? pageFailure;

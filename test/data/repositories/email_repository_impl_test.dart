@@ -1819,7 +1819,7 @@ void main() {
     });
 
     test('does not touch cache when no active account', () async {
-      when(mockRemoteDatasource.deleteEmail(any)).thenAnswer((_) async {});
+      when(mockRemoteDatasource.deleteEmail(any)).thenAnswer((_) async => null);
 
       final result = await repository.deleteEmail('email-1');
 
@@ -1886,6 +1886,7 @@ void main() {
 
     setUp(() {
       when(mockAccountManager.activeAccount).thenReturn(tAccount);
+      when(mockAccountManager.accounts).thenReturn([tAccount]);
       when(mockLocalDatasource.renameCachedEmailId(
         accountId: anyNamed('accountId'),
         oldEmailId: anyNamed('oldEmailId'),
@@ -1913,7 +1914,7 @@ void main() {
 
       final result = await repository.deleteEmail('email-1');
 
-      expect(result.isRight(), isTrue);
+      expect(result, isA<Right>(), reason: '$result');
       verify(mockPendingOperations.enqueue(
         accountId: 'account-1',
         emailId: 'email-1',
@@ -1988,6 +1989,55 @@ void main() {
         newEmailId: anyNamed('newEmailId'),
         newFolderId: anyNamed('newFolderId'),
       ));
+    });
+
+    // A Trash listing caches the threads it expands under Trash too, so an
+    // Inbox message whose reply was deleted has a row there as well.
+    test('re-files a message whose thread also has a row under the trash',
+        () async {
+      cachedIn({'inbox-id', trashId});
+
+      await repository.deleteEmail('email-1');
+
+      verify(mockLocalDatasource.renameCachedEmailId(
+        accountId: 'account-1',
+        oldEmailId: 'email-1',
+        newEmailId: 'email-1',
+        newFolderId: trashId,
+      )).called(1);
+    });
+
+    // Graph's root folders carry the mailbox root's id as their parent, which
+    // is not itself a cached folder.
+    test('on Microsoft, picks Deleted Items over a user folder called Trash',
+        () async {
+      when(mockFolderLocalDatasource.getCachedFolders('account-1'))
+          .thenAnswer((_) async => const [
+                EmailFolder(
+                  id: 'user-trash',
+                  displayName: 'Trash',
+                  totalItemCount: 0,
+                  unreadItemCount: 0,
+                  parentFolderId: 'msgfolderroot',
+                ),
+                EmailFolder(
+                  id: trashId,
+                  displayName: 'Deleted Items',
+                  totalItemCount: 0,
+                  unreadItemCount: 0,
+                  parentFolderId: 'msgfolderroot',
+                ),
+              ]);
+      cachedIn({'inbox-id'});
+
+      await repository.deleteEmail('email-1');
+
+      verify(mockLocalDatasource.renameCachedEmailId(
+        accountId: 'account-1',
+        oldEmailId: 'email-1',
+        newEmailId: 'email-1',
+        newFolderId: trashId,
+      )).called(1);
     });
 
     test('drops the row when no cached folder is recognisably the trash',

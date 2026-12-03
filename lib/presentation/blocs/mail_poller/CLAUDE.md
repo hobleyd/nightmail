@@ -125,10 +125,14 @@ drain then renames the row to the id Graph mints (`deleteEmail` answers it, as
 `moveEmail` does), so a restore queued behind it is sent with a live id. It
 falls back to dropping the row when the trash cannot be named locally (a
 localised Graph name — no network lookup, a delete must work offline), when
-the message is not cached, or when it is deleted *from* the trash: neither
-provider destroys it there, and "already in the trash" is decided from the
-folders the row is cached under, since Graph spells Deleted Items `AQMk…` in
-the folder list and `AAMk…` on its messages.
+the message is not cached, or when it is deleted *from* the trash (IMAP
+expunges it there). "Already in the trash" means cached under the trash *and
+nowhere else* — read from the rows' folder column, since Graph spells Deleted
+Items `AQMk…` in the folder list and `AAMk…` on its messages, and "nowhere
+else" because a Trash listing caches the threads it expands under Trash too.
+That rule is also why the reading pane raises `EmailListGhostRemoved` after its
+own delete: `EmailListEmailDeleted` deletes again, and the second delete found
+the message only in Trash and dropped it.
 
 **An arrival is only an id known to exist in the destination**: a queued
 move's, or one the drain recorded. Never a recent removal's own id — on IMAP

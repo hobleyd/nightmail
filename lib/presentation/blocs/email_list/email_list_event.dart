@@ -85,6 +85,10 @@ final class EmailListToggleConversation extends EmailListEvent {
   List<Object?> get props => [conversationId];
 }
 
+/// The user deleted [emailId] from the list: removes the row *and* deletes the
+/// message. A caller that has already deleted it through the repository (the
+/// reading pane) raises [EmailListGhostRemoved] instead — a second delete
+/// finds the message in the trash, and there it is a delete out of the trash.
 final class EmailListEmailDeleted extends EmailListEvent {
   const EmailListEmailDeleted({required this.emailId});
   final String emailId;

@@ -1115,7 +1115,7 @@ class _ReadingPaneToolbar extends StatelessWidget {
         context.read<EmailDetailBloc>().add(const EmailDetailCleared());
         context.read<HomeCubit>().clearEmail();
         context.read<EmailListBloc>().add(
-              EmailListEmailDeleted(emailId: email.id),
+              EmailListGhostRemoved(emailId: email.id),
             );
         if (!email.isRead && email.parentFolderId != null) {
           context.read<FolderListBloc>().add(
@@ -1684,7 +1684,7 @@ class _MeetingInviteBannerState extends State<_MeetingInviteBanner> {
           (_) {
             context.read<EmailDetailBloc>().add(const EmailDetailCleared());
             context.read<HomeCubit>().clearEmail();
-            emailListBloc.add(EmailListEmailDeleted(emailId: email.id));
+            emailListBloc.add(EmailListGhostRemoved(emailId: email.id));
             if (email.parentFolderId != null) {
               folderListBloc.add(
                 FolderListUnreadCountChanged(
@@ -1784,7 +1784,7 @@ class _MeetingInviteBannerState extends State<_MeetingInviteBanner> {
           (_) {
             context.read<EmailDetailBloc>().add(const EmailDetailCleared());
             context.read<HomeCubit>().clearEmail();
-            emailListBloc.add(EmailListEmailDeleted(emailId: email.id));
+            emailListBloc.add(EmailListGhostRemoved(emailId: email.id));
             if (email.parentFolderId != null) {
               folderListBloc.add(
                 FolderListUnreadCountChanged(
@@ -2300,7 +2300,7 @@ class _MeetingCancellationBannerState
           (_) {
             context.read<EmailDetailBloc>().add(const EmailDetailCleared());
             context.read<HomeCubit>().clearEmail();
-            emailListBloc.add(EmailListEmailDeleted(emailId: email.id));
+            emailListBloc.add(EmailListGhostRemoved(emailId: email.id));
             if (email.parentFolderId != null) {
               folderListBloc.add(
                 FolderListUnreadCountChanged(
@@ -2453,7 +2453,7 @@ class _MeetingDeclineNotificationBannerState
           context.read<HomeCubit>().clearEmail();
           context
               .read<EmailListBloc>()
-              .add(EmailListEmailDeleted(emailId: email.id));
+              .add(EmailListGhostRemoved(emailId: email.id));
           if (email.parentFolderId != null) {
             context.read<FolderListBloc>().add(
                   FolderListUnreadCountChanged(

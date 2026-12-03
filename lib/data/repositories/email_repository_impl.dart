@@ -967,14 +967,15 @@ class EmailRepositoryImpl implements EmailRepository {
   /// The trash folder [emailId] should be re-filed into on delete, or null to
   /// drop the row as before: the trash cannot be named from the cached folder
   /// list (never listed, or a localised Graph name), the message is not
-  /// cached, or it is already in the trash
-  /// — where neither provider deletes it for good, and a re-filed row would
-  /// only sit there on the strength of an op that changes nothing.
+  /// cached, or it is already in the trash — where IMAP expunges it, and Graph
+  /// and Gmail leave it be.
   ///
-  /// Local only, so a delete still works offline. Compared against the
-  /// folders the message is *cached under*, not its own `parentFolderId`:
-  /// Graph spells Deleted Items `AQMk…` in the folder list and `AAMk…` on its
-  /// messages.
+  /// Local only, so a delete still works offline. "Already in the trash" is
+  /// read from the folders the message is *cached under*, not its own
+  /// `parentFolderId` — Graph spells Deleted Items `AQMk…` in the folder list
+  /// and `AAMk…` on its messages — and means cached there *and nowhere else*:
+  /// a Trash listing caches the threads it expands under Trash too, so an
+  /// Inbox message with a deleted reply has a row there.
   Future<String?> _trashToRefileInto(String accountId, String emailId) async {
     final List<EmailFolder> folders;
     try {
@@ -982,30 +983,52 @@ class EmailRepositoryImpl implements EmailRepository {
     } catch (_) {
       return null;
     }
-    final trashFolderId = _trashFolderIn(folders);
+    final trashFolderId = _trashFolderIn(
+      folders,
+      imap: _accountManager.accounts.any(
+          (a) => a.id == accountId && a is ImapAccount),
+    );
     if (trashFolderId == null) return null;
     final cachedIn = await _localDatasource.getCachedFolderIdsOf(
       accountId: accountId,
       emailId: emailId,
     );
-    if (cachedIn.isEmpty || cachedIn.contains(trashFolderId)) return null;
+    if (cachedIn.isEmpty || cachedIn.every((f) => f == trashFolderId)) {
+      return null;
+    }
     return trashFolderId;
   }
 
   /// Gmail's system label first — a user label may be called "Trash" too —
-  /// then the names Graph and IMAP servers give it, a top-level one first.
-  static String? _trashFolderIn(List<EmailFolder> folders) {
+  /// then by name, a top-level folder before a nested one, in the order the
+  /// provider's own delete looks: IMAP's `_findTrashPath` (Trash, Deleted
+  /// Items, Deleted Messages), Deleted Items first on Microsoft, where a user
+  /// folder called "Trash" is just a folder. Top level is a parent that is not
+  /// itself a cached folder: Graph's root folders carry the mailbox root's id.
+  static String? _trashFolderIn(
+    List<EmailFolder> folders, {
+    required bool imap,
+  }) {
     for (final f in folders) {
       if (f.id == 'TRASH') return f.id;
     }
-    const names = {'deleted items', 'trash', 'deleted messages'};
-    final named = folders
-        .where((f) => names.contains(f.displayName.trim().toLowerCase()))
-        .toList();
-    if (named.isEmpty) return null;
-    return named
-        .firstWhere((f) => f.parentFolderId == null, orElse: () => named.first)
-        .id;
+    final names = imap
+        ? const ['trash', 'deleted items', 'deleted messages']
+        : const ['deleted items', 'trash', 'deleted messages'];
+    final ids = {for (final f in folders) f.id};
+    bool topLevel(EmailFolder f) =>
+        f.parentFolderId == null || !ids.contains(f.parentFolderId);
+    for (final top in [true, false]) {
+      for (final name in names) {
+        for (final f in folders) {
+          if (topLevel(f) == top &&
+              f.displayName.trim().toLowerCase() == name) {
+            return f.id;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   @override

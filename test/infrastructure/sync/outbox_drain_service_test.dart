@@ -151,7 +151,7 @@ void main() {
       // What EmailRepositoryImpl.deleteEmail does alongside the enqueue.
       recentMutations.recordRemoval('acct-1', 'email-1');
       when(mockRemoteDatasource.deleteEmail('email-1'))
-          .thenAnswer((_) async {});
+          .thenAnswer((_) async => null);
 
       // The drain only gets to run a minute later.
       now = now.add(const Duration(seconds: 60));
@@ -244,7 +244,7 @@ void main() {
       when(mockRemoteDatasource.moveEmail('first-id', 'folder-2'))
           .thenAnswer((_) async => 'second-id');
       when(mockRemoteDatasource.deleteEmail('second-id'))
-          .thenAnswer((_) async {});
+          .thenAnswer((_) async => null);
 
       await service.drainForAccount('acct-1');
 
@@ -577,7 +577,7 @@ void main() {
       when(mockRemoteDatasource.deleteEmail('email-1'))
           .thenThrow(Exception('throttled'));
       when(mockRemoteDatasource.deleteEmail('email-2'))
-          .thenAnswer((_) async {});
+          .thenAnswer((_) async => null);
 
       await service.drainForAccount('acct-1');
 
@@ -754,6 +754,7 @@ void main() {
       when(mockRemoteDatasource.deleteEmail(any)).thenAnswer((_) async {
         deleteCallCount++;
         await gate.future;
+        return null;
       });
 
       final first = service.drainForAccount('acct-1');
@@ -843,7 +844,7 @@ void main() {
   group('ordering against the calendar outbox', () {
     test('queued calendar mutations are replayed before any mail mutation',
         () async {
-      when(mockRemoteDatasource.deleteEmail(any)).thenAnswer((_) async {});
+      when(mockRemoteDatasource.deleteEmail(any)).thenAnswer((_) async => null);
       await db.enqueue(
         accountId: 'acct-1',
         emailId: 'invite-1',

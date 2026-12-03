@@ -399,17 +399,33 @@ void main() {
         () async {
       repo.roster = const [ChatMember(displayName: 'Bob', userId: 'UBOB')];
       await opened([reacted('a', const [])]);
+      final m = cubit.state.messages[0];
       expect(
-          await cubit.reactorNames(const ChatReaction(
+          await cubit.reactorNames(m, const ChatReaction(
               emoji: '❤️', count: 5, userIds: ['UANN', 'UME', 'UBOB', 'UX'])),
           ['You', 'Ann', 'Bob', '2 others'],
           reason: 'Ann wrote here, Bob is on the roster, UX is unknown and '
               'one more was counted but not listed');
+      expect(repo.reactorsAsked, isEmpty,
+          reason: 'the reaction named them already');
+    });
+
+    test('a reaction that names no one asks the server who gave it',
+        () async {
+      repo.reactorIds = ['UBOB', 'UME'];
+      repo.roster = const [ChatMember(displayName: 'Bob', userId: 'UBOB')];
+      await opened([reacted('a', const [])]);
       expect(
-          await cubit.reactorNames(
-              const ChatReaction(emoji: '👍', count: 3)),
+          await cubit.reactorNames(cubit.state.messages[0],
+              const ChatReaction(emoji: '👍', count: 2)),
+          ['You', 'Bob']);
+      expect(repo.reactorsAsked, [('a', '👍')]);
+      repo.reactorIds = null;
+      expect(
+          await cubit.reactorNames(cubit.state.messages[0],
+              const ChatReaction(emoji: '🎉', count: 1)),
           isEmpty,
-          reason: 'Google names no one');
+          reason: 'nothing to say when the provider has no one to name');
     });
 
     test('joins someone else\'s reaction; never doubles the user\'s own',
@@ -629,6 +645,15 @@ void main() {
 
 class _Repo implements ChatRepository {
   List<ChatMember> roster = const [];
+  List<String>? reactorIds;
+  final reactorsAsked = <(String, String)>[];
+
+  @override
+  Future<Either<Failure, List<String>?>> reactors(String accountId,
+      ChatConversation conversation, ChatMessage message, String emoji) async {
+    reactorsAsked.add((message.id, emoji));
+    return Right(reactorIds);
+  }
 
   @override
   Future<Either<Failure, List<ChatMember>>> mentionable(

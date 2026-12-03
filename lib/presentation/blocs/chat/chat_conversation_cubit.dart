@@ -911,10 +911,19 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   /// others by the conversation's roster or the names they wrote under
   /// ([mentionable] — the roster is fetched once per conversation), and
   /// "N others" for the rest the provider counted but did not name (Slack
-  /// lists only some; Google's summaries name no one). Empty when no one is
+  /// lists only some). Google's summaries name no one, so its reactors are
+  /// asked of the server (`ChatRepository.reactors`). Empty when no one is
   /// named at all.
-  Future<List<String>> reactorNames(ChatReaction r) async {
-    if (r.userIds.isEmpty) return const [];
+  Future<List<String>> reactorNames(ChatMessage m, ChatReaction r) async {
+    var ids = r.userIds;
+    final accountId = state.accountId;
+    final conversation = state.conversation;
+    if (ids.isEmpty && accountId != null && conversation != null) {
+      ids = (await _repo.reactors(accountId, conversation, m, r.emoji))
+              .getOrElse((_) => null) ??
+          const [];
+    }
+    if (ids.isEmpty) return const [];
     final known = {
       for (final m in await mentionable())
         ?m.userId: m.displayName,
@@ -923,7 +932,7 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     final names = <String>[];
     var unnamed = 0;
     var you = false;
-    for (final id in r.userIds.toSet()) {
+    for (final id in ids.toSet()) {
       if (id == own) {
         you = true;
       } else if (known[id] case final name? when name.trim().isNotEmpty) {

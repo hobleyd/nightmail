@@ -230,6 +230,16 @@ abstract interface class ChatRepository {
     String emoji,
   );
 
+  /// Who gave the [emoji] reaction on [message] when the reaction does not
+  /// say (Google) — see `ChatRemoteDatasource.reactors`. Right(null): it
+  /// already does.
+  Future<Either<Failure, List<String>?>> reactors(
+    String accountId,
+    ChatConversation conversation,
+    ChatMessage message,
+    String emoji,
+  );
+
   /// Whether [conversation] can be renamed — see
   /// `ChatRemoteDatasource.canRename`.
   bool canRename(String accountId, ChatConversation conversation);

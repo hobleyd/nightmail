@@ -748,6 +748,31 @@ void main() {
       expect(requests.last.method, 'DELETE');
     });
 
+    test('who reacted is listed by emoji, page by page', () async {
+      var page = 0;
+      routes['spaces/D/messages/M1/reactions'] = (o) {
+        expect(o.method, 'GET');
+        expect(o.queryParameters['filter'], 'emoji.unicode = "👍"');
+        page++;
+        return page == 1
+            ? {
+                'reactions': [
+                  {'user': {'name': 'users/1'}},
+                  {'user': {'name': 'users/2'}},
+                ],
+                'nextPageToken': 'p2',
+              }
+            : {
+                'reactions': [
+                  {'user': {'name': 'users/3'}},
+                ],
+              };
+      };
+      expect(await datasource().reactors(chat, message, '👍'),
+          ['users/1', 'users/2', 'users/3']);
+      expect(requests.last.queryParameters['pageToken'], 'p2');
+    });
+
     test('none of the user\'s to delete says so', () async {
       routes['/spaces/D/members/un2@example.com'] = (_) => {
             'member': {'name': 'users/43'},

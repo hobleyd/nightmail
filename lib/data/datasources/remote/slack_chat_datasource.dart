@@ -917,6 +917,15 @@ class SlackChatDatasource implements ChatRemoteDatasource {
 
   /// `reactions.remove`, by the same name and under the same scope as
   /// [react]. `no_reaction` is the user's not being there (any more).
+  /// The listing names them already (`ChatReaction.userIds`).
+  @override
+  Future<List<String>?> reactors(
+    ChatConversation conversation,
+    ChatMessage message,
+    String emoji,
+  ) async =>
+      null;
+
   @override
   Future<bool> unreact(
     ChatConversation conversation,

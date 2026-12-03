@@ -151,6 +151,16 @@ abstract interface class ChatRemoteDatasource {
     String emoji,
   );
 
+  /// Who gave the [emoji] reaction on [message], as
+  /// [ChatMessage.senderUserId] names people — for a provider whose
+  /// listing says only how many (Google). Null when the reaction already
+  /// carries them (`ChatReaction.userIds`).
+  Future<List<String>?> reactors(
+    ChatConversation conversation,
+    ChatMessage message,
+    String emoji,
+  );
+
   /// Creates (or returns the existing) one-on-one with [email].
   Future<ChatConversation> createOneOnOne({
     required String ownEmail,

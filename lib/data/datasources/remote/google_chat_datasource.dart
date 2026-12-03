@@ -580,6 +580,34 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
     return names.isNotEmpty;
   }
 
+  /// The summaries a message carries say only how many: `reactions.list`
+  /// filtered by emoji (`chat.messages`), at most 1,000 people.
+  @override
+  Future<List<String>?> reactors(
+    ChatConversation conversation,
+    ChatMessage message,
+    String emoji,
+  ) async {
+    final ids = <String>{};
+    String? token;
+    for (var page = 0; page < 5; page++) {
+      final data = await _get('/${message.id}/reactions', query: {
+        'filter': 'emoji.unicode = "$emoji"',
+        'pageSize': 200,
+        'pageToken': ?token,
+      });
+      for (final r in _list(data['reactions'])) {
+        final user = r['user'];
+        if (user is Map && user['name'] is String) {
+          ids.add(user['name'] as String);
+        }
+      }
+      token = data['nextPageToken'] as String?;
+      if (token == null || token.isEmpty) break;
+    }
+    return ids.toList();
+  }
+
   /// `spaces.setup` returns the existing direct message when there is one.
   @override
   Future<ChatConversation> createOneOnOne({

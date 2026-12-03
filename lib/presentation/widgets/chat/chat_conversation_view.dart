@@ -515,7 +515,7 @@ class _MessageTile extends StatelessWidget {
                   _ReactionChip(
                     reaction: r,
                     own: cubit.isOwnReaction(r),
-                    names: () => cubit.reactorNames(r),
+                    names: () => cubit.reactorNames(m, r),
                     // Tapping someone else's adds the user's own; tapping
                     // the user's own takes it off.
                     onTap: !reactable

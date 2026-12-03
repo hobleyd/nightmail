@@ -546,6 +546,15 @@ class GraphChatDatasource implements ChatRemoteDatasource {
 
   /// `unsetReaction`, under the same access as `setReaction`. 204 either way:
   /// Graph does not say whether there was one to remove.
+  /// The listing names them already (`ChatReaction.userIds`).
+  @override
+  Future<List<String>?> reactors(
+    ChatConversation conversation,
+    ChatMessage message,
+    String emoji,
+  ) async =>
+      null;
+
   @override
   Future<bool> unreact(
     ChatConversation conversation,

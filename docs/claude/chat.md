@@ -768,9 +768,11 @@ it, the conversation shows "Drop to send to {title}" (or "the thread").
   or the name they wrote under (`mentionable` — the roster is fetched once
   per conversation, on the first hover or `@`), and "N others" for the rest
   — ids nobody here names, and Slack's count beyond the `users` it lists.
-  Google's summaries name no one, so a Google chip says only what a tap
-  does. Asked on the first hover (a long press on touch), again after the
-  reaction changes.
+  Google's summaries name no one, so a Google chip asks the server
+  (`ChatRemoteDatasource.reactors`: `reactions.list` filtered
+  `emoji.unicode = "…"`, 200 a page, five pages at most, `chat.messages`);
+  Graph and Slack answer null — the reaction already says. Asked on the
+  first hover (a long press on touch), again after the reaction changes.
 - **Calls and scopes:** Graph `POST …/setReaction` `{reactionType: "🎉"}` on
   the chat message, post or reply (`Chat.ReadWrite`; a Microsoft 365
   *channel* needs only `ChannelMessage.Send`, which NightMail already holds,

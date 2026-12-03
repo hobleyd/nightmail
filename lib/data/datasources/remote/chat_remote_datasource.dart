@@ -185,6 +185,12 @@ abstract interface class ChatRemoteDatasource {
     Future<void>? cancelled,
   });
 
+  /// The bytes of a [ChatFile.src] this datasource wrote, fetched with the
+  /// account's credentials, or null when [src] is not one of its own. Throws
+  /// [ServerException], [NetworkException] or [AuthException] when it
+  /// cannot be fetched.
+  Future<Uint8List?> file(String src);
+
   /// The photo of the user a [ChatMessage.senderUserId] names, or null when
   /// they have none (or are outside the directory). Best effort: never throws.
   Future<Uint8List?> photo(String userId);

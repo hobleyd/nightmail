@@ -861,8 +861,19 @@ fetches anything itself, and without a loader an image reads "[image]".
 - **Slack** uploads are `files[]`: a picture shows Slack's own thumbnail
   (a GIF a rendition that moves) and carries the original as
   `data-full-src` with its `original_w`/`_h`, which the tap-to-open viewer
-  loads. A video is a `<video>` (see Videos). Any other file stays a
-  paperclip-and-name row (`attachmentNames`).
+  loads. A video is a `<video>` (see Videos). Any other file with a
+  `files.slack.com` URL (`url_private_download`, else `url_private`) is a
+  `ChatFile` (`ChatMessage.files`): `ChatFileRow` fetches it through
+  `ChatRepository.file` → the datasource's `file(src)` with the workspace
+  token (that host only; an HTML answer is Slack's sign-in page, not the
+  file), writes it under the temp `nightmail_chat_files/` and opens it in the
+  system viewer (`OpenFile`, Preview for a PDF). Right-click (long-press on
+  a phone) saves it. Until 2.4.13 such a file was only a grey, inert
+  paperclip-and-name row, so a PDF could not be opened at all. A file
+  without a name or such a URL (a `check_file_info` stub), and every Teams
+  or Google attachment, is still that row (`attachmentNames`); their
+  datasources answer `file` with null. `messageRendering` went to 3 with
+  this, so cached Slack messages are re-fetched with their files.
 - `fetchImageBytes` (`chat_images.dart`) asks with `Accept: image/*` (not
   the API client's JSON) and returns null for anything that is neither an
   `image/*` answer nor bytes that start like a picture (`looksLikeImage`:
@@ -1162,7 +1173,7 @@ than falling into an account lookup that answers null.
   `chat:write`, `im:write`/`mpim:write` (`conversations.open`, and
   `conversations.mark` on DMs), `channels:write`/`groups:write`
   (`conversations.mark` on channels, `conversations.rename`), `files:read`
-  (images), `search:read`, `reactions:write` (`reactions.add`),
+  (images and files), `search:read`, `reactions:write` (`reactions.add`),
   `files:write` (pasted pictures).
   A scope added later surfaces as `missing_scope` → reconnect, which grants
   it — except where noted below.

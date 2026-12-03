@@ -1004,6 +1004,10 @@ class GraphChatDatasource implements ChatRemoteDatasource {
   /// from the body as `…/chats/{id}/messages/{id}/hostedContents/{id}/$value`
   /// on the account's own Graph root — fetched with its token. A GIF or
   /// sticker points at a public CDN and goes without it.
+  /// Attachments here stay named rows ([ChatMessage.attachmentNames]).
+  @override
+  Future<Uint8List?> file(String src) async => null;
+
   @override
   Future<Uint8List?> image(String src) async {
     final uri = Uri.tryParse(src);

@@ -204,6 +204,20 @@ class ChatConversation extends Equatable {
       ];
 }
 
+/// A file attached to a message that NightMail can fetch itself: [src] is
+/// an opaque reference only the same provider's datasource reads back
+/// (`ChatRepository.file`), never a link to hand anywhere else.
+class ChatFile extends Equatable {
+  const ChatFile({required this.name, required this.src, this.mimeType});
+
+  final String name;
+  final String src;
+  final String? mimeType;
+
+  @override
+  List<Object?> get props => [name, src, mimeType];
+}
+
 /// One emoji reaction and how many gave it.
 class ChatReaction extends Equatable {
   const ChatReaction({
@@ -255,6 +269,7 @@ class ChatMessage extends Equatable {
     this.replyCount,
     this.latestReplyAt,
     this.attachmentNames = const [],
+    this.files = const [],
     this.conversationTitle,
     this.threadId,
     this.editableText,
@@ -294,9 +309,13 @@ class ChatMessage extends Equatable {
   /// without listing the replies (Slack's `latest_reply`).
   final DateTime? latestReplyAt;
 
-  /// File names of attachments (files are shown by name; opening them is
-  /// the provider's web client's job).
+  /// File names of attachments NightMail cannot fetch: shown by name only,
+  /// opening them is the provider's web client's job.
   final List<String> attachmentNames;
+
+  /// Attachments NightMail downloads itself (Slack's `files[]`), to open or
+  /// save. Not repeated in [attachmentNames].
+  final List<ChatFile> files;
 
   /// Search results only: where the message was found.
   final String? conversationTitle;
@@ -420,6 +439,7 @@ class ChatMessage extends Equatable {
         replyCount: replyCount ?? this.replyCount,
         latestReplyAt: latestReplyAt,
         attachmentNames: attachmentNames,
+        files: files,
         conversationTitle: conversationTitle,
         threadId: threadId,
         editableText: editableText ?? this.editableText,
@@ -443,6 +463,7 @@ class ChatMessage extends Equatable {
         replyCount,
         latestReplyAt,
         attachmentNames,
+        files,
         conversationTitle,
         threadId,
         editableText,

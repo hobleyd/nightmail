@@ -755,9 +755,14 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
         isDeleted: m.isDeleted,
         reactions: m.reactions,
         attachmentNames: m.attachmentNames,
+        files: m.files,
         threadId: m.threadId,
         replies: replies,
       );
+
+  /// Attachments here stay named rows ([ChatMessage.attachmentNames]).
+  @override
+  Future<Uint8List?> file(String src) async => null;
 
   @override
   Future<Uint8List?> image(String src) async {

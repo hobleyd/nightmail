@@ -18,6 +18,7 @@ import '../../blocs/chat/chat_conversation_cubit.dart';
 import '../../blocs/chat/chat_drafts.dart';
 import 'chat_call_menu.dart';
 import 'chat_conversation_row.dart';
+import 'chat_file_row.dart';
 import 'chat_message_body.dart';
 import 'chat_person_style.dart';
 
@@ -486,6 +487,7 @@ class _MessageTile extends StatelessWidget {
                     color: c.textPrimary)),
           ),
         body,
+        for (final f in m.files) ChatFileRow(file: f, load: cubit.file),
         for (final name in m.attachmentNames)
           Padding(
             padding: const EdgeInsets.only(top: 4),

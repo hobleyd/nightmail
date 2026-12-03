@@ -567,6 +567,52 @@ void main() {
       expect(m.bodyHtml, isNot(contains('old.mov')));
       expect(m.attachmentNames, ['old.mov']);
     });
+
+    test('any other upload is a file to open; one without a URL a name',
+        () async {
+      routes['conversations.history'] = (_) => {
+            'ok': true,
+            'messages': [
+              {
+                'ts': '1700000000.000500',
+                'user': 'UANN',
+                'text': 'are you saying this phase is done?',
+                'files': [
+                  {
+                    'id': 'F1',
+                    'name': '01 Discovery and validation phase.pdf',
+                    'mimetype': 'application/pdf',
+                    'url_private': 'https://files.slack.com/files-pri/T1-F1/a.pdf',
+                    'url_private_download':
+                        'https://files.slack.com/files-pri/T1-F1/download/a.pdf',
+                  },
+                  {
+                    // Not Slack's file host: never fetched with the token.
+                    'name': 'elsewhere.docx',
+                    'url_private': 'https://evil.test/elsewhere.docx',
+                  },
+                  // A stub for a file the user cannot see.
+                  {'id': 'F3', 'file_access': 'check_file_info'},
+                ],
+              },
+            ],
+          };
+      routes['users.info'] = (_) => user('UANN', 'Ann');
+      final page = await datasource().messages(const ChatConversation(
+          id: 'C1', kind: ChatKind.space, title: '#general', threaded: true));
+      final m = page.messages.single;
+      expect(m.files, const [
+        ChatFile(
+          name: '01 Discovery and validation phase.pdf',
+          src: 'https://files.slack.com/files-pri/T1-F1/download/a.pdf',
+          mimeType: 'application/pdf',
+        ),
+      ]);
+      expect(m.attachmentNames, ['elsewhere.docx']);
+      expect(m.bodyHtml, isNot(contains('.pdf')));
+      expect(await datasource().file('https://evil.test/elsewhere.docx'),
+          isNull);
+    });
   });
 
   group('mrkdwn', () {

@@ -882,6 +882,7 @@ class ChatRepositoryImpl implements ChatRepository {
         : text.isNotEmpty
             ? text
             : newest.attachmentNames.firstOrNull ??
+                newest.files.firstOrNull?.name ??
                 videoTitleIn(newest.bodyHtml) ??
                 '';
     if (preview.isEmpty) return;
@@ -1041,6 +1042,14 @@ class ChatRepositoryImpl implements ChatRepository {
   }
 
   @override
+  Future<Either<Failure, Uint8List>> file(String accountId, String src) async {
+    final result = await _guard(accountId, (ds) => ds.file(src));
+    return result.flatMap((b) => b == null
+        ? const Left(UnsupportedFailure(message: 'This file cannot be opened here'))
+        : Right(b));
+  }
+
+  @override
   ChatCalling calling(String accountId) =>
       _ds(accountId)?.calling ?? ChatCalling.none;
 
@@ -1188,6 +1197,7 @@ class ChatRepositoryImpl implements ChatRepository {
         isSystem: m.isSystem,
         reactions: m.reactions,
         attachmentNames: m.attachmentNames,
+        files: m.files,
         conversationTitle: title,
         threadId: m.threadId,
       );

@@ -1124,6 +1124,16 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         dir: dir, onProgress: onProgress, cancelled: cancelled);
   }
 
+  /// A [ChatFile] in the open conversation, to open or save.
+  Future<Either<Failure, Uint8List>> file(String src) {
+    final accountId = state.accountId;
+    if (accountId == null) {
+      return Future.value(
+          const Left(UnsupportedFailure(message: 'No conversation is open')));
+    }
+    return _repo.file(accountId, src);
+  }
+
   /// A sender's photo, for their avatar.
   Future<Uint8List?> photo(String userId) {
     final accountId = state.accountId;

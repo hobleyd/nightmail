@@ -273,6 +273,10 @@ abstract interface class ChatRepository {
     Future<void>? cancelled,
   });
 
+  /// The bytes of a [ChatFile] in a message, to open or save.
+  /// [UnsupportedFailure] when the provider cannot fetch it here.
+  Future<Either<Failure, Uint8List>> file(String accountId, String src);
+
   /// The photo of [userId] (a [ChatMessage.senderUserId]), or null when they
   /// have none. Remembered for the session, misses included.
   Future<Uint8List?> photo(String accountId, String userId);

@@ -64,6 +64,12 @@ void main() {
     ],
     replyCount: 4,
     attachmentNames: const ['plan.pdf'],
+    files: const [
+      ChatFile(
+          name: 'brief.pdf',
+          src: 'https://files.slack.com/files-pri/T1-F1/download/brief.pdf',
+          mimeType: 'application/pdf'),
+    ],
     threadId: 'spaces/A/threads/1',
   );
 

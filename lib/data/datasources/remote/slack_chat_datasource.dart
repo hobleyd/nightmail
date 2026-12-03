@@ -1093,6 +1093,49 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     return fetchImageBytes(publicImageClient, src);
   }
 
+  /// The largest file [file] fetches into memory to open or save.
+  static const maxFileBytes = 200 * 1024 * 1024;
+
+  /// An uploaded file (`files.slack.com` only), with the workspace's token —
+  /// the same host rule as [image]. An HTML answer is Slack's sign-in page
+  /// for a token it refused, not the file.
+  @override
+  Future<Uint8List?> file(String src) async {
+    final uri = Uri.tryParse(src);
+    if (uri == null || uri.scheme != 'https' || uri.host != 'files.slack.com') {
+      return null;
+    }
+    final token = await _workspaces.accessToken(teamId);
+    final Response<List<int>> r;
+    try {
+      r = await Dio(BaseOptions(
+        headers: {'Authorization': 'Bearer $token'},
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(minutes: 2),
+      )).get<List<int>>(src,
+          options: Options(responseType: ResponseType.bytes));
+    } on DioException catch (e) {
+      debugPrint('[Slack] file ${e.response?.statusCode ?? e.type.name}');
+      if (e.response == null) {
+        throw NetworkException(message: 'Could not reach Slack');
+      }
+      throw ServerException(
+          message: 'Slack would not send the file',
+          statusCode: e.response?.statusCode);
+    }
+    final type = r.headers.value(Headers.contentTypeHeader) ?? '';
+    final data = r.data;
+    if (data == null || type.startsWith('text/html')) {
+      debugPrint('[Slack] file ${r.statusCode} "$type": not the file');
+      throw ServerException(
+          message: 'Slack would not send the file', statusCode: r.statusCode);
+    }
+    if (data.length > maxFileBytes) {
+      throw ServerException(message: 'The file is too large to open here');
+    }
+    return data is Uint8List ? data : Uint8List.fromList(data);
+  }
+
   /// An uploaded video (`files.slack.com`), streamed or downloaded with the
   /// workspace's token — the same host rule as [image].
   @override
@@ -1289,8 +1332,19 @@ class SlackChatDatasource implements ChatRemoteDatasource {
         for (final f in files)
           if (!_isImage(f) &&
               !_isVideo(f) &&
+              _fileSrc(f) == null &&
               (f['name'] as String?)?.isNotEmpty == true)
             f['name'] as String,
+      ],
+      files: [
+        for (final f in files)
+          if (!_isImage(f) && !_isVideo(f))
+            if (_fileSrc(f) case final String src)
+              ChatFile(
+                name: f['name'] as String,
+                src: src,
+                mimeType: f['mimetype'] as String?,
+              ),
       ],
       editableText: editableTextOf(m),
     );
@@ -1357,6 +1411,21 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   static bool _isVideo(Map<String, dynamic> f) =>
       (f['mimetype'] as String? ?? '').startsWith('video/') &&
       _videoSrc(f) != null;
+
+  /// Where any other upload (a PDF, a document) downloads from — the
+  /// original on `files.slack.com`, which [file] fetches with the token. Null
+  /// without a name or such a URL (a stub Slack sends for a file the user
+  /// cannot see): the file then stays a named row.
+  static String? _fileSrc(Map<String, dynamic> f) {
+    if ((f['name'] as String?)?.isNotEmpty != true) return null;
+    for (final k in const ['url_private_download', 'url_private']) {
+      if (f[k] case final String url
+          when url.startsWith('https://files.slack.com/')) {
+        return url;
+      }
+    }
+    return null;
+  }
 
   /// Which rendition of an uploaded video to play: Slack's own MP4
   /// transcode (`mp4`) when there is one — an iPhone's `.mov` original may

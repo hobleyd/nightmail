@@ -26,7 +26,8 @@ abstract interface class ChatLocalDatasource {
   /// takes — messages cached before would keep the old markup until they
   /// scrolled out of the cache. Raise this with such a change: a cache made
   /// with another rendering reads as empty and the server fills it again.
-  static const messageRendering = 2;
+  /// 3: a Slack file is a [ChatFile] to open, no longer a bare name.
+  static const messageRendering = 3;
 
   /// Empty when nothing is cached (or the blob no longer decrypts).
   Future<List<ChatConversation>> conversations(String accountId);
@@ -224,6 +225,11 @@ class ChatLocalDatasourceImpl implements ChatLocalDatasource {
         'replyCount': ?m.replyCount,
         'latestReplyAt': ?m.latestReplyAt?.toIso8601String(),
         if (m.attachmentNames.isNotEmpty) 'attachments': m.attachmentNames,
+        if (m.files.isNotEmpty)
+          'files': [
+            for (final f in m.files)
+              {'name': f.name, 'src': f.src, 'type': ?f.mimeType},
+          ],
         'threadId': ?m.threadId,
         'editable': ?m.editableText,
       };
@@ -262,6 +268,17 @@ class ChatLocalDatasourceImpl implements ChatLocalDatasource {
         attachmentNames: [
           for (final a in (j['attachments'] as List?) ?? const [])
             if (a is String) a,
+        ],
+        files: [
+          for (final f in (j['files'] as List?) ?? const [])
+            if (f is Map &&
+                f['name'] is String &&
+                f['src'] is String)
+              ChatFile(
+                name: f['name'] as String,
+                src: f['src'] as String,
+                mimeType: f['type'] as String?,
+              ),
         ],
         threadId: j['threadId'] as String?,
         editableText: j['editable'] as String?,

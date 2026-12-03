@@ -192,6 +192,7 @@ Settings → Accounts.
 - Open the chat window straight onto the conversation in the Chat pane
 - React to anyone's chat message with an emoji on Teams (chats and channels), NightMail Server, Google Chat and Slack, or tap an existing reaction to add yours
 - Tap a reaction you gave to take it off
+- Hover over a reaction to see who gave it, on every chat provider
 - Paste a picture into a chat message (Cmd/Ctrl+V) to send it on Teams, Google Chat and Slack
 - Rename group chats and channels on Teams, NightMail Server and Slack
 - Rename Slack group DMs as well as channels

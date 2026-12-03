@@ -93,7 +93,10 @@ abstract interface class EmailRemoteDatasource {
   /// semantics as [moveEmail].
   Future<String?> notJunk(String id);
 
-  Future<void> deleteEmail(String id);
+  /// Deletes [id] — a move to the trash on every provider — and answers the id
+  /// it now has there, with [moveEmail]'s semantics: Graph mints a new one,
+  /// Gmail keeps it, null when unknown (IMAP).
+  Future<String?> deleteEmail(String id);
 
   /// Empties all emails from [folderId].
   /// If [permanentDelete] is true, messages are irrecoverably deleted;

@@ -115,6 +115,21 @@ things then threatened the re-filed row, both handled in reconciliation:
   every folder — the destination copy included, since the id survived the
   move. The delta loop skips an id `PendingRemovals.isArriving`.
 
+**A delete is a move to the trash, and is cached as one.** It used to drop
+the row, so a message deleted by mistake was missing from Trash until a network
+listing caught up. `EmailRepositoryImpl.deleteEmail` now re-files it into the
+trash it finds in the cached folder list (Gmail's `TRASH`; a "Deleted Items" /
+"Trash" / "Deleted Messages" folder elsewhere) and queues the delete with
+`destinationFolderId`, which makes it an arrival there exactly like a move. The
+drain then renames the row to the id Graph mints (`deleteEmail` answers it, as
+`moveEmail` does), so a restore queued behind it is sent with a live id. It
+falls back to dropping the row when the trash cannot be named locally (a
+localised Graph name — no network lookup, a delete must work offline), when
+the message is not cached, or when it is deleted *from* the trash: neither
+provider destroys it there, and "already in the trash" is decided from the
+folders the row is cached under, since Graph spells Deleted Items `AQMk…` in
+the folder list and `AAMk…` on its messages.
+
 **An arrival is only an id known to exist in the destination**: a queued
 move's, or one the drain recorded. Never a recent removal's own id — on IMAP
 the drain learns no destination UID, so counting the acknowledged

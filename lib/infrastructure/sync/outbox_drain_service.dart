@@ -162,8 +162,31 @@ class OutboxDrainService {
         await _imapConnectionGate.runExclusive(accountId, () async {
           switch (op.opType) {
             case PendingOperationType.delete:
-              await ds.deleteEmail(emailId);
-              _tombstoneAcknowledgedRemoval(accountId, op.emailId, emailId);
+              final newId = await ds.deleteEmail(emailId);
+              // Null for an op queued before deletes were re-filed, or one out
+              // of the trash itself: the repository dropped the row instead.
+              final trashFolderId = _destinationOf(op);
+              if (trashFolderId == null) {
+                _tombstoneAcknowledgedRemoval(accountId, op.emailId, emailId);
+              } else {
+                // Exactly move's handling, so the trash row follows the id
+                // Graph minted and a restore queued behind it in this pass is
+                // sent with that id rather than one the server has retired.
+                await _remapIfNeeded(accountId, emailId, newId, trashFolderId);
+                _tombstoneAcknowledgedRemoval(
+                  accountId,
+                  op.emailId,
+                  emailId,
+                  destinationFolderId: trashFolderId,
+                );
+                if (newId != null) {
+                  _recentMutations.recordArrival(
+                      accountId, newId, trashFolderId);
+                }
+                if (newId != null && newId != emailId) {
+                  idRemap[op.emailId] = newId;
+                }
+              }
 
             case PendingOperationType.move:
               final payload = jsonDecode(op.payload) as Map<String, dynamic>;
@@ -254,6 +277,15 @@ class OutboxDrainService {
           // still name it, and the op that kept it out has just been dropped.
           if (targetGone) {
             _tombstoneAcknowledgedRemoval(accountId, op.emailId, emailId);
+            // The repository re-filed a deleted message into the trash; there
+            // is no message behind that row to restore.
+            if (op.opType == PendingOperationType.delete &&
+                _destinationOf(op) != null) {
+              await _localDatasource.deleteEmailFromCache(
+                accountId: accountId,
+                emailId: emailId,
+              );
+            }
           }
         } else {
           await _pendingOperations.recordFailure(
@@ -289,6 +321,16 @@ class OutboxDrainService {
     if (sentId != queuedId) {
       _recentMutations.recordRemoval(accountId, sentId,
           destinationFolderId: destinationFolderId);
+    }
+  }
+
+  /// Where a queued move or delete re-filed the message, or null.
+  static String? _destinationOf(PendingOperationRecord op) {
+    try {
+      final payload = jsonDecode(op.payload) as Map<String, dynamic>;
+      return payload['destinationFolderId'] as String?;
+    } catch (_) {
+      return null;
     }
   }
 

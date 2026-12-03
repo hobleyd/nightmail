@@ -2395,8 +2395,11 @@ class ImapDatasourceImpl
   }
 
   @override
-  Future<void> deleteEmail(String id) =>
-      withConnection(() => _deleteEmailInner(id));
+  Future<String?> deleteEmail(String id) => withConnection(() async {
+        await _deleteEmailInner(id);
+        // The Trash copy's UID is not learnt, same as [moveEmail].
+        return null;
+      });
 
   /// [requireTrash] refuses rather than expunging when the server has no
   /// Trash — for a rule, which deletes without anyone confirming it.

@@ -41,7 +41,11 @@ class PendingRemovals {
     final pendingMoves = <String, String>{};
     for (final op in pendingOps) {
       switch (op.opType) {
+        // A delete is a move to the trash, and the repository re-files the
+        // row there when it can name the folder — the op then carries it. One
+        // queued before that (`{}`), or out of the trash itself, has none.
         case PendingOperationType.move:
+        case PendingOperationType.delete:
           final destination = _destinationOf(op);
           removals[op.emailId] = destination;
           if (destination != null) {
@@ -49,7 +53,6 @@ class PendingRemovals {
           } else {
             pendingMoves.remove(op.emailId);
           }
-        case PendingOperationType.delete:
         case PendingOperationType.junk:
         case PendingOperationType.notJunk:
           removals[op.emailId] = null;
@@ -82,7 +85,8 @@ class PendingRemovals {
     }
   }
 
-  /// Id → the folder a move took it to, or null for a delete/junk.
+  /// Id → the folder a move (or a delete, to the trash) took it to, or null
+  /// where that is not known: junk, and a delete the cache could not re-file.
   final Map<String, String?> _removals;
 
   /// Id → the folder it has just been filed into.
@@ -99,8 +103,9 @@ class PendingRemovals {
           if (folderId == null || value != folderId) key,
       };
 
-  /// Whether [id] has just been filed into a folder by a move — so a report
-  /// that it left some *other* folder is that move, not a reason to forget it.
+  /// Whether [id] has just been filed into a folder by a move or a delete — so
+  /// a report that it left some *other* folder is that move, not a reason to
+  /// forget it.
   bool isArriving(String id) => _arrivals.containsKey(id);
 
   /// The ids just filed into [folderId].

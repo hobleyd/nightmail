@@ -645,6 +645,21 @@ class EmailLocalDatasourceImpl implements EmailLocalDatasource {
     return _withRecentReadStates(accountId, [email]).single;
   }
 
+  @override
+  Future<Set<String>> getCachedFolderIdsOf({
+    required String accountId,
+    required String emailId,
+  }) async {
+    final query = _database.selectOnly(_database.cachedEmails)
+      ..addColumns([_database.cachedEmails.folderId])
+      ..where(_database.cachedEmails.accountId.equals(accountId) &
+          _database.cachedEmails.emailId.equals(emailId));
+    final rows = await query.get();
+    return {
+      for (final row in rows) row.read(_database.cachedEmails.folderId)!,
+    };
+  }
+
   /// Whether [emailId] has a detail row — i.e. has ever been fetched in full.
   ///
   /// Deliberately does not decrypt it: the answer is the row's existence, and

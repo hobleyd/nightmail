@@ -1263,8 +1263,10 @@ class GmailDatasourceImpl
   }
 
   @override
-  Future<void> deleteEmail(String id) async {
+  Future<String?> deleteEmail(String id) async {
     await _dio.post<void>('/users/me/messages/$id/trash');
+    // Trashing is a label change: the message keeps its id.
+    return id;
   }
 
   /// Ids Gmail lists under [folderId], newest first, one page at a time.

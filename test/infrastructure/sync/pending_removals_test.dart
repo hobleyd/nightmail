@@ -96,6 +96,20 @@ void main() {
       expect(removals.arrivalsIn('archive'), isEmpty);
     });
 
+    // The repository re-files a deleted message into the trash and queues the
+    // delete with it, so the trash's first listing (which replaces its rows)
+    // keeps the row — and on Gmail, which keeps the id, does not tombstone it.
+    test('a delete that names the trash is a move there', () {
+      final removals = PendingRemovals.from('acc', [
+        op('id', PendingOperationType.delete, destination: 'TRASH'),
+      ], recent);
+
+      expect(removals.tombstonedFor('INBOX'), {'id'});
+      expect(removals.tombstonedFor('TRASH'), isEmpty);
+      expect(removals.arrivalsIn('TRASH'), {'id'});
+      expect(removals.isArriving('id'), isTrue);
+    });
+
     test('a queued op outranks a recent entry for the same message', () {
       recent.recordRemoval('acc', 'id', destinationFolderId: 'archive');
       recent.recordArrival('acc', 'id', 'archive');

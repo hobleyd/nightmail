@@ -45,8 +45,9 @@ encoding note above) makes it a no-op rather than a mass hide.
 **A move re-files the cached row into its destination at once**, so opening
 that folder shows the message before the drain or a listing catches up — and
 reconciliation spares it there (Gmail keeps the id) and keeps it in a page
-that does not list it yet. See "A move is a removal from every folder but its
-destination" in [`../mail_poller/CLAUDE.md`](../mail_poller/CLAUDE.md).
+that does not list it yet. A delete does the same into the trash. See "A move
+is a removal from every folder but its destination" in
+[`../mail_poller/CLAUDE.md`](../mail_poller/CLAUDE.md).
 
 **A load shows the cache inside its coverage** — see "A Folder's Cache Is
 Replaced a Window at a Time" below. What used to live here (keep only the

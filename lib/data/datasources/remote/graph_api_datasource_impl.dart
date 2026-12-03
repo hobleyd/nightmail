@@ -2765,12 +2765,15 @@ class GraphApiDatasourceImpl
   }
 
   @override
-  Future<void> deleteEmail(String id) async {
+  Future<String?> deleteEmail(String id) async {
     try {
-      await _dio.post<void>(
+      // A move like any other, so the response is the Deleted Items copy and
+      // its id is new — see [moveEmail].
+      final response = await _dio.post<Map<String, dynamic>>(
         '$_base/messages/$id/move',
         data: {'destinationId': 'deleteditems'},
       );
+      return response.data?['id'] as String?;
     } on DioException catch (e) {
       throw _mapDioException(e);
     }

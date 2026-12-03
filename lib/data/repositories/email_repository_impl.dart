@@ -926,20 +926,86 @@ class EmailRepositoryImpl implements EmailRepository {
       });
     }
     return _executeLocal(() async {
+      final trashFolderId = await _trashToRefileInto(resolvedAccountId, id);
       await _pendingOperations.enqueue(
         accountId: resolvedAccountId,
         emailId: id,
         opType: PendingOperationType.delete,
-        payload: '{}',
+        payload: trashFolderId == null
+            ? '{}'
+            : jsonEncode({'destinationFolderId': trashFolderId}),
       );
-      _tombstoneRemoval(resolvedAccountId, id);
-      await _localDatasource.deleteEmailFromCache(
-        accountId: resolvedAccountId,
-        emailId: id,
+      _recentMutations.recordRemoval(
+        resolvedAccountId,
+        id,
+        destinationFolderId: trashFolderId,
       );
+      if (trashFolderId == null) {
+        await _localDatasource.deleteEmailFromCache(
+          accountId: resolvedAccountId,
+          emailId: id,
+        );
+      } else {
+        // A delete is a move to the trash on every provider, so it is cached
+        // as one: re-filed there now, so opening the trash to undo a slip
+        // shows the message at once rather than after a network listing. The
+        // op carries the folder, which makes it an arrival there for
+        // reconciliation (`PendingRemovals`), and the drain renames the row to
+        // the id Graph mints.
+        await _localDatasource.renameCachedEmailId(
+          accountId: resolvedAccountId,
+          oldEmailId: id,
+          newEmailId: id,
+          newFolderId: trashFolderId,
+        );
+      }
       unawaited(_outboxDrainService.drainForAccount(resolvedAccountId));
       return unit;
     });
+  }
+
+  /// The trash folder [emailId] should be re-filed into on delete, or null to
+  /// drop the row as before: the trash cannot be named from the cached folder
+  /// list (never listed, or a localised Graph name), the message is not
+  /// cached, or it is already in the trash
+  /// — where neither provider deletes it for good, and a re-filed row would
+  /// only sit there on the strength of an op that changes nothing.
+  ///
+  /// Local only, so a delete still works offline. Compared against the
+  /// folders the message is *cached under*, not its own `parentFolderId`:
+  /// Graph spells Deleted Items `AQMk…` in the folder list and `AAMk…` on its
+  /// messages.
+  Future<String?> _trashToRefileInto(String accountId, String emailId) async {
+    final List<EmailFolder> folders;
+    try {
+      folders = await _folderLocalDatasource.getCachedFolders(accountId);
+    } catch (_) {
+      return null;
+    }
+    final trashFolderId = _trashFolderIn(folders);
+    if (trashFolderId == null) return null;
+    final cachedIn = await _localDatasource.getCachedFolderIdsOf(
+      accountId: accountId,
+      emailId: emailId,
+    );
+    if (cachedIn.isEmpty || cachedIn.contains(trashFolderId)) return null;
+    return trashFolderId;
+  }
+
+  /// Gmail's system label first — a user label may be called "Trash" too —
+  /// then the names Graph and IMAP servers give it, a top-level one first.
+  static String? _trashFolderIn(List<EmailFolder> folders) {
+    for (final f in folders) {
+      if (f.id == 'TRASH') return f.id;
+    }
+    const names = {'deleted items', 'trash', 'deleted messages'};
+    final named = folders
+        .where((f) => names.contains(f.displayName.trim().toLowerCase()))
+        .toList();
+    if (named.isEmpty) return null;
+    return named
+        .firstWhere((f) => f.parentFolderId == null, orElse: () => named.first)
+        .id;
   }
 
   @override

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -1862,6 +1863,146 @@ void main() {
         accountId: 'account-2',
         emailId: 'email-1',
       )).called(1);
+    });
+  });
+
+  // A slip of the delete key is undone from the trash, so the message has to
+  // be there when the user opens it — not after the drain and a listing catch
+  // up, which is what dropping the row used to mean.
+  group('deleteEmail re-files into the trash', () {
+    const trashId = 'AQMk-deleted-items';
+    const deletedItems = EmailFolder(
+      id: trashId,
+      displayName: 'Deleted Items',
+      totalItemCount: 0,
+      unreadItemCount: 0,
+    );
+    const inbox = EmailFolder(
+      id: 'inbox-id',
+      displayName: 'Inbox',
+      totalItemCount: 0,
+      unreadItemCount: 0,
+    );
+
+    setUp(() {
+      when(mockAccountManager.activeAccount).thenReturn(tAccount);
+      when(mockLocalDatasource.renameCachedEmailId(
+        accountId: anyNamed('accountId'),
+        oldEmailId: anyNamed('oldEmailId'),
+        newEmailId: anyNamed('newEmailId'),
+        newFolderId: anyNamed('newFolderId'),
+      )).thenAnswer((_) async {});
+      when(mockLocalDatasource.deleteEmailFromCache(
+        accountId: anyNamed('accountId'),
+        emailId: anyNamed('emailId'),
+      )).thenAnswer((_) async {});
+      when(mockFolderLocalDatasource.getCachedFolders('account-1'))
+          .thenAnswer((_) async => [inbox, deletedItems]);
+    });
+
+    void cachedIn(Set<String> folders) {
+      when(mockLocalDatasource.getCachedFolderIdsOf(
+        accountId: 'account-1',
+        emailId: 'email-1',
+      )).thenAnswer((_) async => folders);
+    }
+
+    test('re-files the cached row and queues the trash as its destination',
+        () async {
+      cachedIn({'inbox-id'});
+
+      final result = await repository.deleteEmail('email-1');
+
+      expect(result.isRight(), isTrue);
+      verify(mockPendingOperations.enqueue(
+        accountId: 'account-1',
+        emailId: 'email-1',
+        opType: PendingOperationType.delete,
+        payload: jsonEncode({'destinationFolderId': trashId}),
+      )).called(1);
+      verify(mockLocalDatasource.renameCachedEmailId(
+        accountId: 'account-1',
+        oldEmailId: 'email-1',
+        newEmailId: 'email-1',
+        newFolderId: trashId,
+      )).called(1);
+      verifyNever(mockLocalDatasource.deleteEmailFromCache(
+        accountId: anyNamed('accountId'),
+        emailId: anyNamed('emailId'),
+      ));
+      // Tombstoned everywhere but the trash, or Gmail — which keeps the id —
+      // would drop it from the trash's own listing.
+      expect(
+        recentMutations.recentRemovals('account-1'),
+        {'email-1': trashId},
+      );
+    });
+
+    test("prefers Gmail's TRASH label over a user label called Trash",
+        () async {
+      when(mockFolderLocalDatasource.getCachedFolders('account-1'))
+          .thenAnswer((_) async => const [
+                EmailFolder(
+                  id: 'Label_1',
+                  displayName: 'Trash',
+                  totalItemCount: 0,
+                  unreadItemCount: 0,
+                ),
+                EmailFolder(
+                  id: 'TRASH',
+                  displayName: 'Trash',
+                  totalItemCount: 0,
+                  unreadItemCount: 0,
+                ),
+              ]);
+      cachedIn({'INBOX'});
+
+      await repository.deleteEmail('email-1');
+
+      verify(mockLocalDatasource.renameCachedEmailId(
+        accountId: 'account-1',
+        oldEmailId: 'email-1',
+        newEmailId: 'email-1',
+        newFolderId: 'TRASH',
+      )).called(1);
+    });
+
+    test('drops the row when deleting from the trash itself', () async {
+      cachedIn({trashId});
+
+      await repository.deleteEmail('email-1');
+
+      verify(mockPendingOperations.enqueue(
+        accountId: 'account-1',
+        emailId: 'email-1',
+        opType: PendingOperationType.delete,
+        payload: '{}',
+      )).called(1);
+      verify(mockLocalDatasource.deleteEmailFromCache(
+        accountId: 'account-1',
+        emailId: 'email-1',
+      )).called(1);
+      verifyNever(mockLocalDatasource.renameCachedEmailId(
+        accountId: anyNamed('accountId'),
+        oldEmailId: anyNamed('oldEmailId'),
+        newEmailId: anyNamed('newEmailId'),
+        newFolderId: anyNamed('newFolderId'),
+      ));
+    });
+
+    test('drops the row when no cached folder is recognisably the trash',
+        () async {
+      when(mockFolderLocalDatasource.getCachedFolders('account-1'))
+          .thenAnswer((_) async => [inbox]);
+      cachedIn({'inbox-id'});
+
+      await repository.deleteEmail('email-1');
+
+      verify(mockLocalDatasource.deleteEmailFromCache(
+        accountId: 'account-1',
+        emailId: 'email-1',
+      )).called(1);
+      expect(recentMutations.recentRemovals('account-1'), {'email-1': null});
     });
   });
 

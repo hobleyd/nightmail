@@ -88,6 +88,16 @@ abstract interface class EmailLocalDatasource {
     required String emailId,
   });
 
+  /// The folders [emailId] is cached under — the listings that filed it, read
+  /// from the row's folder column rather than the message's own
+  /// `parentFolderId`. They differ on Graph, which encodes one folder's id two
+  /// ways (`AQMk…` in the folder list, `AAMk…` on its messages); this is the
+  /// side that compares equal to a folder-list id. Empty when it is not cached.
+  Future<Set<String>> getCachedFolderIdsOf({
+    required String accountId,
+    required String emailId,
+  });
+
   /// Files every cached message under its own folder as well as the listings it
   /// was seen in, and returns how many rows that added.
   ///

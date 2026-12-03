@@ -388,6 +388,100 @@ void main() {
     });
   });
 
+  // A delete is a move to the trash. The repository re-files the row there as
+  // it queues the op (so the trash shows it at once), and the drain treats it
+  // as move does: the row follows the id Graph mints, and a restore queued
+  // behind it in the same pass is sent with that id.
+  group('delete re-filed into the trash', () {
+    Future<void> deleteAsTheRepositoryDoes(String id, String trash) async {
+      await localDatasource.renameCachedEmailId(
+        accountId: 'acct-1',
+        oldEmailId: id,
+        newEmailId: id,
+        newFolderId: trash,
+      );
+      await db.enqueue(
+        accountId: 'acct-1',
+        emailId: id,
+        opType: PendingOperationType.delete,
+        payload: jsonEncode({'destinationFolderId': trash}),
+      );
+      recentMutations.recordRemoval('acct-1', id, destinationFolderId: trash);
+    }
+
+    test('ends cached in the trash under the id the server minted', () async {
+      await localDatasource.cacheEmails(
+        accountId: 'acct-1',
+        folderId: 'inbox',
+        emails: [_email('old-id')],
+      );
+      await deleteAsTheRepositoryDoes('old-id', 'trash');
+      when(mockRemoteDatasource.deleteEmail('old-id'))
+          .thenAnswer((_) async => 'new-id');
+
+      await service.drainForAccount('acct-1');
+
+      expect(
+        (await localDatasource.getCachedEmails(
+                accountId: 'acct-1', folderId: 'trash'))
+            .map((e) => e.id),
+        ['new-id'],
+      );
+      expect(
+        await localDatasource.getCachedEmails(
+            accountId: 'acct-1', folderId: 'inbox'),
+        isEmpty,
+      );
+      expect(recentMutations.recentArrivals('acct-1'), {'new-id': 'trash'});
+      expect(recentMutations.recentRemovals('acct-1'), {'old-id': 'trash'});
+    });
+
+    test('a restore queued behind the delete is sent with the new id',
+        () async {
+      await localDatasource.cacheEmails(
+        accountId: 'acct-1',
+        folderId: 'inbox',
+        emails: [_email('old-id')],
+      );
+      await deleteAsTheRepositoryDoes('old-id', 'trash');
+      await db.enqueue(
+        accountId: 'acct-1',
+        emailId: 'old-id',
+        opType: PendingOperationType.move,
+        payload: jsonEncode({'destinationFolderId': 'inbox'}),
+      );
+      when(mockRemoteDatasource.deleteEmail('old-id'))
+          .thenAnswer((_) async => 'new-id');
+      when(mockRemoteDatasource.moveEmail('new-id', 'inbox'))
+          .thenAnswer((_) async => 'newer-id');
+
+      await service.drainForAccount('acct-1');
+
+      verify(mockRemoteDatasource.moveEmail('new-id', 'inbox')).called(1);
+      expect(await db.getPendingOperations('acct-1'), isEmpty);
+    });
+
+    test('a 404 drops the re-filed row — nothing is behind it to restore',
+        () async {
+      await localDatasource.cacheEmails(
+        accountId: 'acct-1',
+        folderId: 'inbox',
+        emails: [_email('gone-id')],
+      );
+      await deleteAsTheRepositoryDoes('gone-id', 'trash');
+      when(mockRemoteDatasource.deleteEmail('gone-id')).thenThrow(
+          const ServerException(message: 'not found', statusCode: 404));
+
+      await service.drainForAccount('acct-1');
+
+      expect(
+        await localDatasource.getCachedEmailById(
+            accountId: 'acct-1', emailId: 'gone-id'),
+        isNull,
+      );
+    });
+  });
+
   group('move (id stable — Gmail label change)', () {
     test('relocates the cache row to the new folder without remapping ids',
         () async {

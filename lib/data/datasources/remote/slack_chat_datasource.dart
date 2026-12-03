@@ -1415,9 +1415,14 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   /// Where any other upload (a PDF, a document) downloads from — the
   /// original on `files.slack.com`, which [file] fetches with the token. Null
   /// without a name or such a URL (a stub Slack sends for a file the user
-  /// cannot see): the file then stays a named row.
+  /// cannot see), or for anything that is not an uploaded file (`mode`
+  /// other than `hosted`/`snippet`: a canvas, a post, an external Drive
+  /// link, whose URL serves a page, not the file): the file then stays a
+  /// named row.
   static String? _fileSrc(Map<String, dynamic> f) {
     if ((f['name'] as String?)?.isNotEmpty != true) return null;
+    final mode = f['mode'];
+    if (mode != null && mode != 'hosted' && mode != 'snippet') return null;
     for (final k in const ['url_private_download', 'url_private']) {
       if (f[k] case final String url
           when url.startsWith('https://files.slack.com/')) {

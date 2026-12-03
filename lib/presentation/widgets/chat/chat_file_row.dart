@@ -18,10 +18,18 @@ import '../../../domain/entities/chat.dart';
 /// the mail reading pane's attachment chip. Both plugins are method-channel
 /// ones, so this is safe in the chat sub-window (lib/core/platform/CLAUDE.md).
 class ChatFileRow extends StatefulWidget {
-  const ChatFileRow({super.key, required this.file, required this.load});
+  const ChatFileRow({
+    super.key,
+    required this.file,
+    required this.load,
+    this.open = OpenFile.open,
+  });
 
   final ChatFile file;
   final Future<Either<Failure, Uint8List>> Function(String src) load;
+
+  /// Hands the written file to the system's viewer (a seam for tests).
+  final Future<OpenResult> Function(String path) open;
 
   /// The folder under the temp directory opened files are written to.
   static const tempFolder = 'nightmail_chat_files';
@@ -74,7 +82,7 @@ class _ChatFileRowState extends State<ChatFileRow> {
   Future<void> _open() => _withBytes((bytes) async {
         final file = await _scratchFile();
         await file.writeAsBytes(bytes);
-        final r = await OpenFile.open(file.path);
+        final r = await widget.open(file.path);
         if (r.type != ResultType.done && mounted) {
           setState(() => _error = r.message);
         }

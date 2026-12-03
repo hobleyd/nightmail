@@ -582,6 +582,7 @@ void main() {
                     'id': 'F1',
                     'name': '01 Discovery and validation phase.pdf',
                     'mimetype': 'application/pdf',
+                    'mode': 'hosted',
                     'url_private': 'https://files.slack.com/files-pri/T1-F1/a.pdf',
                     'url_private_download':
                         'https://files.slack.com/files-pri/T1-F1/download/a.pdf',
@@ -590,6 +591,12 @@ void main() {
                     // Not Slack's file host: never fetched with the token.
                     'name': 'elsewhere.docx',
                     'url_private': 'https://evil.test/elsewhere.docx',
+                  },
+                  {
+                    // A canvas: its URL is a page, not a file.
+                    'name': 'Plan',
+                    'mode': 'canvas',
+                    'url_private': 'https://files.slack.com/files-pri/T1-F4/plan',
                   },
                   // A stub for a file the user cannot see.
                   {'id': 'F3', 'file_access': 'check_file_info'},
@@ -608,7 +615,7 @@ void main() {
           mimeType: 'application/pdf',
         ),
       ]);
-      expect(m.attachmentNames, ['elsewhere.docx']);
+      expect(m.attachmentNames, ['elsewhere.docx', 'Plan']);
       expect(m.bodyHtml, isNot(contains('.pdf')));
       expect(await datasource().file('https://evil.test/elsewhere.docx'),
           isNull);

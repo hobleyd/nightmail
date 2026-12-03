@@ -33,10 +33,16 @@ void main() {
 
   tearDown(() => sl.reset());
 
-  Future<({List<ChatPerson> people, List<ChatConversation> chats})> show(
-      WidgetTester tester) async {
+  Future<
+      ({
+        List<ChatPerson> people,
+        List<ChatConversation> chats,
+        List<void> found,
+      })> show(WidgetTester tester,
+      {List<ChatConversation> unread = const []}) async {
     final people = <ChatPerson>[];
     final chats = <ChatConversation>[];
+    final found = <void>[];
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SizedBox(
@@ -48,15 +54,16 @@ void main() {
               ChatPerson(email: 'ann@contoso.com', name: 'Ann Lee'),
               ChatPerson(email: 'bea@contoso.com', name: 'Bea Bolt'),
             ],
-            chats: const [],
+            chats: unread,
             selected: null,
             onPerson: people.add,
             onChat: chats.add,
+            onFound: () => found.add(null),
           ),
         ),
       ),
     ));
-    return (people: people, chats: chats);
+    return (people: people, chats: chats, found: found);
   }
 
   Future<void> type(WidgetTester tester, String text) async {
@@ -149,6 +156,28 @@ void main() {
     await enter(tester);
     expect(picked.chats.single.title, 'Cid (1:1)');
     expect(picked.people, isEmpty);
+  });
+
+  // The pane puts the caret in the composer for whoever was looked up.
+  testWidgets('a person or chat the search found is reported found; an '
+      'unread row tapped is not', (tester) async {
+    final picked = await show(tester, unread: const [
+      ChatConversation(id: 'u', kind: ChatKind.group, title: 'Standup'),
+    ]);
+    await tester.tap(find.text('Standup'));
+    await tester.pumpAndSettle();
+    expect(picked.chats.single.title, 'Standup');
+    expect(picked.found, isEmpty);
+
+    await type(tester, 'ann');
+    await tester.tap(find.text('Ann Lee'));
+    await tester.pumpAndSettle();
+    expect(picked.found, hasLength(1));
+
+    await type(tester, 'cid');
+    await enter(tester);
+    expect(picked.chats.last.title, 'Cid (1:1)');
+    expect(picked.found, hasLength(2));
   });
 
   testWidgets('a name is asked about once, not per keystroke',

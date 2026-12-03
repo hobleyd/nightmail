@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter/widgets.dart'
-    show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
+    show AppLifecycleListener, AppLifecycleState, ValueNotifier, WidgetsBinding;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -251,6 +251,15 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   Timer? _poll;
   int _generation = 0;
 
+  /// Raised when the user picked who to write to in the pane's search: the
+  /// conversation's composer takes the focus once it is built for it (the
+  /// list's spinner stands in its place while the conversation loads), then
+  /// lowers it. Every open lowers it first, so it never outlives its pick.
+  final composerFocus = ValueNotifier<bool>(false);
+
+  /// Raises [composerFocus]; called after the open it is for.
+  void focusComposer() => composerFocus.value = true;
+
   /// The newest server timestamp the open conversation is known up to —
   /// what the next poll asks the changes since. Null before the first page.
   DateTime? _watermark;
@@ -291,6 +300,7 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   /// Opens the one-on-one with [person], or readies one to be started.
   Future<void> openPerson(String accountId, ChatPerson person) async {
     final gen = ++_generation;
+    composerFocus.value = false;
     _poll?.cancel();
     _resetPolls();
     emit(ChatConversationState(
@@ -317,6 +327,7 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
 
   Future<void> open(String accountId, ChatConversation conversation) async {
     final gen = ++_generation;
+    composerFocus.value = false;
     _poll?.cancel();
     emit(ChatConversationState(
       accountId: accountId,
@@ -331,6 +342,7 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
 
   void clear() {
     ++_generation;
+    composerFocus.value = false;
     _poll?.cancel();
     _resetPolls();
     emit(ChatConversationState(
@@ -1314,6 +1326,7 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     ChatViewing.close(this);
     _lifecycle?.dispose();
     _poll?.cancel();
+    composerFocus.dispose();
     return super.close();
   }
 }

@@ -59,6 +59,7 @@ class ChatPaneList extends StatefulWidget {
     required this.selected,
     required this.onChat,
     required this.onPerson,
+    this.onFound,
   });
 
   /// The chat system: an account id or `slack:{team}`.
@@ -75,6 +76,10 @@ class ChatPaneList extends StatefulWidget {
   final ChatConversation? selected;
   final ValueChanged<ChatConversation> onChat;
   final ValueChanged<ChatPerson> onPerson;
+
+  /// After [onChat] or [onPerson] for a row the search found: the user
+  /// looked them up to write to.
+  final VoidCallback? onFound;
 
   @override
   State<ChatPaneList> createState() => _ChatPaneListState();
@@ -224,13 +229,17 @@ class _ChatPaneListState extends State<ChatPaneList> {
   }
 
   void _openChat(ChatConversation chat) {
+    final searched = _query.text.trim().isNotEmpty;
     widget.onChat(chat);
+    if (searched) widget.onFound?.call();
     _clear();
     _focus.unfocus();
   }
 
+  /// A person row is only shown for a search.
   void _openPerson(ChatPerson person) {
     widget.onPerson(person);
+    widget.onFound?.call();
     _clear();
     _focus.unfocus();
   }

@@ -101,6 +101,10 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
   ChatPerson? _picked;
   String? _chatEmailId;
 
+  /// The pick just made was found in the search: its composer takes the
+  /// focus when it opens ([ChatConversationCubit.composerFocus]).
+  bool _focusPick = false;
+
   /// The unread list's share of the pane under the header, dragged at the
   /// divider; [AppSettings.loadChatPaneSplit] across launches, and held here
   /// so a pane reopened this session needs no read.
@@ -266,7 +270,12 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
         : person == null
             ? null
             : '$accountId|${person.email}';
-    if (key == _openedKey) return;
+    final focus = _focusPick && key != null;
+    _focusPick = false;
+    if (key == _openedKey) {
+      if (focus) cubit.focusComposer();
+      return;
+    }
     _openedKey = key;
     if (chat != null) {
       unawaited(cubit.open(accountId, chat));
@@ -275,6 +284,8 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
     } else {
       unawaited(cubit.openPerson(accountId, person));
     }
+    // After the open, which lowers it.
+    if (focus) cubit.focusComposer();
   }
 
   /// The chat system [_chat] or [_picked] was picked on.
@@ -539,6 +550,7 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
                               _chatEmailId = email?.id;
                               _chatSourceId = chatId;
                             }),
+                            onFound: () => _focusPick = true,
                           ),
                         ),
                         _SplitHandle(

@@ -457,6 +457,87 @@ void main() {
     });
   });
 
+  group('someone found in the pane\'s search', () {
+    const first =
+        ChatConversation(id: 'c', kind: ChatKind.group, title: 'G');
+    const found =
+        ChatConversation(id: 'd', kind: ChatKind.oneOnOne, title: 'Ann');
+
+    Future<(_Repo, ChatConversationCubit)> pump(WidgetTester tester) async {
+      final repo = _Repo([msg('1', 'Ann Lee', 'u-ann', 1)]);
+      final cubit = ChatConversationCubit(repository: repo);
+      await cubit.open('a', first);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: cubit,
+            child: const ChatConversationView(),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      return (repo, cubit);
+    }
+
+    bool focused(WidgetTester tester) => tester
+        .widget<TextField>(find.byType(TextField))
+        .focusNode!
+        .hasFocus;
+
+    testWidgets('opens with the caret in the box, past the loading spinner',
+        (tester) async {
+      final (repo, cubit) = await pump(tester);
+      expect(focused(tester), isFalse);
+
+      repo.loadGate = Completer();
+      unawaited(cubit.open('a', found));
+      cubit.focusComposer();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(TextField), findsNothing, reason: 'loading');
+
+      repo.loadGate!.complete();
+      await tester.pumpAndSettle();
+      expect(focused(tester), isTrue);
+      expect(cubit.composerFocus.value, isFalse, reason: 'taken once');
+      await cubit.close();
+    });
+
+    testWidgets('someone with no chat yet: the box that starts one',
+        (tester) async {
+      final (repo, cubit) = await pump(tester);
+      repo.oneOnOne = null;
+      unawaited(cubit.openPerson(
+          'a', const ChatPerson(email: 'bea@x.com', name: 'Bea Bolt')));
+      cubit.focusComposer();
+      await tester.pumpAndSettle();
+      expect(
+          tester.widget<TextField>(find.byType(TextField)).decoration!
+              .hintText,
+          'Message Bea Bolt');
+      expect(focused(tester), isTrue);
+      await cubit.close();
+    });
+
+    testWidgets('picked again while open, the box takes the caret back',
+        (tester) async {
+      final (_, cubit) = await pump(tester);
+      cubit.focusComposer();
+      await tester.pumpAndSettle();
+      expect(focused(tester), isTrue);
+      await cubit.close();
+    });
+
+    testWidgets('any other open leaves the caret where it was',
+        (tester) async {
+      final (_, cubit) = await pump(tester);
+      await cubit.open('a', found);
+      await tester.pumpAndSettle();
+      expect(focused(tester), isFalse);
+      await cubit.close();
+    });
+  });
+
   group('reactions', () {
     Future<(_Repo, ChatConversationCubit)> pump(
         WidgetTester tester, ChatMessage m) async {
@@ -1284,6 +1365,16 @@ class _Repo extends Fake implements ChatRepository {
     await loadGate?.future;
     return Right(ChatMessagePage(messages: history));
   }
+
+  ChatConversation? oneOnOne;
+
+  @override
+  Future<Either<Failure, ChatConversation?>> findOneOnOne(
+    String accountId,
+    String email, {
+    String name = '',
+  }) async =>
+      Right(oneOnOne);
 
   /// Hold a load or a send open, as the network does.
   Completer<void>? loadGate;

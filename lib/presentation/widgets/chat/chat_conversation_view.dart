@@ -966,13 +966,30 @@ class _ComposerState extends State<_Composer> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
       });
+    } else {
+      // Someone just found in the search opens ready to write to.
+      _cubit.composerFocus.addListener(_takeFocus);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
     }
+  }
+
+  /// Takes the focus [ChatConversationCubit.composerFocus] asks for — unless
+  /// the conversation is still loading with nothing to show, when this box
+  /// is about to give way to the spinner: the box built after it, or this
+  /// one on the state that ends the load, takes it.
+  void _takeFocus() {
+    if (!mounted || !_cubit.composerFocus.value) return;
+    final s = _cubit.state;
+    if (s.loading && s.messages.isEmpty) return;
+    _cubit.composerFocus.value = false;
+    _focus.requestFocus();
   }
 
   @override
   void dispose() {
     _stash();
     _controller.dispose();
+    if (!widget.inThread) _cubit.composerFocus.removeListener(_takeFocus);
     _focus.dispose();
     super.dispose();
   }
@@ -1329,6 +1346,12 @@ class _ComposerState extends State<_Composer> {
             listenWhen: (a, b) =>
                 b.threadPostId != null && a.threadPostId != b.threadPostId,
             listener: (_, _) => _focus.requestFocus(),
+          ),
+        // The conversation opened for a pick can arrive without the spinner
+        // ever showing, so this same box stays and takes the focus.
+        if (!widget.inThread)
+          BlocListener<ChatConversationCubit, ChatConversationState>(
+            listener: (_, _) => _takeFocus(),
           ),
         // A picture pasted for one conversation never goes to the next,
         // nor do the people tagged for it.

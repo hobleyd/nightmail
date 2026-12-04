@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../pages/compose_window.dart';
 import 'chat_video_player.dart';
 
 /// A chat message's HTML as styled text — no webview.
@@ -67,6 +68,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
         codeBg: Theme.of(context).colorScheme.onSurface.withAlpha(20),
         rule: Theme.of(context).colorScheme.onSurface.withAlpha(50),
         onRecognizer: _recognizers.add,
+        onLink: _open,
         loadImage: widget.loadImage,
         loadVideo: widget.loadVideo,
       ).render(widget.html);
@@ -77,6 +79,19 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
     // its history in; plain Text.rich keeps the link recognizers working.
     return Text.rich(TextSpan(children: [_span!]));
   }
+
+  /// A `mailto:` composes in NightMail's own window, as one in a mail body
+  /// does (`openBodyLink`): this is the mail application, and handing the URI
+  /// to the OS shows its handler picker, or another client, instead.
+  void _open(String href) {
+    final uri = Uri.tryParse(href);
+    if (uri == null) return;
+    if (uri.isScheme('mailto')) {
+      if (mounted) ComposeWindowApp.openMailto(context, uri);
+      return;
+    }
+    launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
 }
 
 class _ChatHtml {
@@ -86,6 +101,7 @@ class _ChatHtml {
     required this.codeBg,
     required this.rule,
     required this.onRecognizer,
+    required this.onLink,
     this.loadImage,
     this.loadVideo,
   });
@@ -95,6 +111,7 @@ class _ChatHtml {
   final Color codeBg;
   final Color rule;
   final void Function(TapGestureRecognizer) onRecognizer;
+  final void Function(String href) onLink;
   final Future<Uint8List?> Function(String src)? loadImage;
   final ChatVideoLoader? loadVideo;
 
@@ -120,7 +137,7 @@ class _ChatHtml {
       final href = hrefs.lastWhere((h) => h != null, orElse: () => null);
       TapGestureRecognizer? tap;
       if (href != null) {
-        tap = TapGestureRecognizer()..onTap = () => _open(href);
+        tap = TapGestureRecognizer()..onTap = () => onLink(href);
         onRecognizer(tap);
       }
       out.add(TextSpan(text: s, style: styles.last, recognizer: tap));
@@ -365,6 +382,7 @@ class _ChatHtml {
               codeBg: codeBg,
               rule: rule,
               onRecognizer: onRecognizer,
+              onLink: onLink,
               loadImage: loadImage,
             ).render(c.html.replaceAll(_tableEnd, ''));
       return TableCell(
@@ -407,11 +425,6 @@ class _ChatHtml {
     return const {'http', 'https', 'mailto'}.contains(uri.scheme)
         ? uri.toString()
         : null;
-  }
-
-  static void _open(String href) {
-    final uri = Uri.tryParse(href);
-    if (uri != null) launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   static String _decode(String s) => s

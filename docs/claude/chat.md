@@ -840,7 +840,9 @@ A refusal shows under the field with the dialog left open.
 
 Bodies are HTML on both providers, rendered by `ChatMessageBody` as styled
 text — no webview per message. `<script>`/`<style>` content is dropped, and
-only `http(s)`/`mailto` links are tappable.
+only `http(s)`/`mailto` links are tappable. A `mailto:` opens NightMail's compose
+window (`ComposeWindowApp.openMailto`, as in a mail body — body-links.md),
+not the OS handler picker; everything else goes to `launchUrl`.
 
 ### Images
 

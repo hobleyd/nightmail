@@ -92,6 +92,48 @@ void main() {
     expect(repo.looked, ['D1', 'D1']);
   });
 
+  test('a chat listed with activity but no preview (Google) has its newest '
+      'message read, and read again only once its activity moves', () async {
+    final quiet = chat('s', 'Space', 2);
+    final previewed = chat('p', 'Previewed', 3).copyWith(
+        lastMessagePreview: 'hi');
+    repo.list = [previewed, quiet];
+    await cubit.load('acct');
+    await pumpEventQueue();
+    expect(repo.looked, ['s']);
+    await cubit.refresh();
+    await pumpEventQueue();
+    expect(repo.looked, ['s']);
+    repo.list = [chat('s', 'Space', 4), previewed];
+    await cubit.refresh();
+    await pumpEventQueue();
+    expect(repo.looked, ['s', 's']);
+  });
+
+  test('a Teams channel is read again once five minutes have passed',
+      () async {
+    var now = DateTime.utc(2026, 12, 4, 9);
+    await cubit.close();
+    cubit = ChatListCubit(repository: repo, clock: () => now);
+    const channel = ChatConversation(
+        id: '19:abc@thread.tacv2',
+        kind: ChatKind.channel,
+        title: 'General',
+        teamId: 't1');
+    repo.list = [channel];
+    await cubit.load('acct');
+    await pumpEventQueue();
+    expect(repo.looked, [channel.key]);
+    now = now.add(const Duration(minutes: 4));
+    await cubit.refresh();
+    await pumpEventQueue();
+    expect(repo.looked, [channel.key]);
+    now = now.add(const Duration(minutes: 1));
+    await cubit.refresh();
+    await pumpEventQueue();
+    expect(repo.looked, [channel.key, channel.key]);
+  });
+
   test('quiet after a week or when not known, unless unread or open', () {
     final now = DateTime.utc(2026, 11, 25);
     const state = ChatListState(selectedKey: 'open');

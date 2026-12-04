@@ -145,6 +145,29 @@ void main() {
           reason: 'read up to its last activity: no message lookup');
     });
 
+    test('an unread space carries its newest message as the preview, on a '
+        'quiet poll too', () async {
+      serve(newestSender: 'users/ann');
+      routes['/spaces/fresh/messages'] = (_) => {
+            'messages': [
+              {
+                'name': 'spaces/fresh/messages/m',
+                'sender': {'name': 'users/ann', 'displayName': 'Ann'},
+                'text': 'the reply',
+                'threadReply': true,
+              },
+            ],
+          };
+      final ds = datasource();
+      final chats = await ds.listRecentChats();
+      expect(chats.firstWhere((c) => c.unread).lastMessagePreview,
+          'the reply');
+      expect(chats.firstWhere((c) => !c.unread).lastMessagePreview, isNull);
+      final again = await ds.listRecentChats();
+      expect(again.firstWhere((c) => c.unread).lastMessagePreview,
+          'the reply');
+    });
+
     test('an unread direct message is named by who wrote it', () async {
       serve(newestSender: 'users/ann');
       routes['/spaces'] = (_) => {
@@ -266,6 +289,60 @@ void main() {
         };
     final chats = await datasource().listChats();
     expect(chats.single.noMessages, isTrue);
+  });
+
+  group('a row\'s preview', () {
+    const space = ChatConversation(
+        id: 'spaces/S', kind: ChatKind.space, title: 'Team', threaded: true);
+
+    test('is the newest message — a thread reply included — read on its own',
+        () async {
+      routes['spaces/S/messages'] = (o) {
+        expect(o.queryParameters['pageSize'], 1);
+        expect(o.queryParameters['orderBy'], 'createTime DESC');
+        return {
+          'messages': [
+            {
+              'name': 'spaces/S/messages/r1',
+              'createTime': '2026-11-25T09:05:00Z',
+              'sender': {'name': 'users/1', 'displayName': 'Ann'},
+              'text': 'the reply',
+              'threadReply': true,
+              'thread': {'name': 'spaces/S/threads/t1'},
+            },
+          ],
+        };
+      };
+      final c = await datasource().channelActivity(space.copyWith(
+          lastActivity: DateTime.utc(2026, 11, 25, 9, 5),
+          lastMessagePreview: 'older'));
+      expect(c.lastMessagePreview, 'the reply');
+      expect(c.lastActivity!.toUtc(), DateTime.utc(2026, 11, 25, 9, 5));
+    });
+
+    test('keeps the listed activity when it is later (the newest deleted)',
+        () async {
+      routes['spaces/S/messages'] = (_) => {
+            'messages': [
+              {
+                'name': 'spaces/S/messages/m1',
+                'createTime': '2026-11-25T08:00:00Z',
+                'sender': {'name': 'users/1', 'displayName': 'Ann'},
+                'text': 'earlier',
+              },
+            ],
+          };
+      final at = DateTime.utc(2026, 11, 25, 9);
+      final c = await datasource()
+          .channelActivity(space.copyWith(lastActivity: at));
+      expect(c.lastMessagePreview, 'earlier');
+      expect(c.lastActivity, at);
+    });
+
+    test('an empty space stays as listed', () async {
+      routes['spaces/S/messages'] = (_) => <String, Object?>{};
+      expect(await datasource().channelActivity(space), space);
+    });
   });
 
   test('a DM is found by address; none is a null, not an error', () async {

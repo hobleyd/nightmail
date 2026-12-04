@@ -239,6 +239,65 @@ void main() {
     });
   });
 
+  group('a channel row\'s preview', () {
+    const channel = ChatConversation(
+        id: '19:ch',
+        kind: ChatKind.channel,
+        title: 'General',
+        teamId: 't1',
+        teamName: 'Team');
+    Map<String, dynamic> msg(String id, String at, String text,
+            {String? modified, List<Object> replies = const []}) =>
+        {
+          'id': id,
+          'createdDateTime': at,
+          'lastModifiedDateTime': modified ?? at,
+          'body': {'contentType': 'html', 'content': '<p>$text</p>'},
+          'replies': replies,
+        };
+
+    test('is a reply newer than every post, not the post it answers',
+        () async {
+      routes['/teams/t1/channels/19:ch/messages'] = (o) {
+        expect(o.queryParameters[r'$expand'], 'replies');
+        return {
+          'value': [
+            msg('p2', '2026-11-25T08:00:00Z', 'newer post'),
+            msg('p1', '2026-11-25T07:00:00Z', 'old post',
+                modified: '2026-11-25T09:00:00Z',
+                replies: [
+                  msg('r1', '2026-11-25T09:00:00Z', 'the reply'),
+                ]),
+          ],
+        };
+      };
+      final c = await datasource().channelActivity(channel);
+      expect(c.lastMessagePreview, 'the reply');
+      expect(c.lastActivity!.toUtc(), DateTime.utc(2026, 11, 25, 9));
+    });
+
+    test('a chat is never looked up as a channel', () async {
+      const chat =
+          ChatConversation(id: '19:c', kind: ChatKind.group, title: 'G');
+      expect(await datasource().channelActivity(chat), chat);
+      expect(requests, isEmpty);
+    });
+
+    test('is the newest post when no reply is newer', () async {
+      routes['/teams/t1/channels/19:ch/messages'] = (_) => {
+            'value': [
+              msg('p2', '2026-11-25T10:00:00Z', 'newest post'),
+              msg('p1', '2026-11-25T07:00:00Z', 'old post', replies: [
+                msg('r1', '2026-11-25T09:00:00Z', 'a reply'),
+              ]),
+            ],
+          };
+      final c = await datasource()
+          .channelActivity(channel.copyWith(lastMessagePreview: 'stale'));
+      expect(c.lastMessagePreview, 'newest post');
+    });
+  });
+
   test('lists chats without \$filter, newest first, titled by the others', () async {
     routes['/me/chats'] = (_) => {
           'value': [

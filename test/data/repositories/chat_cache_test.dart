@@ -294,6 +294,72 @@ void main() {
       ds.chats = [dm.copyWith(lastActivity: DateTime.utc(2026, 11, 25, 11))];
       expect((await listed()).lastMessagePreview, isNull);
     });
+
+    test('a reply listed under its post is the last message when newest',
+        () async {
+      ds.chats = [dm.copyWith(lastActivity: DateTime.utc(2026, 11, 25, 9))];
+      await repo.conversations('acct', refresh: true);
+      ds.page = [msg('the post', 9).withReplies([msg('the reply', 11)])];
+      await repo.messages('acct', dm);
+      final c = await listed();
+      expect(c.lastMessagePreview, 'the reply');
+    });
+
+    test('the preview the cache last read stands on launch while the '
+        'activity has not moved', () async {
+      final at = DateTime.utc(2026, 11, 25, 10);
+      local.lists['acct'] = [
+        dm.copyWith(lastActivity: at, lastMessagePreview: 'from the cache'),
+      ];
+      ds.chats = [dm.copyWith(lastActivity: at)];
+      expect((await listed()).lastMessagePreview, 'from the cache');
+    });
+
+    test('a channel keeps the activity read from it across a refresh that '
+        'lists only when it was made', () async {
+      const ch = ChatConversation(
+          id: '19:abc@thread.tacv2',
+          kind: ChatKind.channel,
+          title: 'General',
+          teamId: 't1');
+      final made = DateTime.utc(2026, 1, 1);
+      ds.chats = [ch.copyWith(lastActivity: made)];
+      await repo.conversations('acct', refresh: true);
+      ds.activity = ch.copyWith(
+          lastActivity: DateTime.utc(2026, 11, 25, 9),
+          lastMessagePreview: 'the reply');
+      await repo.channelActivity('acct', ch);
+      final c = await listed();
+      expect(c.lastActivity, DateTime.utc(2026, 11, 25, 9));
+      expect(c.lastMessagePreview, 'the reply');
+    });
+
+    test('an unread poll\'s preview fills a row listed with the same '
+        'activity and none (Google)', () async {
+      final at = DateTime.utc(2026, 11, 25, 10);
+      ds.chats = [dm.copyWith(lastActivity: at)];
+      await repo.conversations('acct', refresh: true);
+      ds.recent = [
+        dm.copyWith(
+            lastActivity: at, lastMessagePreview: 'their reply', unread: true),
+      ];
+      await repo.unreadConversations('acct');
+      final c = (await repo.conversations('acct'))
+          .getOrElse((f) => fail(f.message))
+          .single;
+      expect(c.lastMessagePreview, 'their reply');
+    });
+
+    test('a cached preview older than the listed activity is not shown',
+        () async {
+      local.lists['acct'] = [
+        dm.copyWith(
+            lastActivity: DateTime.utc(2026, 11, 25, 10),
+            lastMessagePreview: 'from the cache'),
+      ];
+      ds.chats = [dm.copyWith(lastActivity: DateTime.utc(2026, 11, 25, 12))];
+      expect((await listed()).lastMessagePreview, isNull);
+    });
   });
 
   test('a removed account leaves nothing cached', () async {
@@ -348,9 +414,12 @@ class _Chats extends Fake implements ChatRemoteDatasource {
 
   @override
   Future<ChatConversation> channelActivity(ChatConversation channel) async =>
+      activity ??
       channel.copyWith(
           lastActivity: DateTime.utc(2026, 11, 25, 8),
           lastMessagePreview: 'hi');
+
+  ChatConversation? activity;
 
   final imagesFetched = <String>[];
 

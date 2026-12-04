@@ -220,26 +220,44 @@ class GraphChatDatasource implements ChatRemoteDatasource {
   }
 
   /// The newest activity in a channel: a post's own time or its last reply's,
-  /// which Graph reports as the post's `lastModifiedDateTime`.
+  /// which Graph reports as the post's `lastModifiedDateTime`. The preview is
+  /// the newest message written — a reply when one is newer than every post,
+  /// not the post it answers — so the replies are expanded.
   @override
   Future<ChatConversation> channelActivity(ChatConversation channel) async {
+    // A chat's listing carries its preview already: one that reads empty
+    // (a file or card) has nothing more to find here.
+    if (!channel.isChannel) return channel;
     final data = await _get(
       '/teams/${channel.teamId}/channels/${channel.id}/messages',
-      query: {r'$top': 5},
+      query: {r'$top': 5, r'$expand': 'replies'},
     );
-    DateTime? newest;
+    DateTime? newest, written;
     String? preview;
-    for (final raw in _values(data)) {
-      final at = _date(raw['lastModifiedDateTime']) ??
-          _date(raw['createdDateTime']);
-      if (at != null && (newest == null || at.isAfter(newest))) {
-        newest = at;
-        preview = _previewOf(raw);
+    for (final post in _values(data)) {
+      final at = _date(post['lastModifiedDateTime']) ??
+          _date(post['createdDateTime']);
+      if (at != null && (newest == null || at.isAfter(newest))) newest = at;
+      for (final raw in [post, ..._list(post['replies'])]) {
+        if (raw['messageType'] == 'systemEventMessage') continue;
+        final sent = _date(raw['createdDateTime']);
+        if (sent == null || (written != null && !sent.isAfter(written))) {
+          continue;
+        }
+        written = sent;
+        preview = raw['deletedDateTime'] != null
+            ? 'Deleted message'
+            : _previewOf(raw);
       }
+    }
+    if (written != null && (newest == null || written.isAfter(newest))) {
+      newest = written;
     }
     return newest == null
         ? channel
-        : channel.copyWith(lastActivity: newest, lastMessagePreview: preview);
+        // Empty rather than null: copyWith would keep the old preview.
+        : channel.copyWith(
+            lastActivity: newest, lastMessagePreview: preview ?? '');
   }
 
   @override

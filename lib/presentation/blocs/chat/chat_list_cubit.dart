@@ -151,8 +151,10 @@ class ChatListCubit extends Cubit<ChatListState> {
   ChatListCubit({
     required ChatRepository repository,
     AppSettings? settings,
+    DateTime Function()? clock,
   })  : _repo = repository,
         _settings = settings,
+        _clock = clock ?? DateTime.now,
         super(const ChatListState()) {
     unawaited(_loadSort());
     // A conversation read in the Chat pane (another window) un-bolds here at
@@ -224,13 +226,31 @@ class ChatListCubit extends Cubit<ChatListState> {
   /// it is opened or messaged.
   static const _slackActivityPerLoad = 40;
 
-  /// Channels whose activity has been looked up this session.
-  final _activityAsked = <String>{};
+  /// When each conversation's activity was last looked up this load (Slack
+  /// conversations and Teams channels), by key.
+  final _activityAsked = <String, DateTime>{};
+
+  final DateTime Function() _clock;
+
+  /// Conversations listed with activity but no preview (Google) whose
+  /// newest message has been read, as `key@lastActivity`: one is read again
+  /// only once something newer has happened in it.
+  final _previewAsked = <String>{};
+
+  /// How many Google conversations listed without a preview one listing
+  /// reads the newest message of, most recent first.
+  static const _previewsPerListing = 20;
+
+  /// How long a Teams channel's newest post (or reply) stands before a poll
+  /// reads it again: no listing says a channel has moved, and a reply in
+  /// one would otherwise not reach its row until the window reopened.
+  static const _channelRecheck = Duration(minutes: 5);
 
   Future<void> load(String accountId) async {
     final gen = ++_generation;
     _poll?.cancel();
     _activityAsked.clear();
+    _previewAsked.clear();
     _unread = const {};
     emit(ChatListState(
         accountId: accountId, loading: true, sortByName: state.sortByName));
@@ -299,32 +319,63 @@ class ChatListCubit extends Cubit<ChatListState> {
     );
   }
 
-  /// Channel listings carry no activity (nor does any Slack listing), so
-  /// each such conversation's newest post is read once, four at a time, and
-  /// the list re-sorts as they land. On Slack that includes conversations
-  /// whose activity only the cache knew — it may be days old — most recent
-  /// first, up to [_slackActivityPerLoad].
+  /// Channel listings carry no activity or preview (nor does any Slack
+  /// listing), and Google's carry activity but no preview, so such a
+  /// conversation's newest message is read, four at a time, and the list
+  /// re-sorts as they land. On Slack that is once a load, including
+  /// conversations whose activity only the cache knew — it may be days old
+  /// — most recent first, up to [_slackActivityPerLoad]. A Google
+  /// conversation is read again whenever its listed activity moves past the
+  /// preview (up to [_previewsPerListing] a listing); a Teams channel every
+  /// [_channelRecheck].
   Future<void> _fillChannelActivity(
       int gen, List<ChatConversation> list) async {
     final accountId = state.accountId;
     if (accountId == null) return;
-    final slack = ChatSource.isSlackId(accountId);
-    final pending = slack
-        // Direct and group messages first: they are the ones people answer.
-        ? ([
-            ...list.where((c) => c.kind != ChatKind.space),
-            ...list.where((c) => c.kind == ChatKind.space),
-          ]
-            .where((c) => _activityAsked.add(c.key))
-            .take(_slackActivityPerLoad)
-            .toList())
-        : list.where((c) => c.isChannel && _activityAsked.add(c.key)).toList();
+    final now = _clock();
+    bool ask(String key) {
+      if (_activityAsked.containsKey(key)) return false;
+      _activityAsked[key] = now;
+      return true;
+    }
+
+    // Each with how to forget it was asked, should the lookup be refused.
+    final List<(ChatConversation, void Function())> pending;
+    if (ChatSource.isSlackId(accountId)) {
+      // Direct and group messages first: they are the ones people answer.
+      pending = [
+        ...list.where((c) => c.kind != ChatKind.space),
+        ...list.where((c) => c.kind == ChatKind.space),
+      ]
+          .where((c) => ask(c.key))
+          .take(_slackActivityPerLoad)
+          .map((c) => (c, () => _activityAsked.remove(c.key)))
+          .toList();
+    } else {
+      _activityAsked
+          .removeWhere((_, at) => now.difference(at) >= _channelRecheck);
+      pending = [
+        for (final c in list)
+          if (c.isChannel && ask(c.key))
+            (c, () => _activityAsked.remove(c.key)),
+        ...list
+            .where((c) =>
+                !c.isChannel &&
+                !c.noMessages &&
+                c.lastActivity != null &&
+                (c.lastMessagePreview ?? '').isEmpty)
+            .map((c) => (c, '${c.key}@${c.lastActivity!.toIso8601String()}'))
+            .where((p) => _previewAsked.add(p.$2))
+            .take(_previewsPerListing)
+            .map((p) => (p.$1, () => _previewAsked.remove(p.$2))),
+      ];
+    }
     for (var i = 0; i < pending.length; i += 4) {
       await Future.wait(pending.skip(i).take(4).map(
-            (c) async => (await _repo.channelActivity(accountId, c))
+            (p) async => (await _repo.channelActivity(accountId, p.$1))
                 // One refused (rate-limited, offline) is asked again next
                 // poll rather than left unknown for the session.
-                .mapLeft((_) => _activityAsked.remove(c.key)),
+                .mapLeft((_) => p.$2()),
           ));
       if (gen != _generation || isClosed) return;
       final again = await _repo.conversations(accountId);

@@ -560,9 +560,27 @@ anything else in the conversation's (`ChatConversationState.editingInThread`).
   Slack the unread poll's `latest` re-reads the newest message of up to
   four conversations a poll with newer activity than the row
   (`_refreshStale`). Google lists activity but never a preview: the one
-  read is kept until its `lastActiveTime` moves on (`_withPreviewOf`).
-  The row collapses line breaks so the preview runs on one line to its
-  ellipsis.
+  read is kept until its `lastActiveTime` moves on (`_withPreviewOf`,
+  which also takes the cache on disk's at launch). Google's
+  `channelActivity` reads the space's newest message (`pageSize` 1 — a
+  thread reply included, `messages.list` lists them), and the list cubit
+  asks it for each row without a preview, keyed by `key@lastActivity`
+  (`_previewAsked`) so a row is read once per change, 20 a listing; the
+  unread poll's `_isUnread` already reads an unread space's newest
+  message, so `listRecentChats` carries its text (the pane's unread rows,
+  the notice) and `_refreshStale` puts it on a row listed without one.
+  Google's `channelActivity` used to return the space unchanged, so no
+  row had a preview until it was opened. A Teams channel's preview is its
+  newest post *or reply* (`$expand=replies`; it used to show the post a
+  newer reply answered), re-read every five minutes (`_channelRecheck`)
+  since no listing says a channel moved; its listing's `createdDateTime`
+  no longer replaces the activity read from it on each refresh
+  (`_withPreviewOf` keeps the later). Graph's `channelActivity` returns a
+  chat unchanged — a chat whose listed preview is empty (a file, a card)
+  must not be asked as `/teams/null/channels/…`. A reply listed under its
+  post counts in
+  `_noteNewest`. The row collapses line breaks so the preview runs on one
+  line to its ellipsis.
 
 ## Tagging people with `@`
 

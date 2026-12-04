@@ -10,6 +10,7 @@ import '../../../domain/entities/chat_video.dart';
 import '../../../domain/entities/chat_mentions.dart';
 import 'chat_remote_datasource.dart';
 import 'chat_images.dart';
+import 'chat_message_preview.dart';
 import 'chat_videos.dart';
 
 /// Google Chat (`chat.googleapis.com/v1`) as the signed-in Workspace user.
@@ -87,8 +88,10 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
   /// `ownEmail|space`, with the `lastActiveTime` it was asked at — a poll
   /// asks Google again only about a space something has happened in. `read`
   /// is the user's `lastReadTime` then, for [ChatConversation.readUpTo].
-  static final _readStates =
-      <String, ({String active, bool unread, DateTime? read})>{};
+  /// `preview` is the newest message's text when it was read (an unread
+  /// space's), for the notice and the pane's unread row.
+  static final _readStates = <String,
+      ({String active, bool unread, DateTime? read, String? preview})>{};
 
   /// How many of the most recently active spaces the unread poll checks.
   static const _unreadChecked = 20;
@@ -118,7 +121,8 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
     final own = await _ownUserId(recent.first['name'] as String);
     if (own == null) return const [];
 
-    final unread = <String, ({bool unread, DateTime? read})>{};
+    final unread =
+        <String, ({bool unread, DateTime? read, String? preview})>{};
     for (var i = 0; i < recent.length; i += 4) {
       await Future.wait(recent.skip(i).take(4).map((s) async {
         final name = s['name'] as String;
@@ -126,14 +130,22 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
         final key = '${ownEmail.toLowerCase()}|$name';
         final known = _readStates[key];
         if (known != null && known.active == active) {
-          unread[name] = (unread: known.unread, read: known.read);
+          unread[name] = (
+            unread: known.unread,
+            read: known.read,
+            preview: known.preview,
+          );
           return;
         }
         try {
           final value = await _isUnread(name, active, own,
               direct: s['spaceType'] == 'DIRECT_MESSAGE');
-          _readStates[key] =
-              (active: active, unread: value.unread, read: value.read);
+          _readStates[key] = (
+            active: active,
+            unread: value.unread,
+            read: value.read,
+            preview: value.preview,
+          );
           unread[name] = value;
         } on ServerException {
           // One space that cannot be asked leaves the rest counted.
@@ -145,20 +157,21 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
         if (_parseSpace(s) case final c?)
           c.copyWith(
               unread: unread[c.id]?.unread ?? false,
-              readUpTo: unread[c.id]?.read),
+              readUpTo: unread[c.id]?.read,
+              lastMessagePreview: unread[c.id]?.preview),
     ];
   }
 
   /// A direct message has no name of its own; when its newest message is
   /// the other person's, that names it ([direct]).
-  Future<({bool unread, DateTime? read})> _isUnread(
+  Future<({bool unread, DateTime? read, String? preview})> _isUnread(
       String space, String active, String own,
       {bool direct = false}) async {
     final state = await _get('/users/me/$space/spaceReadState');
     final read = _date(state['lastReadTime']);
     final last = _date(active);
     if (last == null || (read != null && !last.isAfter(read))) {
-      return (unread: false, read: read);
+      return (unread: false, read: read, preview: null);
     }
     final newest = _list((await _get('/$space/messages', query: {
       'pageSize': 1,
@@ -175,7 +188,14 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
         senderName.isNotEmpty) {
       _titles.putIfAbsent(space, () => senderName);
     }
-    return (unread: from != null && from != own, read: read);
+    final text = newest.isEmpty
+        ? ''
+        : chatMessagePreview(_parseMessage(newest.first));
+    return (
+      unread: from != null && from != own,
+      read: read,
+      preview: text.isEmpty ? null : text,
+    );
   }
 
   /// Google coerces a later time to the newest message's, so "now" marks
@@ -190,8 +210,12 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
     final key = '${ownEmail.toLowerCase()}|${chat.id}';
     final known = _readStates[key];
     if (known != null) {
-      _readStates[key] =
-          (active: known.active, unread: false, read: DateTime.now());
+      _readStates[key] = (
+        active: known.active,
+        unread: false,
+        read: DateTime.now(),
+        preview: known.preview,
+      );
     }
   }
 
@@ -205,9 +229,27 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
   @override
   Future<List<ChatConversation>> listChannels() async => const [];
 
+  /// `spaces.list` carries a space's `lastActiveTime` but never its newest
+  /// message, so the row's preview is that message, read on its own — a
+  /// thread reply when one is newest (`messages.list` lists replies too).
+  /// The listed activity stands when it is later (the newest was deleted).
   @override
-  Future<ChatConversation> channelActivity(ChatConversation channel) async =>
-      channel;
+  Future<ChatConversation> channelActivity(ChatConversation channel) async {
+    final newest = _list((await _get('/${channel.id}/messages', query: {
+      'pageSize': 1,
+      'orderBy': 'createTime DESC',
+    }))['messages']);
+    if (newest.isEmpty) return channel;
+    final m = _parseMessage(newest.first);
+    final preview = chatMessagePreview(m);
+    final listed = channel.lastActivity;
+    return channel.copyWith(
+      lastActivity:
+          listed != null && listed.isAfter(m.createdAt) ? listed : m.createdAt,
+      // Empty rather than null: copyWith would keep the old preview.
+      lastMessagePreview: preview,
+    );
+  }
 
   @override
   Future<ChatConversation?> findOneOnOne(String email) async {

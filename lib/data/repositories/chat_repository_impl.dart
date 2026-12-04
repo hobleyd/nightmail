@@ -16,6 +16,7 @@ import '../../infrastructure/accounts/account.dart';
 import '../../infrastructure/accounts/account_manager.dart';
 import '../../infrastructure/slack/slack_workspaces.dart';
 import '../datasources/local/chat_local_datasource.dart';
+import '../datasources/remote/chat_message_preview.dart' as chat_preview;
 import '../datasources/remote/chat_remote_datasource.dart';
 import '../datasources/remote/slack_chat_datasource.dart';
 
@@ -231,7 +232,8 @@ class ChatRepositoryImpl implements ChatRepository {
         final merged = [
           for (final c in named)
             if (c.lastActivity != null)
-              _withPreviewOf(c, _channelActivity['$accountId|${c.key}'])
+              _withPreviewOf(c,
+                  _channelActivity['$accountId|${c.key}'] ?? known[c.key])
             else if (_channelActivity['$accountId|${c.key}']
                 case final learned?)
               _withLearned(c, learned)
@@ -275,9 +277,11 @@ class ChatRepositoryImpl implements ChatRepository {
               lastMessagePreview: known.lastMessagePreview,
             );
 
-  /// [c] as listed with activity but no preview (Google lists none): the
-  /// preview this session read of its newest message, while nothing newer
-  /// has happened in it since.
+  /// [c] as listed with activity but no preview (Google lists none, Teams
+  /// channels only their creation): the preview this session — or the cache
+  /// on disk — read of its newest message, while nothing newer has happened
+  /// in it since, with that message's time when it is the later (a channel
+  /// would otherwise sort by when it was made after every refresh).
   static ChatConversation _withPreviewOf(
       ChatConversation c, ChatConversation? learned) {
     final at = c.lastActivity, seen = learned?.lastActivity;
@@ -289,7 +293,10 @@ class ChatRepositoryImpl implements ChatRepository {
         seen.isBefore(at.subtract(const Duration(seconds: 1)))) {
       return c;
     }
-    return c.copyWith(lastMessagePreview: preview);
+    return c.copyWith(
+      lastActivity: seen.isAfter(at) ? seen : null,
+      lastMessagePreview: preview,
+    );
   }
 
   Future<List<ChatConversation>> _readCachedList(String accountId) async {
@@ -405,24 +412,30 @@ class ChatRepositoryImpl implements ChatRepository {
   }
 
   /// Conversations the unread poll saw something newer in than the list
-  /// shows (Slack). One the poll found unread carries its newest unread
-  /// message's text — a thread reply's, which the newest post would not
-  /// say — and takes it as is; the rest have their newest message read
-  /// again, so a row does not keep the preview looked up when the window
-  /// opened. A few a poll, newest first.
+  /// shows (Slack), or as new where the list has no preview (Google). One
+  /// the poll found unread carries its newest unread message's text — a
+  /// thread reply's, which the newest post would not say — and takes it as
+  /// is; on Slack the rest have their newest message read again, so a row
+  /// does not keep the preview looked up when the window opened (Google's
+  /// list asks for those itself). A few a poll, newest first.
   void _refreshStale(String accountId, List<ChatConversation> recent) {
-    if (!ChatSource.isSlackId(accountId)) return;
+    final slack = ChatSource.isSlackId(accountId);
     final list = _conversations[accountId];
     if (list == null) return;
     final listed = {for (final c in list) c.key: c};
-    final newer = [
-      for (final c in recent)
-        if (c.lastActivity != null &&
-            listed[c.key] != null &&
-            (listed[c.key]!.lastActivity == null ||
-                c.lastActivity!.isAfter(listed[c.key]!.lastActivity!)))
-          c,
-    ];
+    bool isNewer(ChatConversation c) {
+      final row = listed[c.key];
+      final at = c.lastActivity, shown = row?.lastActivity;
+      if (row == null || at == null) return false;
+      if (shown == null || at.isAfter(shown)) return true;
+      // Google lists the same activity the poll sees, with no preview.
+      return !slack &&
+          !at.isBefore(shown) &&
+          (row.lastMessagePreview ?? '').isEmpty &&
+          c.lastMessagePreview != null;
+    }
+
+    final newer = recent.where(isNewer).toList();
     final previewed = {
       for (final c in newer)
         if (c.lastMessagePreview != null) c.key: c,
@@ -446,6 +459,7 @@ class ChatRepositoryImpl implements ChatRepository {
       }
       _saveList(accountId);
     }
+    if (!slack) return;
     final stale = [
       for (final c in newer)
         if (!previewed.containsKey(c.key)) listed[c.key]!,
@@ -872,8 +886,12 @@ class ChatRepositoryImpl implements ChatRepository {
   /// when the list was first filled.
   void _noteNewest(
       String accountId, ChatConversation c, List<ChatMessage> messages) {
+    // A reply listed under its post (a Teams channel, a threaded Google
+    // space) is as much the last message as a post.
     ChatMessage? newest;
-    for (final m in messages) {
+    for (final m in [
+      for (final m in messages) ...[m, ...m.replies],
+    ]) {
       if (m.isSystem) continue;
       if (newest == null || m.createdAt.isAfter(newest.createdAt)) newest = m;
     }
@@ -885,15 +903,7 @@ class ChatRepositoryImpl implements ChatRepository {
     final listed = list[i];
     final last = listed.lastActivity;
     if (last != null && last.isAfter(newest.createdAt)) return;
-    final text = htmlToPlainText(newest.bodyHtml).trim();
-    final preview = newest.isDeleted
-        ? 'Deleted message'
-        : text.isNotEmpty
-            ? text
-            : newest.attachmentNames.firstOrNull ??
-                newest.files.firstOrNull?.name ??
-                videoTitleIn(newest.bodyHtml) ??
-                '';
+    final preview = chat_preview.chatMessagePreview(newest);
     if (preview.isEmpty) return;
     if (last == newest.createdAt && listed.lastMessagePreview == preview) return;
     final updated = listed.copyWith(
@@ -907,22 +917,10 @@ class ChatRepositoryImpl implements ChatRepository {
     _saveList(accountId);
   }
 
-  static final _videoTitle = RegExp(r'<video\b[^>]*\btitle="([^"]*)"');
-
-  /// The name of the first `<video>` a datasource wrote into [html]: a video
-  /// is not in `attachmentNames`, so a message that is only a video would
-  /// otherwise preview as nothing.
+  /// The name of the first `<video>` a datasource wrote into [html].
   @visibleForTesting
-  static String? videoTitleIn(String html) {
-    final title = _videoTitle
-        .firstMatch(html)
-        ?.group(1)
-        ?.replaceAll('&quot;', '"')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&amp;', '&');
-    return title == null || title.isEmpty ? null : title;
-  }
+  static String? videoTitleIn(String html) =>
+      chat_preview.videoTitleIn(html);
 
   void _touch(String accountId, ChatConversation c, ChatMessage sent) {
     final list = _conversations[accountId];

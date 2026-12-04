@@ -828,11 +828,35 @@ class _ReactionChipState extends State<_ReactionChip> {
         : widget.own
             ? 'Remove your ${r.emoji}'
             : 'React with ${r.emoji}';
-    final message = [?who, ?action].join('\n');
     return MouseRegion(
       onEnter: (_) => _ask(),
       child: Tooltip(
-        message: message,
+        // Who reacted, a rule, then what a tap does. The tooltip sets its
+        // text style around the span, so the rule takes the text's colour.
+        richMessage: who != null && action != null
+            ? WidgetSpan(
+                child: IntrinsicWidth(
+                  child: Builder(
+                    builder: (context) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(who),
+                        Container(
+                          height: 1,
+                          margin: const EdgeInsets.symmetric(vertical: 4),
+                          color: DefaultTextStyle.of(context)
+                              .style
+                              .color
+                              ?.withValues(alpha: 0.4),
+                        ),
+                        Text(action),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            : TextSpan(text: who ?? action ?? ''),
         // A touch screen's long press: there is no hover to ask on.
         onTriggered: _ask,
         child: widget.onTap == null

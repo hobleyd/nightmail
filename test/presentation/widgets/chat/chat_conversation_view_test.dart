@@ -645,8 +645,9 @@ void main() {
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(find.text('👍 2')));
       await tester.pumpAndSettle(const Duration(seconds: 1));
-      expect(find.text('You and Ann Lee reacted with 👍\nRemove your 👍'),
-          findsOneWidget);
+      expect(find.text('You and Ann Lee reacted with 👍'), findsOneWidget);
+      expect(find.text('Remove your 👍'), findsOneWidget,
+          reason: 'its own line, under the rule');
       await mouse.moveTo(Offset.zero);
       await tester.pumpAndSettle(const Duration(seconds: 1));
       await cubit.close();

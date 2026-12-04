@@ -82,6 +82,72 @@ class ChatMember extends Equatable {
   List<Object?> get props => [displayName, userId, email];
 }
 
+/// Someone's place in a conversation whose members can be changed
+/// (`ChatRemoteDatasource.canManageMembers`): who, and the id that removes
+/// them — a Graph membership id (`m.…` on a NightMail Server), a Slack
+/// user id.
+class ChatMembership extends Equatable {
+  const ChatMembership({
+    required this.id,
+    required this.member,
+    this.isOwner = false,
+    this.isYou = false,
+  });
+
+  final String id;
+  final ChatMember member;
+
+  /// An owner the server will not remove (a team's owner on a NightMail
+  /// Server); no Remove is offered.
+  final bool isOwner;
+
+  /// The signed-in user: no Remove is offered — leaving is not this.
+  final bool isYou;
+
+  @override
+  List<Object?> get props => [id, member, isOwner, isYou];
+}
+
+/// A conversation's members, and whether changing them changes a whole
+/// team's: a standard channel's members are its team's (NightMail Server,
+/// Microsoft 365), so whoever is added joins every channel in it.
+class ChatRoster extends Equatable {
+  const ChatRoster({required this.members, this.teamWide = false});
+
+  final List<ChatMembership> members;
+  final bool teamWide;
+
+  @override
+  List<Object?> get props => [members, teamWide];
+}
+
+/// Which member changes still need the user to grant NightMail a permission
+/// (an incremental sign-in): Microsoft 365 wants admin-approved scopes for a
+/// channel's roster and for removing someone from a group chat; Google wants
+/// `chat.memberships` to add or remove. All false where nothing is asked.
+class ChatMemberConsent extends Equatable {
+  const ChatMemberConsent({
+    this.list = false,
+    this.add = false,
+    this.remove = false,
+    this.needsAdmin = false,
+  });
+
+  static const none = ChatMemberConsent();
+
+  final bool list;
+  final bool add;
+  final bool remove;
+
+  /// The permission is one an administrator has to approve (Microsoft 365).
+  final bool needsAdmin;
+
+  bool get any => list || add || remove;
+
+  @override
+  List<Object?> get props => [list, add, remove, needsAdmin];
+}
+
 /// A chat (one-on-one, group or meeting) or a team channel.
 class ChatConversation extends Equatable {
   const ChatConversation({

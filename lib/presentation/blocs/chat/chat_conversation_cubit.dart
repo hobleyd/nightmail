@@ -801,6 +801,195 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     );
   }
 
+  /// Whether the open conversation is one whose people can be added and
+  /// removed (a group chat or channel; see
+  /// `ChatRemoteDatasource.canManageMembers`). A permission still to be
+  /// granted is [memberConsent]'s to say.
+  bool get canManageMembers {
+    final accountId = state.accountId;
+    final conversation = state.conversation;
+    return accountId != null &&
+        conversation != null &&
+        _repo.canManageMembers(accountId, conversation);
+  }
+
+  /// The account [conversation] is open under, or null once another
+  /// conversation is open: a members dialog never changes a conversation it
+  /// was not opened for.
+  String? _accountOf(ChatConversation conversation) =>
+      state.conversation?.key == conversation.key ? state.accountId : null;
+
+  static const _moved =
+      'Another conversation is open now; close this and try again.';
+
+  /// [conversation]'s members, the user and owners first, then by name; or
+  /// why they could not be read.
+  Future<({ChatRoster? roster, String? error})> loadMembers(
+      ChatConversation conversation) async {
+    final accountId = _accountOf(conversation);
+    if (accountId == null) return (roster: null, error: _moved);
+    final result = await _repo.conversationMembers(accountId, conversation);
+    return result.match(
+      (f) => (roster: null, error: _memberError(f, 'read who is in it')),
+      (r) => (
+        roster: ChatRoster(
+            members: sortMemberships(r.members), teamWide: r.teamWide),
+        error: null,
+      ),
+    );
+  }
+
+  /// Which member changes in [conversation] still need the user to grant a
+  /// permission; none once another conversation is open (nothing is done
+  /// there anyway).
+  Future<ChatMemberConsent> memberConsent(
+      ChatConversation conversation) async {
+    final accountId = _accountOf(conversation);
+    if (accountId == null) return ChatMemberConsent.none;
+    try {
+      return await _repo.memberConsent(accountId, conversation);
+    } catch (e) {
+      // The change itself reports what is wrong.
+      debugPrint('[Chat] member consent check failed: $e');
+      return ChatMemberConsent.none;
+    }
+  }
+
+  /// Asks for the permission [memberConsent] says is missing. Null once
+  /// granted, otherwise why not.
+  Future<String?> requestMemberConsent(ChatConversation conversation) async {
+    final accountId = _accountOf(conversation);
+    if (accountId == null) return _moved;
+    final result = await _repo.requestMemberConsent(accountId, conversation);
+    return result.match(
+      (f) => f is NetworkFailure
+          ? _messageOf(f)
+          : 'The permission was not granted: ${f.message}',
+      (granted) => granted
+          ? null
+          : 'The permission was not granted. If your organisation\'s '
+              'administrator has to approve it, ask them to.',
+    );
+  }
+
+  /// Whether the members dialog offers a choice of whether someone added
+  /// to [conversation] sees its earlier messages (a Microsoft 365 group
+  /// chat).
+  bool canChooseMemberHistory(ChatConversation conversation) {
+    final accountId = _accountOf(conversation);
+    return accountId != null &&
+        _repo.canChooseMemberHistory(accountId, conversation);
+  }
+
+  /// Adds whoever receives mail at [recipient] — a bare address, or a
+  /// picked contact's `Name <address>` — to [conversation], seeing its
+  /// earlier messages with [shareHistory]; the membership when added,
+  /// otherwise why not.
+  Future<({ChatMembership? added, String? error})> addMember(
+      ChatConversation conversation, String recipient,
+      {bool shareHistory = false}) async {
+    final address =
+        (RegExp(r'<([^>]+)>').firstMatch(recipient)?.group(1) ?? recipient)
+            .trim();
+    if (!address.contains('@')) {
+      return (added: null, error: 'Pick someone with an email address.');
+    }
+    final accountId = _accountOf(conversation);
+    if (accountId == null) return (added: null, error: _moved);
+    final result = await _repo.addMember(accountId, conversation, address,
+        shareHistory: shareHistory);
+    return result.match(
+      (f) => (added: null, error: _memberError(f, 'add $address')),
+      (m) {
+        _forgetRoster(accountId, conversation);
+        return (added: m, error: null);
+      },
+    );
+  }
+
+  /// Takes [membership] out of [conversation]. Null when removed, otherwise
+  /// why not.
+  Future<String?> removeMember(
+      ChatConversation conversation, ChatMembership membership) async {
+    final accountId = _accountOf(conversation);
+    if (accountId == null) return _moved;
+    final result =
+        await _repo.removeMember(accountId, conversation, membership);
+    return result.match(
+      (f) => _memberError(f, 'remove ${membership.member.displayName}'),
+      (_) {
+        _forgetRoster(accountId, conversation);
+        return null;
+      },
+    );
+  }
+
+  /// After the members dialog changed [conversation]: it as the server now
+  /// lists it — a group chat's members, and the title an untitled one takes
+  /// from them. Null when it is no longer open or not found.
+  Future<ChatConversation?> refreshConversation(
+      ChatConversation conversation) async {
+    final accountId = _accountOf(conversation);
+    if (accountId == null) return null;
+    final result = await _repo.conversations(accountId, refresh: true);
+    final fresh = result
+        .getOrElse((_) => const [])
+        .where((c) => c.key == conversation.key)
+        .firstOrNull;
+    if (fresh == null ||
+        isClosed ||
+        state.conversation?.key != conversation.key) {
+      return null;
+    }
+    // Only what a change of members moves; the rest of the open
+    // conversation (its read marker, activity) stays as the window has it.
+    // Built whole: copyWith takes a new title for a name, and an untitled
+    // chat must stay titled by its members.
+    final o = state.conversation!;
+    final open = ChatConversation(
+      id: o.id,
+      kind: o.kind,
+      title: fresh.title,
+      teamId: o.teamId,
+      teamName: o.teamName,
+      lastActivity: o.lastActivity,
+      lastMessagePreview: o.lastMessagePreview,
+      members: fresh.members,
+      threaded: o.threaded,
+      unread: o.unread,
+      noMessages: o.noMessages,
+      untitled: fresh.untitled,
+      readUpTo: o.readUpTo,
+    );
+    emit(state.copyWith(conversation: () => open));
+    return open;
+  }
+
+  /// A change of members makes the `@` roster stale.
+  void _forgetRoster(String accountId, ChatConversation conversation) =>
+      _rosters.remove('$accountId|${conversation.id}');
+
+  static String _memberError(Failure f, String what) => switch (f) {
+        AuthFailure() || NetworkFailure() => _messageOf(f),
+        ServerFailure(statusCode: 403) =>
+          'You are not allowed to change who is in this conversation.',
+        _ => 'Could not $what: ${f.message}',
+      };
+
+  /// The user first, then owners, then everyone else by name.
+  @visibleForTesting
+  static List<ChatMembership> sortMemberships(List<ChatMembership> list) {
+    int rank(ChatMembership m) => m.isYou ? 0 : (m.isOwner ? 1 : 2);
+    return [...list]..sort((a, b) {
+        final r = rank(a).compareTo(rank(b));
+        return r != 0
+            ? r
+            : a.member.displayName
+                .toLowerCase()
+                .compareTo(b.member.displayName.toLowerCase());
+      });
+  }
+
   /// Points a composer — the thread's when [inThread] — at [m]: its next
   /// [saveEdit] replaces [m]'s text.
   void startEdit(ChatMessage m, {bool inThread = false}) {

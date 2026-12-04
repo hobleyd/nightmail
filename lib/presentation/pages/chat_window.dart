@@ -24,6 +24,7 @@ import '../widgets/chat/chat_conversation_view.dart';
 import '../widgets/chat/chat_read_relay.dart';
 import '../../infrastructure/notifications/chat_notifier.dart';
 import '../widgets/chat/chat_mute_button.dart';
+import '../widgets/chat/chat_members_dialog.dart';
 import '../widgets/chat/chat_rename_dialog.dart';
 
 /// The chat window, opened by double-clicking the Chat button: every chat
@@ -793,6 +794,28 @@ class _ConversationPane extends StatelessWidget {
   /// The Slack workspace shown, by name; null for an account's own chat.
   final String? slackWorkspace;
 
+  /// Who is in [conversation], to add or remove people.
+  Future<void> _members(
+      BuildContext context, ChatConversation conversation) async {
+    final cubit = context.read<ChatConversationCubit>();
+    final list = context.read<ChatListCubit>();
+    final changed = await showChatMembersDialog(context,
+        conversation: conversation,
+        load: () => cubit.loadMembers(conversation),
+        add: (recipient, {shareHistory = false}) => cubit.addMember(
+            conversation, recipient,
+            shareHistory: shareHistory),
+        remove: (membership) => cubit.removeMember(conversation, membership),
+        consent: () => cubit.memberConsent(conversation),
+        grant: () => cubit.requestMemberConsent(conversation),
+        historyChoice: cubit.canChooseMemberHistory(conversation));
+    // A group chat carries its members (the header's count, an untitled
+    // chat's name); a channel carries none.
+    if (!changed || conversation.isChannel) return;
+    final fresh = await cubit.refreshConversation(conversation);
+    if (fresh != null) list.renamed(fresh);
+  }
+
   /// Renames [conversation]; its row on the left follows at once.
   Future<void> _rename(
       BuildContext context, ChatConversation conversation) async {
@@ -875,6 +898,16 @@ class _ConversationPane extends StatelessWidget {
                         sourceId: sourceId,
                         conversationKey: conversation.key,
                         compact: true,
+                      ),
+                    if (context
+                        .read<ChatConversationCubit>()
+                        .canManageMembers)
+                      IconButton(
+                        icon: Icon(Icons.group_add_outlined,
+                            size: 15, color: c.textMuted),
+                        tooltip: 'Add or remove people',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _members(context, conversation),
                       ),
                     if (context.read<ChatConversationCubit>().canRename)
                       IconButton(

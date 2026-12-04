@@ -620,6 +620,204 @@ void main() {
     });
   });
 
+  group('channel members', () {
+    const channel = ChatConversation(
+        id: '19:ch', kind: ChatKind.channel, title: 'General', teamId: 'T');
+    const group =
+        ChatConversation(id: '19:g', kind: ChatKind.group, title: 'Ann, Bob');
+
+    test('group chats and channels; never a one-on-one or meeting', () {
+      const oneOnOne =
+          ChatConversation(id: '19:c', kind: ChatKind.oneOnOne, title: 'A');
+      const meeting =
+          ChatConversation(id: '19:m', kind: ChatKind.meeting, title: 'M');
+      for (final ds in [datasource(), datasource(server: false)]) {
+        expect(ds.canManageMembers(channel), isTrue);
+        expect(ds.canManageMembers(group), isTrue);
+        expect(ds.canManageMembers(oneOnOne), isFalse);
+        expect(ds.canManageMembers(meeting), isFalse);
+      }
+    });
+
+    test('are the team\'s, with the owner and the user marked', () async {
+      routes['/me'] = (_) => {'id': 'u-me'};
+      routes['/teams/T/members'] = (_) => {
+            'value': [
+              {
+                'id': 'm.1',
+                'roles': ['owner'],
+                'displayName': 'Olive',
+                'userId': 'u-olive',
+                'email': 'Olive@Example.com',
+              },
+              {
+                'id': 'm.2',
+                'roles': <String>[],
+                'displayName': 'Me',
+                'userId': 'u-me',
+                'email': 'me@example.com',
+              },
+              {'roles': <String>[], 'displayName': 'No id'},
+            ],
+          };
+      final roster = await datasource().members(channel);
+      expect(roster.teamWide, isTrue);
+      final members = roster.members;
+      expect(members.map((m) => m.id), ['m.1', 'm.2']);
+      expect(members.first.isOwner, isTrue);
+      expect(members.first.member.email, 'olive@example.com');
+      expect(members.last.isYou, isTrue);
+      expect(members.last.isOwner, isFalse);
+    });
+
+    test('are added to the team by address on the account\'s own root',
+        () async {
+      routes['/teams/T/members'] = (o) {
+        expect(o.method, 'POST');
+        expect(o.data, {
+          '@odata.type': '#microsoft.graph.aadUserConversationMember',
+          'roles': <String>[],
+          'user@odata.bind': "$root/users('ann%40example.com')",
+        });
+        return {
+          'id': 'm.9',
+          'roles': <String>[],
+          'displayName': 'Ann',
+          'userId': 'u-ann',
+          'email': 'ann@example.com',
+        };
+      };
+      final added = await datasource().addMember(channel, ' Ann@Example.com ');
+      expect(added.id, 'm.9');
+      expect(added.member.displayName, 'Ann');
+    });
+
+    test('are removed from the team by membership id', () async {
+      routes['/teams/T/members/m.9'] = (o) {
+        expect(o.method, 'DELETE');
+        return ResponseBody.fromString('', 204);
+      };
+      await datasource().removeMember(
+          channel,
+          const ChatMembership(
+              id: 'm.9', member: ChatMember(displayName: 'Ann')));
+      expect(requests.single.uri.path, endsWith('/teams/T/members/m.9'));
+    });
+
+    test('a group chat: its own members, everyone removable; a server adds '
+        'a plain member',
+        () async {
+      routes['/me'] = (_) => {'id': 'u-me'};
+      routes['/chats/19:g/members'] = (o) {
+        if (o.method == 'POST') {
+          expect(o.data, {
+            '@odata.type': '#microsoft.graph.aadUserConversationMember',
+            'roles': <String>[],
+            'user@odata.bind': "$root/users('cy%40example.com')",
+          });
+          return <String, Object?>{};
+        }
+        return {
+          'value': [
+            {
+              'id': 'm.1',
+              'roles': ['owner'],
+              'displayName': 'Ann',
+              'userId': 'u-ann',
+            },
+          ],
+        };
+      };
+      final ds = datasource();
+      final roster = await ds.members(group);
+      expect(roster.teamWide, isFalse);
+      expect(roster.members.single.isOwner, isFalse,
+          reason: 'a group chat makes everyone an owner');
+      // nightware answers with the member; an empty answer still adds.
+      expect((await ds.addMember(group, 'cy@example.com')).id,
+          'cy@example.com');
+      routes['/chats/19:g/members/m.1'] =
+          (_) => ResponseBody.fromString('', 204);
+      await ds.removeMember(
+          group,
+          const ChatMembership(
+              id: 'm.1', member: ChatMember(displayName: 'Ann')));
+      expect(requests.last.method, 'DELETE');
+    });
+
+    test('the whole history is shared only when asked, and only on a '
+        'Microsoft 365 group chat', () async {
+      expect(datasource(server: false).canChooseMemberHistory(group), isTrue);
+      expect(datasource().canChooseMemberHistory(group), isFalse);
+      expect(datasource(server: false).canChooseMemberHistory(channel),
+          isFalse);
+      routes['/users/cy%40example.com'] = (_) => {'id': 'u-cy'};
+      final bodies = <Map>[];
+      routes['/chats/19:g/members'] = (o) {
+        bodies.add(o.data as Map);
+        return ResponseBody.fromString('', 201);
+      };
+      final ds = datasource(server: false);
+      await ds.addMember(group, 'cy@example.com', shareHistory: true);
+      await ds.addMember(group, 'cy@example.com');
+      expect(bodies.first['visibleHistoryStartDateTime'],
+          '0001-01-01T00:00:00Z');
+      expect(bodies.last.containsKey('visibleHistoryStartDateTime'), isFalse);
+    });
+
+    test('Microsoft 365 binds a directory id', () async {
+      routes['/users/cy%40example.com'] = (_) => {'id': 'u-cy'};
+      routes['/chats/19:g/members'] = (o) {
+        expect((o.data as Map)['user@odata.bind'],
+            "$root/users('u-cy')");
+        expect((o.data as Map)['roles'], ['owner']);
+        return ResponseBody.fromString('', 201);
+      };
+      await datasource(server: false).addMember(group, 'cy@example.com');
+    });
+
+    test('a Microsoft 365 standard channel changes its team; a private one '
+        'its own roster', () async {
+      const private = ChatConversation(
+          id: '19:p', kind: ChatKind.channel, title: 'Secret', teamId: 'T');
+      routes['/teams/T/channels/19:ch'] =
+          (_) => {'id': '19:ch', 'membershipType': 'standard'};
+      routes['/teams/T/channels/19:p'] =
+          (_) => {'id': '19:p', 'membershipType': 'private'};
+      routes['/teams/T/members/m.1'] = (_) => ResponseBody.fromString('', 204);
+      routes['/teams/T/channels/19:p/members/m.2'] =
+          (_) => ResponseBody.fromString('', 204);
+      final ds = datasource(server: false);
+      await ds.removeMember(channel,
+          const ChatMembership(id: 'm.1', member: ChatMember(displayName: 'A')));
+      await ds.removeMember(private,
+          const ChatMembership(id: 'm.2', member: ChatMember(displayName: 'B')));
+      final deletes = requests
+          .where((r) => r.method == 'DELETE')
+          .map((r) => r.uri.path.split('/v1.0').last);
+      expect(deletes,
+          ['/teams/T/members/m.1', '/teams/T/channels/19:p/members/m.2']);
+      // The channel's type is asked once.
+      await ds.removeMember(channel,
+          const ChatMembership(id: 'm.1', member: ChatMember(displayName: 'A')));
+      expect(
+          requests.where((r) =>
+              r.method == 'GET' && r.uri.path.endsWith('/channels/19:ch')),
+          hasLength(1));
+    });
+
+    test('a refusal surfaces with the server\'s reason', () async {
+      routes['/teams/T/members/m.1'] = (_) => 400;
+      expect(
+          datasource().removeMember(
+              channel,
+              const ChatMembership(
+                  id: 'm.1', member: ChatMember(displayName: 'Olive'))),
+          throwsA(isA<ServerException>()
+              .having((e) => e.statusCode, 'statusCode', 400)));
+    });
+  });
+
   group('sending a picture', () {
     final image = ChatOutgoingFile(
       bytes: Uint8List.fromList([1, 2, 3]),

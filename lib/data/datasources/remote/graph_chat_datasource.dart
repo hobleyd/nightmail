@@ -75,6 +75,7 @@ class GraphChatDatasource implements ChatRemoteDatasource {
     _ownIds.clear();
     _tenantIds.clear();
     _callAddresses.clear();
+    _standardChannels.clear();
   }
 
   /// Unread is marked only once the user's id is known ([listRecentChats]
@@ -606,6 +607,129 @@ class GraphChatDatasource implements ChatRemoteDatasource {
       await _patch('/chats/${conversation.id}', {'topic': title});
     }
     return conversation.copyWith(title: title);
+  }
+
+  /// A group chat (`/chats/{id}/members`) and a channel — never a
+  /// one-on-one, nor a meeting chat, whose people are the meeting's. A
+  /// standard channel's members are its team's, so they change through
+  /// `/teams/{t}/members` and whoever is added joins every channel in it; a
+  /// Microsoft 365 private or shared channel has a roster of its own
+  /// (`/teams/{t}/channels/{c}/members`). On Microsoft 365 a channel and a
+  /// chat removal want admin-approved scopes (`memberConsent`).
+  @override
+  bool canManageMembers(ChatConversation conversation) =>
+      conversation.kind == ChatKind.group || conversation.isChannel;
+
+  /// Whether [channel]'s members are its team's: always on a NightMail
+  /// Server (standard channels only); on Microsoft 365 by the channel's
+  /// `membershipType`, asked once per channel.
+  Future<bool> _teamWide(ChatConversation channel) async {
+    if (!channel.isChannel) return false;
+    if (isNightmailServer) return true;
+    final key = '$_identity|${channel.key}';
+    final known = _standardChannels[key];
+    if (known != null) return known;
+    final data = await _get('/teams/${channel.teamId}/channels/${channel.id}',
+        query: {r'$select': 'id,membershipType'});
+    final type = data['membershipType'] as String?;
+    return _standardChannels[key] = type == null || type == 'standard';
+  }
+
+  static final _standardChannels = <String, bool>{};
+
+  /// Where [conversation]'s memberships are listed, added and removed.
+  Future<String> _membersPath(ChatConversation conversation) async {
+    if (!conversation.isChannel) return '/chats/${conversation.id}/members';
+    return await _teamWide(conversation)
+        ? '/teams/${conversation.teamId}/members'
+        : '/teams/${conversation.teamId}/channels/${conversation.id}/members';
+  }
+
+  @override
+  Future<ChatRoster> members(ChatConversation conversation) async {
+    final own = await ownUserId(conversation);
+    final teamWide = await _teamWide(conversation);
+    final out = <ChatMembership>[];
+    String? next = await _membersPath(conversation);
+    for (var page = 0; next != null && page < 10; page++) {
+      final data = await _get(next);
+      for (final m in _values(data)) {
+        final membership = _membership(m, own, ownerKept: teamWide);
+        if (membership != null) out.add(membership);
+      }
+      next = _nextLink(data);
+    }
+    return ChatRoster(members: out, teamWide: teamWide);
+  }
+
+  /// A Microsoft 365 group chat. Nightware ignores the field: Talk shows
+  /// everyone the whole history.
+  @override
+  bool canChooseMemberHistory(ChatConversation conversation) =>
+      conversation.kind == ChatKind.group && !isNightmailServer;
+
+  @override
+  Future<ChatMembership> addMember(
+    ChatConversation conversation,
+    String email, {
+    bool shareHistory = false,
+  }) async {
+    final address = email.trim().toLowerCase();
+    // Nightware resolves an address itself (ADR 0009 D2); Microsoft binds a
+    // directory id, as createOneOnOne does. Bound on the account's own root
+    // (no_hardcoded_graph_urls_test).
+    final user = isNightmailServer ? address : await _userIdOf(address);
+    final data = await _post(await _membersPath(conversation), {
+      '@odata.type': '#microsoft.graph.aadUserConversationMember',
+      // Graph's group chat examples make every member an owner, as Teams
+      // does; nightware would make an owner a Talk moderator, so a server
+      // chat and any team or channel member is a plain member.
+      'roles': conversation.isChannel || isNightmailServer
+          ? <String>[]
+          : ['owner'],
+      'user@odata.bind': "${_root()}/users('${Uri.encodeComponent(user)}')",
+      // Graph's way of sharing all of it; left out, nothing before the add.
+      if (shareHistory && canChooseMemberHistory(conversation))
+        'visibleHistoryStartDateTime': '0001-01-01T00:00:00Z',
+    });
+    // Microsoft answers a chat add with 201 and no body; the dialog re-reads
+    // the roster either way.
+    return _membership(data, null) ??
+        ChatMembership(
+          id: data['id'] as String? ?? address,
+          member: ChatMember(displayName: address, email: address),
+        );
+  }
+
+  @override
+  Future<void> removeMember(
+    ChatConversation conversation,
+    ChatMembership membership,
+  ) async =>
+      _delete('${await _membersPath(conversation)}/'
+          '${Uri.encodeComponent(membership.id)}');
+
+  /// A `conversationMember`, or null without a membership id.
+  /// [ownerKept]: a team's owner, whom nightware will not remove and whom
+  /// NightMail does not try to — a group chat makes everyone an owner.
+  static ChatMembership? _membership(Map<String, dynamic> m, String? own,
+      {bool ownerKept = false}) {
+    final id = m['id'] as String?;
+    if (id == null || id.isEmpty) return null;
+    final userId = m['userId'] as String?;
+    final email = (m['email'] as String?)?.trim().toLowerCase();
+    final name = (m['displayName'] as String?)?.trim();
+    return ChatMembership(
+      id: id,
+      member: ChatMember(
+        displayName:
+            name != null && name.isNotEmpty ? name : email ?? userId ?? id,
+        userId: userId,
+        email: email,
+      ),
+      isOwner: ownerKept && ((m['roles'] as List?)?.contains('owner') ?? false),
+      isYou: own != null && userId == own,
+    );
   }
 
   @override
@@ -1297,6 +1421,14 @@ class GraphChatDatasource implements ChatRemoteDatasource {
   Future<void> _patch(String path, Map<String, dynamic> body) async {
     try {
       await _dio.patch<Object?>(path, data: body);
+    } on DioException catch (e) {
+      throw _map(e);
+    }
+  }
+
+  Future<void> _delete(String path) async {
+    try {
+      await _dio.delete<Object?>(path);
     } on DioException catch (e) {
       throw _map(e);
     }

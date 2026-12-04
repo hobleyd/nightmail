@@ -27,6 +27,8 @@ abstract final class ChatConsentChannel {
   static const _method = 'requestChatAccess';
   static const _callsMethod = 'requestCallAccess';
   static const _filesMethod = 'requestFileAccess';
+  static const _chatMembersMethod = 'requestChatMemberAccess';
+  static const _channelMembersMethod = 'requestChannelMemberAccess';
 
   /// A browser sign-in can sit for as long as the user takes; the auth flow
   /// itself gives up at five minutes.
@@ -34,7 +36,9 @@ abstract final class ChatConsentChannel {
 
   /// Main window only: answers consent requests with [run].
   /// [calls] answers the calling consent (Google Meet) the same way, and
-  /// [files] the file-read consent (a Teams video in the chat window).
+  /// [files] the file-read consent (a Teams video in the chat window), and
+  /// [members] the consent to change who is in a chat or (with `channel`) a
+  /// channel.
   static Future<void> listen(
     Future<({bool chats, bool channels})> Function(
       String accountId, {
@@ -42,6 +46,7 @@ abstract final class ChatConsentChannel {
     }) run, {
     Future<bool> Function(String accountId)? calls,
     Future<bool> Function(String accountId)? files,
+    Future<bool> Function(String accountId, {required bool channel})? members,
   }) async {
     if (!AppWindow.isMain) return;
     try {
@@ -52,6 +57,10 @@ abstract final class ChatConsentChannel {
         final granting = switch (call.method) {
           _callsMethod => calls,
           _filesMethod => files,
+          _chatMembersMethod when members != null => (String id) =>
+              members(id, channel: false),
+          _channelMembersMethod when members != null => (String id) =>
+              members(id, channel: true),
           _ => null,
         };
         if (granting != null) {
@@ -86,6 +95,13 @@ abstract final class ChatConsentChannel {
   /// Sub-window only: asks the main window to run the file-read consent.
   static Future<bool> requestFiles(String accountId) =>
       _requestGrant(_filesMethod, accountId);
+
+  /// Sub-window only: asks the main window to run the consent to change who
+  /// is in a chat or, with [channel], a channel.
+  static Future<bool> requestMembers(String accountId,
+          {required bool channel}) =>
+      _requestGrant(
+          channel ? _channelMembersMethod : _chatMembersMethod, accountId);
 
   static Future<bool> _requestGrant(String method, String accountId) async {
     final Object? reply;

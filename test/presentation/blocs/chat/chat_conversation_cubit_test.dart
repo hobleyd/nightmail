@@ -577,6 +577,100 @@ void main() {
     });
   });
 
+  group('channel members', () {
+    const channel = ChatConversation(
+        id: 'c1', kind: ChatKind.channel, title: 'General', teamId: 't');
+    ChatMembership m(String id, String name,
+            {bool owner = false, bool you = false}) =>
+        ChatMembership(
+            id: id,
+            member: ChatMember(displayName: name),
+            isOwner: owner,
+            isYou: you);
+
+    test('offered only where the provider can', () async {
+      expect(cubit.canManageMembers, isFalse, reason: 'nothing open');
+      await cubit.open('acct', channel);
+      expect(cubit.canManageMembers, isTrue);
+      repo.membersManageable = false;
+      expect(cubit.canManageMembers, isFalse);
+    });
+
+    test('listed with the user, then owners, then by name', () async {
+      repo.memberships = [
+        m('3', 'zed'),
+        m('2', 'Olive', owner: true),
+        m('4', 'Ann'),
+        m('1', 'Me', you: true),
+      ];
+      await cubit.open('acct', channel);
+      final r = await cubit.loadMembers(channel);
+      expect(r.error, isNull);
+      expect(r.roster!.members.map((x) => x.id), ['1', '2', '4', '3']);
+    });
+
+    test('added by address, removed by membership; refusals worded',
+        () async {
+      await cubit.open('acct', channel);
+      expect((await cubit.addMember(channel, 'nobody')).error, isNotNull);
+      expect(repo.membersAdded, isEmpty);
+      final added = await cubit.addMember(channel, ' ann@example.com ');
+      expect(added.added?.id, 'm.ann@example.com');
+      // A picked contact arrives as the typeahead spells it.
+      await cubit.addMember(channel, 'Bob Jones <bob@example.com>');
+      expect(repo.membersAdded, ['ann@example.com', 'bob@example.com']);
+      expect(await cubit.removeMember(channel, m('m.9', 'Ann')), isNull);
+      expect(repo.membersRemoved, ['m.9']);
+
+      repo.memberFailure =
+          const ServerFailure(message: 'forbidden', statusCode: 403);
+      expect(await cubit.removeMember(channel, m('m.9', 'Ann')),
+          contains('not allowed'));
+      repo.memberFailure = const ServerFailure(message: 'Not the owner');
+      expect((await cubit.addMember(channel, 'cy@example.com')).error,
+          allOf(contains('cy@example.com'), contains('Not the owner')));
+    });
+
+    test('the history choice is the provider\'s to offer, and goes with the '
+        'add', () async {
+      const group =
+          ChatConversation(id: 'g1', kind: ChatKind.group, title: 'Ann, Bob');
+      await cubit.open('acct', group);
+      expect(cubit.canChooseMemberHistory(group), isFalse);
+      repo.historyChoice = true;
+      expect(cubit.canChooseMemberHistory(group), isTrue);
+      await cubit.addMember(group, 'ann@example.com', shareHistory: true);
+      await cubit.addMember(group, 'bob@example.com');
+      expect(repo.sharedHistory, [true, false]);
+    });
+
+    test('a permission is asked for, and a refusal is worded', () async {
+      await cubit.open('acct', channel);
+      repo.consent = const ChatMemberConsent(remove: true, needsAdmin: true);
+      expect((await cubit.memberConsent(channel)).remove, isTrue);
+      expect(await cubit.requestMemberConsent(channel), isNull);
+      repo.consentAnswer = const Right(false);
+      expect(await cubit.requestMemberConsent(channel),
+          contains('administrator'));
+      repo.consentAnswer = const Left(AuthFailure(message: 'AADSTS65001'));
+      expect(await cubit.requestMemberConsent(channel), contains('AADSTS65001'));
+      expect(repo.consentAsked, 3);
+    });
+
+    test('never changes a conversation the dialog was not opened for',
+        () async {
+      await cubit.open('acct', channel);
+      const other = ChatConversation(
+          id: 'c2', kind: ChatKind.channel, title: 'Random', teamId: 't');
+      expect(await cubit.removeMember(other, m('m.9', 'Ann')), isNotNull);
+      expect((await cubit.addMember(other, 'ann@example.com')).error,
+          isNotNull);
+      expect((await cubit.loadMembers(other)).error, isNotNull);
+      expect(repo.membersRemoved, isEmpty);
+      expect(repo.membersAdded, isEmpty);
+    });
+  });
+
   group('calling from an avatar', () {
     const group =
         ChatConversation(id: 'g1', kind: ChatKind.group, title: 'Ann, Bob');
@@ -786,6 +880,66 @@ class _Repo implements ChatRepository {
   bool renamable = true;
   Failure? renameFailure;
   final renames = <(String, String)>[];
+
+  bool membersManageable = true;
+  List<ChatMembership> memberships = const [];
+  Failure? memberFailure;
+  final membersAdded = <String>[];
+  final membersRemoved = <String>[];
+
+  @override
+  bool canManageMembers(String accountId, ChatConversation conversation) =>
+      membersManageable;
+
+  @override
+  Future<Either<Failure, ChatRoster>> conversationMembers(
+          String accountId, ChatConversation conversation) async =>
+      memberFailure != null
+          ? Left(memberFailure!)
+          : Right(ChatRoster(members: memberships));
+
+  ChatMemberConsent consent = ChatMemberConsent.none;
+  Either<Failure, bool> consentAnswer = const Right(true);
+  int consentAsked = 0;
+
+  @override
+  Future<ChatMemberConsent> memberConsent(
+          String accountId, ChatConversation conversation) async =>
+      consent;
+
+  @override
+  Future<Either<Failure, bool>> requestMemberConsent(
+      String accountId, ChatConversation conversation) async {
+    consentAsked++;
+    return consentAnswer;
+  }
+
+  bool historyChoice = false;
+  final sharedHistory = <bool>[];
+
+  @override
+  bool canChooseMemberHistory(
+          String accountId, ChatConversation conversation) =>
+      historyChoice;
+
+  @override
+  Future<Either<Failure, ChatMembership>> addMember(String accountId,
+      ChatConversation conversation, String email,
+      {bool shareHistory = false}) async {
+    membersAdded.add(email);
+    sharedHistory.add(shareHistory);
+    if (memberFailure != null) return Left(memberFailure!);
+    return Right(ChatMembership(
+        id: 'm.$email', member: ChatMember(displayName: email, email: email)));
+  }
+
+  @override
+  Future<Either<Failure, Unit>> removeMember(String accountId,
+      ChatConversation conversation, ChatMembership membership) async {
+    membersRemoved.add(membership.id);
+    if (memberFailure != null) return Left(memberFailure!);
+    return const Right(unit);
+  }
 
   @override
   bool canRename(String accountId, ChatConversation conversation) =>

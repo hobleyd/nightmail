@@ -1031,6 +1031,79 @@ void main() {
       );
     });
   });
+
+  group('members', () {
+    const space =
+        ChatConversation(id: 'spaces/S', kind: ChatKind.space, title: 'Team');
+    const group =
+        ChatConversation(id: 'spaces/G', kind: ChatKind.group, title: 'Ann, Bo');
+
+    test('a space and a group chat, never a DM', () {
+      final ds = datasource();
+      expect(ds.canManageMembers(space), isTrue);
+      expect(ds.canManageMembers(group), isTrue);
+      expect(
+          ds.canManageMembers(const ChatConversation(
+              id: 'spaces/D', kind: ChatKind.oneOnOne, title: 'Ann')),
+          isFalse);
+    });
+
+    test('listed under their membership names, the user marked', () async {
+      routes['/members/me@example.com'] = (_) => {
+            'member': {'name': 'users/1'},
+          };
+      routes['/spaces/G/members'] = (_) => {
+            'memberships': [
+              {
+                'name': 'spaces/G/members/1',
+                'member': {
+                  'name': 'users/1',
+                  'type': 'HUMAN',
+                  'displayName': 'Me'
+                },
+              },
+              {
+                'name': 'spaces/G/members/2',
+                'member': {
+                  'name': 'users/2',
+                  'type': 'HUMAN',
+                  'displayName': 'Ann'
+                },
+              },
+              {
+                'name': 'spaces/G/members/bot',
+                'member': {'name': 'users/bot', 'type': 'BOT'},
+              },
+            ],
+          };
+      final roster = await datasource().members(group);
+      expect(roster.teamWide, isFalse);
+      expect(roster.members.map((m) => m.id),
+          ['spaces/G/members/1', 'spaces/G/members/2']);
+      expect(roster.members.first.isYou, isTrue);
+    });
+
+    test('added by address, removed by membership name', () async {
+      routes['/spaces/S/members'] = (o) {
+        expect(o.method, 'POST');
+        expect(o.data, {
+          'member': {'name': 'users/ann@example.com', 'type': 'HUMAN'},
+        });
+        return {
+          'name': 'spaces/S/members/2',
+          'member': {'name': 'users/2', 'type': 'HUMAN'},
+        };
+      };
+      final added = await datasource().addMember(space, ' Ann@Example.com ');
+      expect(added.id, 'spaces/S/members/2');
+      routes['/spaces/S/members/2'] = (o) {
+        expect(o.method, 'DELETE');
+        return <String, Object?>{};
+      };
+      await datasource().removeMember(space, added);
+      expect(requests.last.uri.path, endsWith('/spaces/S/members/2'));
+    });
+  });
 }
 
 const _json = {

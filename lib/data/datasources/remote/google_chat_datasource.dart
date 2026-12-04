@@ -549,6 +549,63 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
           ChatConversation conversation, String title) =>
       throw UnsupportedError('Google Chat spaces are not renamed here');
 
+  /// A named space or a group chat, never a DM (its two people). Adding and
+  /// removing want `chat.memberships` — sensitive, asked for from the
+  /// members dialog (`memberConsent`); the roster reads under the
+  /// `chat.memberships.readonly` Chat already holds.
+  @override
+  bool canManageMembers(ChatConversation conversation) =>
+      conversation.kind == ChatKind.space ||
+      conversation.kind == ChatKind.group;
+
+  /// The humans [mentionable] names, each under its membership name
+  /// (`spaces/{space}/members/{user id}`, what `spaces.members.delete`
+  /// takes).
+  @override
+  Future<ChatRoster> members(ChatConversation conversation) async {
+    final own = await ownUserId(conversation);
+    return ChatRoster(members: [
+      for (final m in await mentionable(conversation))
+        ChatMembership(
+          id: '${conversation.id}/members/${m.userId!.substring(6)}',
+          member: m,
+          isYou: m.userId == own,
+        ),
+    ]);
+  }
+
+  /// `spaces.members.create` with `users/{email}` — Google takes an address
+  /// in place of the user id.
+  /// Google decides what a new member sees.
+  @override
+  bool canChooseMemberHistory(ChatConversation conversation) => false;
+
+  @override
+  Future<ChatMembership> addMember(ChatConversation conversation, String email,
+      {bool shareHistory = false}) async {
+    final address = email.trim().toLowerCase();
+    final data = await _post('/${conversation.id}/members', {
+      'member': {'name': 'users/$address', 'type': 'HUMAN'},
+    });
+    final member = data['member'];
+    final name = member is Map ? member['name'] as String? : null;
+    final display = member is Map ? member['displayName'] as String? : null;
+    return ChatMembership(
+      id: data['name'] as String? ?? '${conversation.id}/members/$address',
+      member: ChatMember(
+        displayName:
+            display != null && display.trim().isNotEmpty ? display : address,
+        userId: name,
+        email: address,
+      ),
+    );
+  }
+
+  @override
+  Future<void> removeMember(
+          ChatConversation conversation, ChatMembership membership) =>
+      _delete('/${membership.id}');
+
   /// `messages.patch` of the text alone; pictures and the thread stay.
   @override
   Future<ChatMessage> edit(

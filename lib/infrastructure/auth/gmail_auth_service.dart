@@ -247,6 +247,22 @@ class GmailAuthService implements AuthService {
     return scope.split(RegExp(r'\s+')).contains(meetScope);
   }
 
+  /// Adding and removing people in a Chat space or group chat
+  /// (`spaces.members.create`/`delete`). Sensitive — it must be on the OAuth
+  /// client's consent screen. Requested incrementally — see [extraScopes] —
+  /// from the members dialog, never with [chatScopes], for the same reason as
+  /// [meetScope].
+  static const chatMembershipScope =
+      'https://www.googleapis.com/auth/chat.memberships';
+
+  /// Whether a token's granted `scope` carries [chatMembershipScope]. Exact
+  /// membership: it is a prefix of `chat.memberships.readonly`, which
+  /// [chatScopes] holds.
+  static bool grantsChatMemberships(String? scope) {
+    if (scope == null || scope.isEmpty) return false;
+    return scope.split(RegExp(r'\s+')).contains(chatMembershipScope);
+  }
+
   static const _roomDirectoryScope =
       'https://www.googleapis.com/auth/admin.directory.resource.calendar.readonly';
 

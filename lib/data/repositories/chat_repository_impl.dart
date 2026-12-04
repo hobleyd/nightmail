@@ -813,6 +813,72 @@ class ChatRepositoryImpl implements ChatRepository {
       });
 
   @override
+  bool canManageMembers(String accountId, ChatConversation conversation) =>
+      _ds(accountId)?.canManageMembers(conversation) ?? false;
+
+  @override
+  Future<Either<Failure, ChatRoster>> conversationMembers(
+    String accountId,
+    ChatConversation conversation,
+  ) =>
+      _guard(accountId, (ds) => ds.members(conversation));
+
+  @override
+  Future<ChatMemberConsent> memberConsent(
+    String accountId,
+    ChatConversation conversation,
+  ) async {
+    if (SlackWorkspace.teamIdOf(accountId) != null) {
+      return ChatMemberConsent.none;
+    }
+    return _accounts.chatMemberConsent(accountId, conversation.kind);
+  }
+
+  @override
+  Future<Either<Failure, bool>> requestMemberConsent(
+    String accountId,
+    ChatConversation conversation,
+  ) async {
+    if (SlackWorkspace.teamIdOf(accountId) != null) return const Right(true);
+    try {
+      return Right(await _accounts.requestChatMemberAccess(
+          accountId, conversation.kind));
+    } on AuthException catch (e) {
+      return Left(AuthFailure(message: e.message));
+    } on NetworkException catch (e) {
+      return Left(NetworkFailure(message: e.message));
+    } catch (e) {
+      return Left(ServerFailure(message: e.toString()));
+    }
+  }
+
+  @override
+  bool canChooseMemberHistory(
+          String accountId, ChatConversation conversation) =>
+      _ds(accountId)?.canChooseMemberHistory(conversation) ?? false;
+
+  @override
+  Future<Either<Failure, ChatMembership>> addMember(
+    String accountId,
+    ChatConversation conversation,
+    String email, {
+    bool shareHistory = false,
+  }) =>
+      _guard(accountId,
+          (ds) => ds.addMember(conversation, email, shareHistory: shareHistory));
+
+  @override
+  Future<Either<Failure, Unit>> removeMember(
+    String accountId,
+    ChatConversation conversation,
+    ChatMembership membership,
+  ) =>
+      _guard(accountId, (ds) async {
+        await ds.removeMember(conversation, membership);
+        return unit;
+      });
+
+  @override
   Future<Either<Failure, (ChatConversation, ChatMessage)>> startOneOnOne(
     String accountId,
     String email,

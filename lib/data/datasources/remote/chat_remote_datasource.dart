@@ -129,6 +129,41 @@ abstract interface class ChatRemoteDatasource {
   /// [ChatConversation.title], as the list shows it.
   Future<ChatConversation> rename(ChatConversation conversation, String title);
 
+  /// Whether [conversation] is one whose people can be added and removed:
+  /// a group chat or a channel on Teams or a NightMail Server, a Google
+  /// space or group chat, a Slack channel — never a one-on-one, a meeting
+  /// chat or a Slack group DM. By kind alone: a permission still to be
+  /// granted is `ChatRepository.memberConsent`'s to say.
+  bool canManageMembers(ChatConversation conversation);
+
+  /// [conversation]'s members, for the members dialog, and whether a change
+  /// is team-wide. Only when [canManageMembers].
+  Future<ChatRoster> members(ChatConversation conversation);
+
+  /// Whether someone added to [conversation] can be given its earlier
+  /// messages or not — a Microsoft 365 group chat
+  /// (`visibleHistoryStartDateTime`). Everywhere else they see what the
+  /// provider decides: all of it on a NightMail Server (Talk), Slack and
+  /// Google.
+  bool canChooseMemberHistory(ChatConversation conversation);
+
+  /// Adds whoever receives mail at [email] to [conversation] and returns
+  /// their membership; with [shareHistory] they see the messages from before
+  /// they joined (only where [canChooseMemberHistory]). Only when
+  /// [canManageMembers].
+  Future<ChatMembership> addMember(
+    ChatConversation conversation,
+    String email, {
+    bool shareHistory = false,
+  });
+
+  /// Takes [membership] out of [conversation]. Only when
+  /// [canManageMembers].
+  Future<void> removeMember(
+    ChatConversation conversation,
+    ChatMembership membership,
+  );
+
   /// Whether anyone's messages in [conversation] can take a reaction from
   /// the user with the access this datasource holds.
   bool canReact(ChatConversation conversation);

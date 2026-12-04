@@ -1421,6 +1421,105 @@ void main() {
     });
   });
 
+  group('channel members', () {
+    const channel = ChatConversation(
+        id: 'C1', kind: ChatKind.space, title: '#general', threaded: true);
+    const group =
+        ChatConversation(id: 'G1', kind: ChatKind.group, title: 'ann, bob');
+    const ann = ChatMembership(
+        id: 'UANN', member: ChatMember(displayName: 'Ann', userId: 'UANN'));
+
+    test('channels only: a group DM cannot take anyone new', () {
+      final ds = datasource();
+      expect(ds.canManageMembers(channel), isTrue);
+      expect(ds.canManageMembers(group), isFalse);
+      expect(
+          ds.canManageMembers(const ChatConversation(
+              id: 'D1', kind: ChatKind.oneOnOne, title: 'Ann')),
+          isFalse);
+    });
+
+    test('are listed with the user marked', () async {
+      routes['conversations.members'] =
+          (_) => {'ok': true, 'members': ['UME', 'UANN']};
+      routes['users.info'] = (o) => switch (o.queryParameters['user']) {
+            'UANN' => user('UANN', 'Ann'),
+            _ => user('UME', 'Me'),
+          };
+      final roster = await datasource().members(channel);
+      expect(roster.teamWide, isFalse);
+      final members = roster.members;
+      expect(members.map((m) => m.id), ['UME', 'UANN']);
+      expect(members.first.isYou, isTrue);
+      expect(members.last.isYou, isFalse);
+    });
+
+    test('are invited by address and kicked by user id', () async {
+      await connected(scopes: const {'channels:write', 'groups:write'});
+      routes['users.lookupByEmail'] =
+          (_) => user('UANN', 'Ann', email: 'ann@acme.test');
+      routes['conversations.invite'] = (o) {
+        final form = o.data as Map;
+        expect(form['channel'], 'C1');
+        expect(form['users'], 'UANN');
+        return {'ok': true, 'channel': {'id': 'C1'}};
+      };
+      routes['conversations.kick'] = (o) {
+        final form = o.data as Map;
+        expect(form['channel'], 'C1');
+        expect(form['user'], 'UANN');
+        return {'ok': true};
+      };
+      final added = await datasource().addMember(channel, 'ann@acme.test');
+      expect(added.id, 'UANN');
+      expect(added.member.displayName, 'Ann');
+      await datasource().removeMember(channel, ann);
+      expect(requests.map((r) => r.uri.pathSegments.last),
+          containsAllInOrder(['conversations.invite', 'conversations.kick']));
+    });
+
+    test('someone not in the workspace is said so', () async {
+      await connected(scopes: const {'channels:write', 'groups:write'});
+      routes['users.lookupByEmail'] =
+          (_) => {'ok': false, 'error': 'users_not_found'};
+      await expectLater(
+        datasource().addMember(channel, 'zed@else.test'),
+        throwsA(isA<ServerException>().having(
+            (e) => e.message, 'message', contains('Nobody in this Slack'))),
+      );
+    });
+
+    test('a workspace without channels:write is asked to reconnect, not '
+        'flagged', () async {
+      await expectLater(
+        datasource().removeMember(channel, ann),
+        throwsA(isA<ServerException>().having(
+            (e) => e.message, 'message', contains('Connect this Slack'))),
+      );
+      expect(requests, isEmpty);
+      expect((await workspaces.byTeam('T1'))!.needsReconnect, isFalse);
+    });
+
+    test('a refusal is worded and missing_scope does not flag', () async {
+      await connected(scopes: const {'channels:write', 'groups:write'});
+      routes['conversations.kick'] =
+          (_) => {'ok': false, 'error': 'cant_kick_from_general'};
+      await expectLater(
+        datasource().removeMember(channel, ann),
+        throwsA(isA<ServerException>().having(
+            (e) => e.message, 'message', contains('general channel'))),
+      );
+      routes['conversations.kick'] =
+          (_) => {'ok': false, 'error': 'missing_scope'};
+      await expectLater(
+        datasource().removeMember(channel, ann),
+        throwsA(isA<ServerException>().having(
+            (e) => e.message, 'message', contains('Slack app is not allowed'))),
+      );
+      expect((await workspaces.byTeam('T1'))!.needsReconnect, isFalse);
+    });
+  });
+
   group('reactions', () {
     const general = ChatConversation(
         id: 'C1', kind: ChatKind.space, title: '#general', threaded: true);

@@ -1020,6 +1020,90 @@ class SlackChatDatasource implements ChatRemoteDatasource {
         title: group && channel?['is_mpim'] != false ? name : '#$name');
   }
 
+  /// Public and private channels. A group DM cannot take anyone new — Slack
+  /// makes a new one — and a DM is its two people.
+  @override
+  bool canManageMembers(ChatConversation conversation) =>
+      conversation.kind == ChatKind.space;
+
+  @override
+  Future<ChatRoster> members(ChatConversation conversation) async {
+    final own = await _ownId();
+    return ChatRoster(members: [
+      for (final m in await mentionable(conversation))
+        ChatMembership(id: m.userId!, member: m, isYou: m.userId == own),
+    ]);
+  }
+
+  /// `conversations.invite`, under `channels:write`/`groups:write` — the
+  /// scopes rename checks, for the same reason.
+  /// A channel's history is the channel's: everyone sees it.
+  @override
+  bool canChooseMemberHistory(ChatConversation conversation) => false;
+
+  @override
+  Future<ChatMembership> addMember(
+    ChatConversation conversation,
+    String email, {
+    bool shareHistory = false,
+  }) async {
+    await _checkChannelWrite('add people to channels');
+    final id = await _lookup(email);
+    if (id == null) {
+      throw ServerException(
+          message: 'Nobody in this Slack workspace has the address $email.');
+    }
+    await _memberCall(
+        'conversations.invite', {'channel': conversation.id, 'users': id});
+    final u = _users['$teamId|$id'];
+    return ChatMembership(
+      id: id,
+      member: ChatMember(
+        displayName: u?.name ?? email,
+        userId: id,
+        email: u?.email ?? email.trim().toLowerCase(),
+      ),
+    );
+  }
+
+  /// `conversations.kick`, under the same scopes as [addMember].
+  @override
+  Future<void> removeMember(
+    ChatConversation conversation,
+    ChatMembership membership,
+  ) async {
+    await _checkChannelWrite('remove people from channels');
+    await _memberCall('conversations.kick',
+        {'channel': conversation.id, 'user': membership.id});
+  }
+
+  /// Throws, asking to connect again, when the workspace was connected
+  /// before `channels:write`/`groups:write` were asked for (1.58.1).
+  Future<void> _checkChannelWrite(String what) async {
+    final scopes = (await _workspaces.byTeam(teamId))?.scopes;
+    if (scopes == null ||
+        !scopes.contains('channels:write') ||
+        !scopes.contains('groups:write')) {
+      throw ServerException(
+          message: 'Connect this Slack workspace again in Settings to $what.');
+    }
+  }
+
+  Future<void> _memberCall(String method, Map<String, String> params) async {
+    try {
+      await _call(method, params, post: true);
+    } on SlackApiException {
+      // `missing_scope` (the token's scopes were checked first): the Slack
+      // app's, which connecting again would not fix.
+      throw const ServerException(
+          message: 'This Slack app is not allowed to change who is in a '
+              'channel; ask whoever set it up to update it.');
+    } on ServerException catch (e) {
+      if (e.message != _readable('not_authorized')) rethrow;
+      throw ServerException(message: _readable('cant_kick'));
+    }
+  }
+
   @override
   Future<ChatConversation> createOneOnOne({
     required String ownEmail,
@@ -2197,6 +2281,8 @@ class SlackChatDatasource implements ChatRemoteDatasource {
         if ((method == 'emoji.list' ||
                 method == 'conversations.mark' ||
                 method == 'conversations.rename' ||
+                method == 'conversations.invite' ||
+                method == 'conversations.kick' ||
                 method == 'reactions.add' ||
                 method == 'reactions.remove' ||
                 method == 'files.getUploadURLExternal' ||
@@ -2265,6 +2351,16 @@ class SlackChatDatasource implements ChatRemoteDatasource {
         'restricted_action' =>
           'Your Slack workspace does not allow that.',
         'msg_too_long' => 'That message is too long for Slack.',
+        'already_in_channel' => 'They are already in that Slack channel.',
+        'cant_invite_self' || 'cant_kick_self' =>
+          'Slack does not let you do that to yourself.',
+        'cant_kick_from_general' =>
+          'Nobody can be removed from the workspace\'s general channel.',
+        'user_is_restricted' || 'ura_max_channels' =>
+          'That person is a guest Slack will not add to this channel.',
+        'cant_invite' || 'cant_kick' =>
+          'This Slack workspace does not let you change who is in this '
+              'channel.',
         'name_taken' => 'A Slack channel already has that name.',
         'invalid_name_required' => 'A Slack channel needs a name.',
         'invalid_name_maxlength' =>

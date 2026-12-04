@@ -22,6 +22,7 @@ import '../../blocs/email_detail/email_detail_state.dart';
 import 'chat_conversation_view.dart';
 import 'chat_mute_button.dart';
 import 'chat_pane_search.dart';
+import 'chat_members_dialog.dart';
 import 'chat_rename_dialog.dart';
 import 'chat_source_picker.dart';
 import 'chat_window_target.dart';
@@ -246,6 +247,29 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
     final now = cubit.state.conversation;
     if (!renamed || !mounted || now == null) return;
     if (_chat?.key == now.key) setState(() => _chat = now);
+  }
+
+  /// Who is in the open conversation, to add or remove people.
+  Future<void> _members() async {
+    final cubit = context.read<ChatConversationCubit>();
+    final conversation = cubit.state.conversation;
+    if (conversation == null) return;
+    final changed = await showChatMembersDialog(context,
+        conversation: conversation,
+        load: () => cubit.loadMembers(conversation),
+        add: (recipient, {shareHistory = false}) => cubit.addMember(
+            conversation, recipient,
+            shareHistory: shareHistory),
+        remove: (membership) => cubit.removeMember(conversation, membership),
+        consent: () => cubit.memberConsent(conversation),
+        grant: () => cubit.requestMemberConsent(conversation),
+        historyChoice: cubit.canChooseMemberHistory(conversation));
+    // A group chat's members name an untitled one; the bar follows.
+    if (!changed || conversation.isChannel) return;
+    final fresh = await cubit.refreshConversation(conversation);
+    if (fresh != null && mounted && _chat?.key == fresh.key) {
+      setState(() => _chat = fresh);
+    }
   }
 
   Future<void> _sync(
@@ -619,15 +643,28 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
               buildWhen: (a, b) =>
                   a.accountId != b.accountId ||
                   a.conversation != b.conversation,
-              builder: (context, _) =>
-                  context.read<ChatConversationCubit>().canRename
-                      ? IconButton(
-                          icon: Icon(Icons.edit_outlined,
-                              size: touchIcon(15), color: c.textMuted),
-                          tooltip: 'Rename',
-                          onPressed: _rename,
-                        )
-                      : const SizedBox.shrink(),
+              builder: (context, _) {
+                final cubit = context.read<ChatConversationCubit>();
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (cubit.canManageMembers)
+                      IconButton(
+                        icon: Icon(Icons.group_add_outlined,
+                            size: touchIcon(15), color: c.textMuted),
+                        tooltip: 'Add or remove people',
+                        onPressed: _members,
+                      ),
+                    if (cubit.canRename)
+                      IconButton(
+                        icon: Icon(Icons.edit_outlined,
+                            size: touchIcon(15), color: c.textMuted),
+                        tooltip: 'Rename',
+                        onPressed: _rename,
+                      ),
+                  ],
+                );
+              },
             ),
           ],
         ),

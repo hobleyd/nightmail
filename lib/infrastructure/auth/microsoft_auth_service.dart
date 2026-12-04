@@ -280,6 +280,35 @@ class MicrosoftAuthService implements AuthService {
   static bool grantsChannels(String? scope) => channelScopes.every(
       (full) => _hasScope(scope, full, full.split('/').last));
 
+  /// Removing someone from a group chat (`DELETE /chats/{id}/members/{id}`
+  /// has no other delegated permission; adding works under [chatScope]).
+  /// *Admin consent required*, so asked for alone, from the members dialog,
+  /// and never with [chatScope] — a refusal must not take chats down.
+  static const chatMemberScope =
+      'https://graph.microsoft.com/ChatMember.ReadWrite';
+
+  /// Whether a token carries [chatMemberScope]. Whole tokens:
+  /// `ChatMember.ReadWrite` is a prefix of `ChatMember.ReadWrite.All`.
+  static bool grantsChatMembers(String? scope) =>
+      _hasScope(scope, chatMemberScope, 'ChatMember.ReadWrite');
+
+  /// A channel's roster and changing it: `ChannelMember.ReadWrite.All` lists
+  /// and changes a private or shared channel's; a standard channel's members
+  /// are its team's, listed and changed under `TeamMember.ReadWrite.All` —
+  /// `TeamMember.ReadWriteNonOwnerRole.All` would do for the change but
+  /// cannot list the team (`team-list-members` wants `TeamMember.Read.All`
+  /// or this), and the membership id a removal takes comes from that list.
+  /// Both *admin consent required*; asked for from the members dialog, apart
+  /// from [channelScopes] and [chatMemberScope].
+  static const channelMemberScopes = [
+    'https://graph.microsoft.com/ChannelMember.ReadWrite.All',
+    'https://graph.microsoft.com/TeamMember.ReadWrite.All',
+  ];
+
+  /// Whether a token carries every one of [channelMemberScopes].
+  static bool grantsChannelMembers(String? scope) => channelMemberScopes
+      .every((full) => _hasScope(scope, full, full.split('/').last));
+
   /// The scopes a refresh must ask for: the base set, plus any incremental
   /// scope this token already carries.
   ///
@@ -302,6 +331,8 @@ class MicrosoftAuthService implements AuthService {
           if (grantsThreatSubmission(token.scope)) threatSubmissionScope,
           if (grantsChat(token.scope)) chatScope,
           if (grantsChannels(token.scope)) ...channelScopes,
+          if (grantsChatMembers(token.scope)) chatMemberScope,
+          if (grantsChannelMembers(token.scope)) ...channelMemberScopes,
         ]
       : _serverScopes;
 

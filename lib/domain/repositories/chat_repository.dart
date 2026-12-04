@@ -252,6 +252,51 @@ abstract interface class ChatRepository {
     String title,
   );
 
+  /// Whether people can be added to and removed from [conversation] — see
+  /// `ChatRemoteDatasource.canManageMembers`.
+  bool canManageMembers(String accountId, ChatConversation conversation);
+
+  /// [conversation]'s members, for the members dialog.
+  Future<Either<Failure, ChatRoster>> conversationMembers(
+    String accountId,
+    ChatConversation conversation,
+  );
+
+  /// Which member changes in [conversation] still need a permission the
+  /// user has to grant (`AccountManager.chatMemberConsent`); none on Slack
+  /// or a NightMail Server.
+  Future<ChatMemberConsent> memberConsent(
+    String accountId,
+    ChatConversation conversation,
+  );
+
+  /// Asks for what [memberConsent] says is missing, by a sign-in in the
+  /// browser; Right(true) once granted.
+  Future<Either<Failure, bool>> requestMemberConsent(
+    String accountId,
+    ChatConversation conversation,
+  );
+
+  /// Whether a new member's view of earlier messages can be chosen — see
+  /// `ChatRemoteDatasource.canChooseMemberHistory`.
+  bool canChooseMemberHistory(String accountId, ChatConversation conversation);
+
+  /// Adds whoever receives mail at [email] to [conversation]; with
+  /// [shareHistory] they see what was written before.
+  Future<Either<Failure, ChatMembership>> addMember(
+    String accountId,
+    ChatConversation conversation,
+    String email, {
+    bool shareHistory = false,
+  });
+
+  /// Takes [membership] out of [conversation].
+  Future<Either<Failure, Unit>> removeMember(
+    String accountId,
+    ChatConversation conversation,
+    ChatMembership membership,
+  );
+
   /// Creates the one-on-one chat with [email] and sends [text] to it.
   Future<Either<Failure, (ChatConversation, ChatMessage)>> startOneOnOne(
     String accountId,

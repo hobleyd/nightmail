@@ -314,7 +314,7 @@ and back (25 px/s, resting 1.5 s at each end; one `AnimationController`
 on `repeat(reverse: true)`, never timers), still when it fits, an ellipsis
 under the platform's reduce-motion. A new name starts from its beginning.
 A widget test with a long title must not `pumpAndSettle` — the scroll never
-settles. Rename sits at its right.
+settles. Rename sits at its right, with Add or remove people before it.
 
 The Chat button carries the Tasks button's red dot while any of the active
 account's recent chats is unread (`ChatUnreadCubit`, main window only).
@@ -853,6 +853,80 @@ offered is `ChatRemoteDatasource.canRename`:
   from the chat window — a product decision, not done here.
 
 A refusal shows under the field with the dialog left open.
+
+## Adding and removing people
+
+The people icon left of the pencil (`Icons.group_add_outlined`, both
+headers) opens `ChatMembersDialog`: who is in the conversation — you first,
+then a team's owners, then by name — with Remove (after a confirm) beside
+everyone but you and a team's owners, and an Add field on the compose
+typeahead (`RecipientInputField`, the active email account's contacts; a
+picked `Name <addr>` goes as the bare address). Offered by kind
+(`ChatRemoteDatasource.canManageMembers`):
+
+- **Group chats, Teams and NightMail Server** (never a one-on-one or a
+  meeting chat): `/chats/{id}/members`. Added with `roles: ['owner']`, as
+  Graph's examples and Teams do, so a chat's owners are not protected — only
+  a team's are (`ownerKept`). On Microsoft 365 the dialog offers "Show them
+  the chat history" (off by default, as in Teams;
+  `canChooseMemberHistory`): ticked, the add carries
+  `visibleHistoryStartDateTime: 0001-01-01T00:00:00Z` (Graph's whole
+  history), unticked none, so only what comes after. Not offered on a
+  NightMail Server — nightware ignores the field and Talk shows everyone
+  everything — nor for channels, Slack or Google. Microsoft answers the add 201 with no body;
+  the dialog re-reads the roster. After a change the header's count and an
+  untitled chat's name follow (`ChatConversationCubit.refreshConversation`).
+- **Channels.** A standard channel's members *are* its team's, so it lists,
+  adds and removes through `/teams/{t}/members` and the dialog says whoever
+  is added joins every channel (`ChatRoster.teamWide`). Always so on a
+  NightMail Server (nightware has standard channels only; it refuses
+  removing the circle owner, 400, and a plain member changing the team,
+  403). On Microsoft 365 the channel's `membershipType` is read once
+  (`_teamWide`); a private or shared channel uses its own
+  `/teams/{t}/channels/{c}/members` (Graph refuses those routes for a
+  standard channel).
+- **Microsoft 365 binds a directory id** (`_userIdOf`, as `createOneOnOne`);
+  nightware resolves the address itself.
+- **Google spaces and group chats** (never a DM): the roster is
+  `mentionable`'s humans under `spaces/{s}/members/{user id}`; add is
+  `spaces.members.create` with `users/{email}`, remove `spaces.members.delete`
+  by membership name.
+- **Slack channels** (not group DMs — Slack cannot add anyone to one — nor
+  DMs): `conversations.members`, `conversations.invite` by the user id
+  `users.lookupByEmail` finds, `conversations.kick`. Under
+  `channels:write`/`groups:write`, checked first as rename does; a
+  `missing_scope` from either call is the Slack app's, not the token's, so
+  it is worded rather than a reconnect (`_call`).
+
+**Permissions** (`ChatRepository.memberConsent` →
+`AccountManager.chatMemberConsent`, a `ChatMemberConsent` of which steps
+still need one). All incremental, none in a base list or in `chatScopes` /
+`channelScopes`, each asked for alone, and kept on refresh only when the
+token carries it (`chat_member_scope_test.dart`):
+
+- **Microsoft 365 group chat:** adding works under `Chat.ReadWrite`;
+  removing has no delegated permission but `ChatMember.ReadWrite`
+  (`chatMemberScope`) — *admin consent required*.
+- **Microsoft 365 channel:** `channelMemberScopes` =
+  `ChannelMember.ReadWrite.All` (a private/shared channel's roster) +
+  `TeamMember.ReadWrite.All` (a standard channel's, via its team).
+  `TeamMember.ReadWriteNonOwnerRole.All` would do for the change but cannot
+  list the team, and the removal needs the team membership id the list
+  gives. Both *admin consent required*; the roster itself waits behind a
+  "Grant access" button.
+- **Google:** `chat.memberships` (`chatMembershipScope`, sensitive — it must
+  be on the OAuth client's consent screen) to add or remove; the roster
+  reads under the `chat.memberships.readonly` Chat already holds.
+- **NightMail Server and Slack:** nothing to ask.
+
+The dialog explains the permission (for Microsoft, that an administrator has
+to approve it) before the browser opens, and the sign-in runs in the main
+window like every chat consent (`ChatConsentChannel.requestMembers`, one
+method per grant). A refusal leaves the token as it was and is shown in the
+dialog. Every change acts on the conversation the dialog was opened for and
+refuses once another is open (`_accountOf`).
+
+A change drops the cubit's `@` roster so the next mention list is fresh.
 
 ## Rendering
 

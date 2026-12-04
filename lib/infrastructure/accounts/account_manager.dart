@@ -45,6 +45,7 @@ import '../http/google_tasks_http_client.dart';
 import '../http/graph_http_client.dart';
 import '../../core/utils/cloud_document_link.dart';
 import '../../core/utils/consumer_email_domain.dart';
+import '../../domain/entities/chat.dart' show ChatKind, ChatMemberConsent;
 import '../../domain/entities/cloud_document.dart';
 import '../../domain/entities/cloud_file.dart';
 import '../../domain/entities/graph_endpoints.dart';
@@ -796,6 +797,85 @@ class AccountManager {
         extraScopes: const [GmailAuthService.meetScope]);
     return GmailAuthService.grantsMeet(token.scope);
   }
+
+  /// Which member changes in a conversation of [kind] still need a grant:
+  /// on Microsoft 365, [MicrosoftAuthService.channelMemberScopes] for a
+  /// channel (its roster too) and [MicrosoftAuthService.chatMemberScope] to
+  /// remove someone from a group chat; on Google Workspace,
+  /// [GmailAuthService.chatMembershipScope] to add or remove. A NightMail
+  /// Server asks for nothing — its token carries what it published.
+  Future<ChatMemberConsent> chatMemberConsent(
+      String accountId, ChatKind kind) async {
+    final account = _credentialOwnerFor(accountById(accountId));
+    if (account is GmailAccount) {
+      if (isConsumerGoogleAddress(account.emailAddress)) {
+        return ChatMemberConsent.none;
+      }
+      final token =
+          await _buildOAuthServiceForAccount(account)?.getStoredToken();
+      if (GmailAuthService.grantsChatMemberships(token?.scope)) {
+        return ChatMemberConsent.none;
+      }
+      return const ChatMemberConsent(add: true, remove: true);
+    }
+    if (account is! MicrosoftAccount || account.isNightmailServer) {
+      return ChatMemberConsent.none;
+    }
+    final scope =
+        (await _buildOAuthServiceForAccount(account)?.getStoredToken())?.scope;
+    if (kind == ChatKind.channel) {
+      return MicrosoftAuthService.grantsChannelMembers(scope)
+          ? ChatMemberConsent.none
+          : const ChatMemberConsent(
+              list: true, add: true, remove: true, needsAdmin: true);
+    }
+    return MicrosoftAuthService.grantsChatMembers(scope)
+        ? ChatMemberConsent.none
+        : const ChatMemberConsent(remove: true, needsAdmin: true);
+  }
+
+  /// Runs the interactive sign-in again for [accountId]'s credential owner,
+  /// asking for what [chatMemberConsent] says a conversation of [kind] lacks;
+  /// whether it came back granted. One grant per request — a refused
+  /// admin-only scope fails the whole request, and must not take another
+  /// with it. Hops to the main window from the chat window, as
+  /// [requestChatAccess] does.
+  Future<bool> requestChatMemberAccess(String accountId, ChatKind kind) async {
+    final account = _credentialOwnerFor(accountById(accountId));
+    final channel = kind == ChatKind.channel;
+    if (account is GmailAccount) {
+      if (isConsumerGoogleAddress(account.emailAddress)) return false;
+      if (!AppWindow.isMain) {
+        return ChatConsentChannel.requestMembers(accountId, channel: channel);
+      }
+      final token = await _signInExistingAccount(account,
+          extraScopes: const [GmailAuthService.chatMembershipScope]);
+      return GmailAuthService.grantsChatMemberships(token.scope);
+    }
+    if (account is! MicrosoftAccount) return false;
+    if (account.isNightmailServer) return true;
+    if (!AppWindow.isMain) {
+      return ChatConsentChannel.requestMembers(accountId, channel: channel);
+    }
+    final token = await _signInExistingAccount(account,
+        extraScopes: channel
+            ? MicrosoftAuthService.channelMemberScopes
+            : const [MicrosoftAuthService.chatMemberScope]);
+    final activeId = activeAccount?.id;
+    if (accountId == activeId || account.id == activeId) {
+      _buildDatasourcesForActiveAccount();
+    }
+    return channel
+        ? MicrosoftAuthService.grantsChannelMembers(token.scope)
+        : MicrosoftAuthService.grantsChatMembers(token.scope);
+  }
+
+  /// [requestChatMemberAccess] for the main window's consent listener,
+  /// which hands over the channel flag rather than a [ChatKind].
+  Future<bool> requestChatMemberAccessFor(String accountId,
+          {required bool channel}) =>
+      requestChatMemberAccess(
+          accountId, channel ? ChatKind.channel : ChatKind.group);
 
   /// A chat datasource acting as [accountId]'s credential owner — Graph for
   /// Microsoft 365 and NightMail Server, Google Chat for a Workspace account —

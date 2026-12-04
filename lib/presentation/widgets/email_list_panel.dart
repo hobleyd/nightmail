@@ -98,9 +98,10 @@ class EmailListPanel extends StatefulWidget {
   final VoidCallback? onChatTapped;
 
   /// How Compose and a selection's Forward open their screen. Only a test
-  /// passes one: the real [ComposeWindowApp.open] decides phone or desktop
-  /// from `dart:io`, which is always the host under test, and its phone route
-  /// opens on the HTML editor's webview.
+  /// passes one: the real [ComposeWindowApp.open] decides in-place route
+  /// (phone or browser) or desktop sub-window from the platform, which is
+  /// always the host under test, and its route opens on the HTML editor's
+  /// webview.
   final ComposeOpener composeOpener;
 
   bool get _hasViewShortcuts =>

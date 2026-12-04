@@ -115,7 +115,10 @@ class ComposeWindowApp extends StatelessWidget {
         importance: EmailImportance.normal,
       );
 
-  /// Opens a compose screen: a new push route on mobile, a sub-window on desktop.
+  /// Opens a compose screen: a new push route on mobile and in a browser, a
+  /// sub-window on desktop. A browser tab has no second window to open —
+  /// `desktop_multi_window` has no web implementation, so the sub-window path
+  /// did nothing there and New Email, Reply and Forward were dead buttons.
   ///
   /// [initialAttachments] reach the mobile route only: the desktop sub-window
   /// is built from JSON arguments, and the bytes have no business crossing
@@ -133,8 +136,8 @@ class ComposeWindowApp extends StatelessWidget {
     List<LocalAttachment> initialAttachments = const [],
     List<ForwardedMessage> forwardAsAttachments = const [],
   }) async {
-    final isMobile = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
-    if (isMobile) {
+    final inPlace = kIsWeb || Platform.isAndroid || Platform.isIOS;
+    if (inPlace) {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => _MobileComposePage(

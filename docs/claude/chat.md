@@ -1442,7 +1442,10 @@ than falling into an account lookup that answers null.
   which `ChatMessageBody` lays out as a bordered `Table` widget (cells
   rendered like bodies, scrolling sideways; Teams' `<table>` bodies get it
   too). The preview takes the message's `rich_text` words instead of that
-  fallback, or "Table".
+  fallback, or "Table". A table wider than the bubble keeps its horizontal
+  scrollbar shown (`_ChatTable`): the platform scrollbar only appears
+  mid-scroll, and a mouse drag selects text (`SelectionArea`) instead of
+  scrolling, so with a plain mouse wheel the hidden columns were out of reach.
 - **Search:** `search.messages` (Tier 2, user tokens), so
   `searchesOnServer` is true — no recent-history scan.
 - A 429 waits out a `Retry-After` of up to 20 s once, then fails readably.

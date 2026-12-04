@@ -395,20 +395,16 @@ class _ChatHtml {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Table(
-          defaultColumnWidth: const IntrinsicColumnWidth(),
-          border: TableBorder.all(color: rule),
-          children: [
-            for (final r in rows)
-              TableRow(children: [
-                for (var i = 0; i < columns; i++) cell(r.elementAtOrNull(i)),
-              ]),
-          ],
-        ),
+    return _ChatTable(
+      table: Table(
+        defaultColumnWidth: const IntrinsicColumnWidth(),
+        border: TableBorder.all(color: rule),
+        children: [
+          for (final r in rows)
+            TableRow(children: [
+              for (var i = 0; i < columns; i++) cell(r.elementAtOrNull(i)),
+            ]),
+        ],
       ),
     );
   }
@@ -440,6 +436,67 @@ class _ChatHtml {
       .replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'),
           (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)))
       .replaceAll('&amp;', '&');
+}
+
+/// A table wider than the bubble scrolls sideways under a scrollbar that is
+/// always shown. The platform's own scrollbar only appears once you are
+/// already scrolling, and on desktop a mouse drag selects text (the list is
+/// a `SelectionArea`) rather than scrolling. Without a visible thumb to drag,
+/// a mouse with no horizontal wheel could not reach the hidden columns.
+/// A table that fits draws no scrollbar.
+class _ChatTable extends StatefulWidget {
+  const _ChatTable({required this.table});
+
+  final Widget table;
+
+  @override
+  State<_ChatTable> createState() => _ChatTableState();
+}
+
+class _ChatTableState extends State<_ChatTable> {
+  final _controller = ScrollController();
+
+  /// Whether the table is wider than the bubble, so the thumb is drawn.
+  bool _overflows = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Scrollbar(
+        controller: _controller,
+        thumbVisibility: true,
+        // Material's Android scrollbar is display-only unless asked.
+        interactive: true,
+        child: ScrollConfiguration(
+          // This Scrollbar replaces the platform's, rather than adding a second.
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (n) {
+              final overflows = n.metrics.maxScrollExtent > 0;
+              if (overflows != _overflows) {
+                setState(() => _overflows = overflows);
+              }
+              return false;
+            },
+            child: SingleChildScrollView(
+              controller: _controller,
+              scrollDirection: Axis.horizontal,
+              // Room under the last row so the thumb never covers it.
+              padding: EdgeInsets.only(bottom: _overflows ? 12 : 0),
+              child: widget.table,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A workspace's own emoji: [size] square, inline with the text, its `:name:`

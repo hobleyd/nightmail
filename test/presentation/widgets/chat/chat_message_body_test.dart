@@ -403,6 +403,37 @@ void _tables() {
     expect(all, contains('After'));
     expect(all, isNot(contains('Name')));
   });
+
+  testWidgets('a table wider than the bubble shows a scrollbar to drag',
+      (tester) async {
+    final wide = [for (var i = 0; i < 12; i++) '<td>Column number $i</td>'];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 300,
+          child: ChatMessageBody(
+            html: '<table><tr>${wide.join()}</tr></table>',
+            style: const TextStyle(),
+          ),
+        ),
+      ),
+    ));
+    // The thumb fades in once the table knows it overflows.
+    await tester.pumpAndSettle();
+    final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    expect(bar.thumbVisibility, isTrue);
+    final scroll = tester.widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView));
+    expect(scroll.controller!.position.maxScrollExtent, greaterThan(0));
+    expect(scroll.padding, const EdgeInsets.only(bottom: 12));
+    // Dragging the thumb with a mouse reveals the columns past the edge.
+    final box = tester.getRect(find.byType(SingleChildScrollView));
+    await tester.dragFrom(Offset(box.left + 10, box.bottom - 3),
+        const Offset(100, 0), kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    expect(scroll.controller!.offset, greaterThan(0));
+  }, variant: const TargetPlatformVariant(
+      {TargetPlatform.macOS, TargetPlatform.android}));
 }
 
 /// A 1×1 transparent PNG.

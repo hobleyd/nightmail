@@ -155,8 +155,9 @@ class MicrosoftAuthService implements AuthService {
   ///
   /// `Files.Read.All` covers `/shares/{id}/driveItem`, which is how a sharing
   /// link is resolved, for both OneDrive and SharePoint content. `Sites.Read.All`
-  /// is deliberately *not* requested: it is the scope most likely to need admin
-  /// consent, and the sharing-link route does not need it.
+  /// is not part of this grant: the sharing-link route does not need it, and
+  /// a tenant that restricts user consent is likelier to stop at it. Browsing
+  /// SharePoint sites asks for it separately ([sitesReadScope]).
   static const filesReadScope = 'https://graph.microsoft.com/Files.Read.All';
 
   /// Whether a token's granted `scope` carries [filesReadScope].
@@ -188,6 +189,24 @@ class MicrosoftAuthService implements AuthService {
   /// would fail the refresh.
   static bool _grantsFileReadExactly(String? scope) =>
       _hasScope(scope, filesReadScope, 'Files.Read.All');
+
+  /// Read access to the SharePoint sites the user can reach, for the compose
+  /// picker's *SharePoint sites* view: `/me/followedSites`, `/sites?search=`
+  /// and a site's `/drives` all need it, where [filesReadScope] reaches a
+  /// library only once something hands over its drive id. Requested
+  /// incrementally — see [extraScopes] — only when the sender opens that view
+  /// and presses Grant access, never to preview, browse OneDrive or search.
+  ///
+  /// Kept apart from [filesReadScope] so a tenant that refuses it (user consent
+  /// restricted to low-impact permissions) still previews, browses and
+  /// searches files.
+  static const sitesReadScope = 'https://graph.microsoft.com/Sites.Read.All';
+
+  /// Whether a token carries [sitesReadScope]. Whole tokens: `Sites.Read` is
+  /// a prefix of `Sites.ReadWrite.All`, which a refresh must not mistake for
+  /// it.
+  static bool grantsSitesRead(String? scope) =>
+      _hasScope(scope, sitesReadScope, 'Sites.Read.All');
 
   static bool _hasScope(String? scope, String full, String short) {
     if (scope == null || scope.isEmpty) return false;
@@ -326,6 +345,7 @@ class MicrosoftAuthService implements AuthService {
           ..._scopes,
           if (_grantsFileReadExactly(token.scope)) filesReadScope,
           if (grantsFileWrite(token.scope)) filesReadWriteScope,
+          if (grantsSitesRead(token.scope)) sitesReadScope,
           if (grantsMailboxSettingsWrite(token.scope))
             mailboxSettingsWriteScope,
           if (grantsThreatSubmission(token.scope)) threatSubmissionScope,

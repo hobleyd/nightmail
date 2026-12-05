@@ -33,15 +33,26 @@ the read scopes with this.
 
 | | Microsoft 365 | NightMail Server | Google |
 |---|---|---|---|
-| Collections | My files, Shared with me | My files | My Drive, Shared with me, Shared drives |
+| Collections | My files, Shared with me, SharePoint sites | My files | My Drive, Shared with me, Shared drives |
 | Search | `/search/query` (reaches SharePoint), falls back to `/me/drive/root/search` | `/me/drive/root/search` | `files.list name contains` |
-| Read scope | `Files.Read.All` (incremental) | none — server's own scopes | `drive.readonly` (incremental) |
+| Read scope | `Files.Read.All` (incremental); SharePoint sites also `Sites.Read.All` (incremental) | none — server's own scopes | `drive.readonly` (incremental) |
 | Share scope | `Files.ReadWrite.All` (incremental) | none | `drive` (incremental) |
 | Share call | `/invite`, `sendInvitation:false` | `/invite` (Nextcloud users only) | `permissions.create`, `sendNotificationEmail=false` |
 
 - **Nightware answers `sharedWithMe` with 501** (and Microsoft is retiring it),
   so a server source offers My files only; the Graph datasource returns an
   empty list for it without asking.
+- **SharePoint sites is its own grant.** Listing sites (`/me/followedSites`,
+  `/sites?search=*`) and a site's libraries (`/sites/{id}/drives`) needs
+  `Sites.Read.All`, which `Files.Read.All` does not cover. It is asked for
+  only from that view's own Grant access (`requestSharePointSitesAccess`),
+  never with the file grant, so a tenant that refuses it still previews,
+  browses OneDrive and searches (search already reaches SharePoint).
+  `CloudFile.kind` marks a listed site or library, because Graph addresses
+  them differently from a folder: a site opens to its subsites then
+  libraries, a library to `/drives/{id}/root/children`, and folders below
+  that by drive as usual. The top lists followed sites first, then the rest
+  search finds; either list may fail alone, and only both is an error.
 - **A Google editor file is attached as its Office export** — Docs → `.docx`,
   Sheets → `.xlsx`, Slides → `.pptx`, Drawings → PDF — because the recipient
   may have no Google account. Google caps exports at 10 MB.

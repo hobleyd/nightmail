@@ -32,18 +32,21 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
     this.accountId = '',
     this.provider = CloudDriveProvider.microsoft,
     Dio? preAuthClient,
-  })  : _dio = client.dio,
-        // A *separate*, interceptor-free Dio for pre-authenticated download
-        // URLs. Graph answers a content request with a 302 to a short-lived
-        // signed blob URL, and that URL rejects a request that also carries an
-        // `Authorization` header ("only one authentication mechanism allowed").
-        // Reusing the Graph client here — whose AuthInterceptor adds the header
-        // to every request it sees — is exactly that mistake.
-        _preAuth = preAuthClient ??
-            Dio(BaseOptions(
-              connectTimeout: const Duration(seconds: 30),
-              receiveTimeout: const Duration(minutes: 2),
-            ));
+  }) : _dio = client.dio,
+       // A *separate*, interceptor-free Dio for pre-authenticated download
+       // URLs. Graph answers a content request with a 302 to a short-lived
+       // signed blob URL, and that URL rejects a request that also carries an
+       // `Authorization` header ("only one authentication mechanism allowed").
+       // Reusing the Graph client here — whose AuthInterceptor adds the header
+       // to every request it sees — is exactly that mistake.
+       _preAuth =
+           preAuthClient ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 30),
+               receiveTimeout: const Duration(minutes: 2),
+             ),
+           );
 
   final Dio _dio;
   final Dio _preAuth;
@@ -70,7 +73,10 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
   /// test against Microsoft's own worked example.
   static String encodeSharingUrl(String url) {
     final b64 = base64Encode(utf8.encode(url));
-    final trimmed = b64.replaceAll('=', '').replaceAll('/', '_').replaceAll('+', '-');
+    final trimmed = b64
+        .replaceAll('=', '')
+        .replaceAll('/', '_')
+        .replaceAll('+', '-');
     return 'u!$trimmed';
   }
 
@@ -91,7 +97,8 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
 
     if (item['folder'] != null) {
       throw const CloudDocumentNotPreviewableException(
-          message: 'That link points at a folder');
+        message: 'That link points at a folder',
+      );
     }
 
     final name = (item['name'] as String?)?.trim();
@@ -105,11 +112,13 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
     final format = cloudDocumentFormatFor(name: name, contentType: contentType);
     if (format == null) {
       throw CloudDocumentNotPreviewableException(
-          message: 'NightMail cannot preview $name');
+        message: 'NightMail cannot preview $name',
+      );
     }
     if (size != null && size > maxDocumentBytes) {
       throw CloudDocumentNotPreviewableException(
-          message: '$name is too large to preview');
+        message: '$name is too large to preview',
+      );
     }
 
     // Office formats come back as a server-rendered PDF: higher fidelity than
@@ -117,8 +126,11 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
     // refused conversion (415, or a format Graph declines today) falls back to
     // the raw file, which OfficePreviewService can still show.
     if (format == CloudDocumentFormat.officeConvertible) {
-      final pdf = await _downloadContent('/shares/$shareId/driveItem/content',
-          asPdf: true, allowNull: true);
+      final pdf = await _downloadContent(
+        '/shares/$shareId/driveItem/content',
+        asPdf: true,
+        allowNull: true,
+      );
       if (pdf != null) {
         return CloudDocument(
           name: name,
@@ -129,8 +141,11 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
       }
     }
 
-    final bytes = await _downloadContent('/shares/$shareId/driveItem/content',
-        asPdf: false, allowNull: false);
+    final bytes = await _downloadContent(
+      '/shares/$shareId/driveItem/content',
+      asPdf: false,
+      allowNull: false,
+    );
     return CloudDocument(
       name: name,
       contentType: contentType ?? 'application/octet-stream',
@@ -167,8 +182,11 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
 
       final location = response.headers.value('location');
       if (location != null && location.isNotEmpty) {
-        return await _downloadPreAuthenticated(location,
-            maxBytes: maxBytes, tooLargeMessage: tooLargeMessage);
+        return await _downloadPreAuthenticated(
+          location,
+          maxBytes: maxBytes,
+          tooLargeMessage: tooLargeMessage,
+        );
       }
       final data = response.data;
       if (data == null || data.isEmpty) {
@@ -220,7 +238,7 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
   /// OneDrive), through `/me/drive` otherwise.
   String _itemPath(CloudFile file) => file.driveId != null
       ? '/drives/${Uri.encodeComponent(file.driveId!)}/items/'
-          '${Uri.encodeComponent(file.id)}'
+            '${Uri.encodeComponent(file.id)}'
       : '/me/drive/items/${Uri.encodeComponent(file.id)}';
 
   @override
@@ -228,8 +246,14 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
     CloudFile? folder,
     CloudFileCollection collection = CloudFileCollection.myFiles,
   }) async {
+    if (folder?.kind == CloudFolderKind.site) return _listSite(folder!);
+    if (folder == null && collection == CloudFileCollection.sharePointSites) {
+      return provider == CloudDriveProvider.microsoft ? _listSites() : const [];
+    }
     final String path;
-    if (folder != null) {
+    if (folder?.kind == CloudFolderKind.library) {
+      path = '/drives/${Uri.encodeComponent(folder!.id)}/root/children';
+    } else if (folder != null) {
       path = '${_itemPath(folder)}/children';
     } else if (collection == CloudFileCollection.sharedWithMe &&
         provider == CloudDriveProvider.microsoft) {
@@ -243,6 +267,115 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
     return _sorted(items.map(_fileFrom).whereType<CloudFile>());
   }
 
+  /// The top of the SharePoint view: the sites the user follows, then every
+  /// other site Microsoft Search finds for them, by name.
+  ///
+  /// Followed sites alone would leave out a site nobody has starred — which is
+  /// most of them — and `/sites?search=*` alone puts the ones the user cares
+  /// about somewhere in an alphabetical list of the tenant. Either can fail on
+  /// its own (search is off in some tenants); only both failing is an error.
+  /// Both need `Sites.Read.All`.
+  Future<List<CloudFile>> _listSites() async {
+    const select = {r'$select': 'id,displayName,name,webUrl'};
+    List<Map<String, dynamic>> followed = const [];
+    List<Map<String, dynamic>> searched = const [];
+    ServerException? failure;
+    try {
+      followed = await _getAllPages('/me/followedSites', select, maxPages: 2);
+    } on ServerException catch (e) {
+      debugPrint('[CloudFiles] /me/followedSites: HTTP ${e.statusCode}');
+      failure = e;
+    }
+    try {
+      searched = await _getAllPages('/sites', {
+        'search': '*',
+        ...select,
+      }, maxPages: 3);
+    } on ServerException catch (e) {
+      debugPrint('[CloudFiles] /sites?search=*: HTTP ${e.statusCode}');
+      if (failure != null) throw failure;
+    }
+    final seen = <String>{};
+    final followedSites = [
+      for (final site in followed)
+        if (_siteFrom(site) case final s? when seen.add(s.id)) s,
+    ];
+    final otherSites = [
+      for (final site in searched)
+        if (_siteFrom(site) case final s? when seen.add(s.id)) s,
+    ]..sort(_byName);
+    return [...followedSites..sort(_byName), ...otherSites];
+  }
+
+  /// Inside a site: its subsites, then its document libraries.
+  ///
+  /// The libraries are what holds files; a subsite failing to list (an old
+  /// site whose subweb the user cannot see) is logged and left out rather
+  /// than hiding the libraries.
+  Future<List<CloudFile>> _listSite(CloudFile site) async {
+    // A site id is `host,siteCollectionGuid,webGuid`; Graph wants the commas
+    // as they are.
+    final siteId = Uri.encodeComponent(site.id).replaceAll('%2C', ',');
+    final drives = await _getAllPages('/sites/$siteId/drives', {
+      r'$select': 'id,name,webUrl,driveType,lastModifiedDateTime',
+    });
+    List<Map<String, dynamic>> subsites = const [];
+    try {
+      subsites = await _getAllPages('/sites/$siteId/sites', {
+        r'$select': 'id,displayName,name,webUrl',
+      }, maxPages: 2);
+    } on ServerException catch (e) {
+      debugPrint('[CloudFiles] subsites of ${site.name}: HTTP ${e.statusCode}');
+    }
+    final libraries = <CloudFile>[];
+    for (final drive in drives) {
+      final id = drive['id'] as String?;
+      final name = drive['name'] as String?;
+      if (id == null || id.isEmpty || name == null || name.isEmpty) continue;
+      libraries.add(
+        CloudFile(
+          accountId: accountId,
+          provider: provider,
+          id: id,
+          driveId: id,
+          name: name,
+          isFolder: true,
+          kind: CloudFolderKind.library,
+          modified: DateTime.tryParse(
+            (drive['lastModifiedDateTime'] as String?) ?? '',
+          ),
+          webUrl: drive['webUrl'] as String?,
+        ),
+      );
+    }
+    return [
+      ...subsites.map(_siteFrom).whereType<CloudFile>().toList()..sort(_byName),
+      ...libraries..sort(_byName),
+    ];
+  }
+
+  CloudFile? _siteFrom(Map<String, dynamic> site) {
+    final id = site['id'] as String?;
+    if (id == null || id.isEmpty) return null;
+    final display = site['displayName'] as String?;
+    final name = (display != null && display.trim().isNotEmpty)
+        ? display.trim()
+        : site['name'] as String?;
+    if (name == null || name.isEmpty) return null;
+    return CloudFile(
+      accountId: accountId,
+      provider: provider,
+      id: id,
+      name: name,
+      isFolder: true,
+      kind: CloudFolderKind.site,
+      webUrl: site['webUrl'] as String?,
+    );
+  }
+
+  static int _byName(CloudFile a, CloudFile b) =>
+      a.name.toLowerCase().compareTo(b.name.toLowerCase());
+
   @override
   Future<List<CloudFile>> searchFiles(String query) async {
     final q = query.trim();
@@ -255,13 +388,18 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
       try {
         return await _microsoftSearch(q);
       } on ServerException catch (e) {
-        debugPrint('[CloudFiles] /search/query refused (${e.statusCode}); '
-            'searching the OneDrive alone');
+        debugPrint(
+          '[CloudFiles] /search/query refused (${e.statusCode}); '
+          'searching the OneDrive alone',
+        );
       }
     }
     final escaped = Uri.encodeComponent(q.replaceAll("'", "''"));
-    final items =
-        await _getAllPages("/me/drive/root/search(q='$escaped')", const {}, maxPages: 2);
+    final items = await _getAllPages(
+      "/me/drive/root/search(q='$escaped')",
+      const {},
+      maxPages: 2,
+    );
     return _sorted(items.map(_fileFrom).whereType<CloudFile>());
   }
 
@@ -277,7 +415,7 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
               'query': {'queryString': q},
               'from': 0,
               'size': 50,
-            }
+            },
           ],
         },
       );
@@ -288,7 +426,8 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
     final files = <CloudFile>[];
     for (final response in (body['value'] as List?) ?? const []) {
       if (response is! Map<String, dynamic>) continue;
-      for (final container in (response['hitsContainers'] as List?) ?? const []) {
+      for (final container
+          in (response['hitsContainers'] as List?) ?? const []) {
         if (container is! Map<String, dynamic>) continue;
         for (final hit in (container['hits'] as List?) ?? const []) {
           final resource = hit is Map<String, dynamic> ? hit['resource'] : null;
@@ -318,8 +457,10 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
     for (var page = 0; next != null && page < maxPages; page++) {
       final Map<String, dynamic> body;
       try {
-        final response = await _dio.get<Map<String, dynamic>>(next,
-            queryParameters: query.isEmpty ? null : query);
+        final response = await _dio.get<Map<String, dynamic>>(
+          next,
+          queryParameters: query.isEmpty ? null : query,
+        );
         body = response.data ?? const {};
       } on DioException catch (e) {
         throw _mapException(e);
@@ -328,7 +469,9 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
         if (item is Map<String, dynamic>) out.add(item);
       }
       final link = body['@odata.nextLink'];
-      next = link is String && Uri.tryParse(link)?.host == ownHost ? link : null;
+      next = link is String && Uri.tryParse(link)?.host == ownHost
+          ? link
+          : null;
       query = const {};
     }
     return out;
@@ -365,10 +508,13 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
       name: name,
       isFolder: isFolder,
       size: ((source['size'] ?? item['size']) as num?)?.toInt(),
-      mimeType: file is Map<String, dynamic> ? file['mimeType'] as String? : null,
+      mimeType: file is Map<String, dynamic>
+          ? file['mimeType'] as String?
+          : null,
       modified: DateTime.tryParse(
-          (source['lastModifiedDateTime'] ?? item['lastModifiedDateTime'] ?? '')
-              as String),
+        (source['lastModifiedDateTime'] ?? item['lastModifiedDateTime'] ?? '')
+            as String,
+      ),
       webUrl: (source['webUrl'] ?? item['webUrl']) as String?,
     );
   }
@@ -377,12 +523,14 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
   Future<CloudDocument> downloadFile(CloudFile file) async {
     if (file.isFolder) {
       throw const CloudDocumentNotPreviewableException(
-          message: 'A folder cannot be attached');
+        message: 'A folder cannot be attached',
+      );
     }
     final size = file.size;
     if (size != null && size > cloudAttachmentMaxBytes) {
       throw CloudDocumentNotPreviewableException(
-          message: '${file.name} is too large to attach — link it instead');
+        message: '${file.name} is too large to attach — link it instead',
+      );
     }
     final bytes = await _downloadContent(
       '${_itemPath(file)}/content',
@@ -406,21 +554,30 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
   }) async {
     final List<Map<String, dynamic>> permissions;
     try {
-      permissions = await _getAllPages('${_itemPath(file)}/permissions',
-          const {}, maxPages: 3);
+      permissions = await _getAllPages(
+        '${_itemPath(file)}/permissions',
+        const {},
+        maxPages: 3,
+      );
     } on ServerException catch (e) {
       // Only someone who can manage the item may list its permissions. A file
       // shared with the sender read-only lands here: nothing to check, and
       // nothing they could share either.
       if (e.statusCode == 403 || e.statusCode == 404) {
-        debugPrint('[CloudFiles] permissions of ${file.name}: '
-            'HTTP ${e.statusCode}; not checking');
-        return const CloudFileAccess(recipientsWithoutAccess: [], canShare: false);
+        debugPrint(
+          '[CloudFiles] permissions of ${file.name}: '
+          'HTTP ${e.statusCode}; not checking',
+        );
+        return const CloudFileAccess(
+          recipientsWithoutAccess: [],
+          canShare: false,
+        );
       }
       rethrow;
     }
-    final matcher =
-        CloudFileAccessMatcher(organizationDomains: organizationDomains);
+    final matcher = CloudFileAccessMatcher(
+      organizationDomains: organizationDomains,
+    );
     for (final permission in permissions) {
       matcher.addGraphPermission(permission);
     }
@@ -432,7 +589,9 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
 
   @override
   Future<CloudShareResult> shareFile(
-      CloudFile file, List<String> recipients) async {
+    CloudFile file,
+    List<String> recipients,
+  ) async {
     // One recipient per request: Graph fails the whole invite over one
     // address it will not share with (an external one the tenant's policy
     // blocks, a Nightware address that is not a Nextcloud user), and the
@@ -444,7 +603,7 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
           '${_itemPath(file)}/invite',
           data: {
             'recipients': [
-              {'email': recipient}
+              {'email': recipient},
             ],
             'requireSignIn': true,
             // The message carrying the link is the notification.
@@ -464,11 +623,10 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
   }
 
   static List<CloudFile> _sorted(Iterable<CloudFile> files) =>
-      files.toList()
-        ..sort((a, b) {
-          if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        });
+      files.toList()..sort((a, b) {
+        if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
 
   Exception _mapException(DioException e) {
     if (e.type == DioExceptionType.connectionError ||
@@ -481,8 +639,11 @@ class GraphDriveDatasourceImpl implements CloudDriveDatasource {
       return const AuthException(message: 'Authentication required');
     }
     return ServerException(
-      message: _errorMessage(e) ??
-          (statusCode != null ? 'Server error ($statusCode)' : 'Request failed'),
+      message:
+          _errorMessage(e) ??
+          (statusCode != null
+              ? 'Server error ($statusCode)'
+              : 'Request failed'),
       statusCode: statusCode,
     );
   }

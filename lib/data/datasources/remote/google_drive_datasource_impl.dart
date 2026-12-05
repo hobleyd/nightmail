@@ -209,6 +209,7 @@ class GoogleDriveDatasourceImpl implements CloudDriveDatasource {
       CloudFileCollection.sharedWithMe =>
         _listQuery('sharedWithMe = true and trashed = false'),
       CloudFileCollection.sharedDrives => _listSharedDrives(),
+      CloudFileCollection.sharePointSites => Future.value(const <CloudFile>[]),
     };
   }
 

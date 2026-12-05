@@ -462,6 +462,40 @@ class AccountManager {
     };
   }
 
+  /// Whether [accountId] — a Microsoft 365 account — may list the SharePoint
+  /// sites it can reach, for the picker's *SharePoint sites* view. Always false
+  /// for a NightMail Server, Gmail and IMAP, which have no such view.
+  Future<bool> hasSharePointSitesAccess(String accountId) async {
+    final account = accountById(accountId);
+    if (account is! MicrosoftAccount || account.isNightmailServer) return false;
+    final token = await _buildOAuthServiceForAccount(account)?.getStoredToken();
+    return MicrosoftAuthService.grantsSitesRead(token?.scope);
+  }
+
+  /// Runs the interactive sign-in again for [accountId], asking for
+  /// `Sites.Read.All` so the picker can list its SharePoint sites. Same shape
+  /// as [requestCloudDriveAccess]; returns whether it came back granted.
+  ///
+  /// The file read scope is asked for alongside it (and the write scope, when
+  /// the token already proves it): a refresh re-requests exactly what the
+  /// token carries, and the sites view is useless without the files inside.
+  Future<bool> requestSharePointSitesAccess(String accountId) async {
+    final account = accountById(accountId);
+    if (account == null) throw StateError('Unknown account: $accountId');
+    if (account is! MicrosoftAccount || account.isNightmailServer) return false;
+
+    final current =
+        await _buildOAuthServiceForAccount(account)?.getStoredToken();
+    final token = await _signInExistingAccount(account, extraScopes: [
+      MicrosoftAuthService.filesReadScope,
+      if (MicrosoftAuthService.grantsFileWrite(current?.scope))
+        MicrosoftAuthService.filesReadWriteScope,
+      MicrosoftAuthService.sitesReadScope,
+    ]);
+    if (accountId == activeAccount?.id) _buildDatasourcesForActiveAccount();
+    return MicrosoftAuthService.grantsSitesRead(token.scope);
+  }
+
   /// The accounts the compose window's cloud file picker can browse, active
   /// account first: every Microsoft 365 and Gmail account, and each NightMail
   /// Server that fronts a Nextcloud (publishes file sites). Shared Microsoft
@@ -491,6 +525,8 @@ class AccountManager {
             email: account.emailAddress,
             provider: provider,
             hasReadAccess: await hasCloudDriveAccess(account.id),
+            hasSitesAccess: provider == CloudDriveProvider.microsoft &&
+                await hasSharePointSitesAccess(account.id),
           ),
     ];
   }

@@ -192,9 +192,47 @@ class CloudFilePickerCubit extends Cubit<CloudFilePickerState> {
     }
   }
 
+  /// Runs the browser sign-in that grants `Sites.Read.All` to the current
+  /// (Microsoft 365) account, then lists its SharePoint sites. Same shape as
+  /// [grantAccess].
+  Future<bool> grantSitesAccess() async {
+    final accountId = state.accountId;
+    if (accountId == null) return false;
+    emit(state.copyWith(granting: true, error: () => null));
+    try {
+      final granted =
+          await _accountManager.requestSharePointSitesAccess(accountId);
+      final sources = await _accountManager.cloudFileSources();
+      if (isClosed) return granted;
+      emit(state.copyWith(
+        sources: sources,
+        granting: false,
+        error: () => granted
+            ? null
+            : 'Access to SharePoint sites was not granted. Your organisation '
+                'may need an administrator to approve it.',
+      ));
+      if (granted) await _refresh();
+      return granted;
+    } catch (e) {
+      if (!isClosed) {
+        emit(state.copyWith(
+            granting: false, error: () => 'Could not grant access: $e'));
+      }
+      return false;
+    }
+  }
+
+  /// The SharePoint view is showing, at its top or inside a site/library,
+  /// for an account that has not granted `Sites.Read.All` yet.
+  bool get _needsSitesGrant =>
+      !state.searching &&
+      state.collection == CloudFileCollection.sharePointSites &&
+      !(state.source?.hasSitesAccess ?? false);
+
   Future<void> _refresh() async {
     final source = state.source;
-    if (source == null || !source.hasReadAccess) {
+    if (source == null || !source.hasReadAccess || _needsSitesGrant) {
       emit(state.copyWith(items: const [], loading: false, error: () => null));
       return;
     }
@@ -224,6 +262,9 @@ class CloudFilePickerCubit extends Cubit<CloudFilePickerState> {
           'This account needs to sign in again before its files can be listed',
         ServerFailure(statusCode: 501) =>
           'This server does not offer that list of files',
+        ServerFailure(statusCode: 403)
+            when state.collection == CloudFileCollection.sharePointSites =>
+          "SharePoint refused to list this site's contents",
         _ => failure.message,
       };
 }

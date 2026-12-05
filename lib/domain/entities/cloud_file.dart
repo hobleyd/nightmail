@@ -5,8 +5,31 @@ import 'cloud_document.dart';
 /// Which of an account's file collections the compose picker is listing.
 ///
 /// [sharedWithMe] is not offered for a NightMail Server (Nightware answers it
-/// `501`, and Microsoft is retiring it too); [sharedDrives] is Google only.
-enum CloudFileCollection { myFiles, sharedWithMe, sharedDrives }
+/// `501`, and Microsoft is retiring it too); [sharedDrives] is Google only;
+/// [sharePointSites] is Microsoft 365 only, and needs its own grant
+/// ([CloudFileSource.hasSitesAccess]).
+enum CloudFileCollection {
+  myFiles,
+  sharedWithMe,
+  sharedDrives,
+  sharePointSites,
+}
+
+/// What a [CloudFile] folder actually is. Graph addresses a SharePoint site
+/// and a document library differently from a folder, so the picker's
+/// SharePoint view has to know which one it is opening.
+enum CloudFolderKind {
+  /// A file, or an ordinary folder inside a drive.
+  item,
+
+  /// A SharePoint site (or subsite): opens onto its libraries and subsites.
+  /// [CloudFile.id] is the Graph site id.
+  site,
+
+  /// A document library — a drive. [CloudFile.id] and [CloudFile.driveId]
+  /// are both the drive id; opening it lists the drive's root.
+  library,
+}
 
 /// One file or folder in a cloud drive, as the compose window's picker lists
 /// it — the thing "Attach from Cloud" downloads and "Link from Cloud" links to.
@@ -26,6 +49,7 @@ class CloudFile extends Equatable {
     this.mimeType,
     this.modified,
     this.webUrl,
+    this.kind = CloudFolderKind.item,
   });
 
   /// The signed-in account that listed it, and therefore the one that fetches,
@@ -51,6 +75,10 @@ class CloudFile extends Equatable {
   /// points at. Opens for anybody who already has access to the item.
   final String? webUrl;
 
+  /// A SharePoint site or library listed as a folder, or (almost always) an
+  /// ordinary item.
+  final CloudFolderKind kind;
+
   /// A Google Docs/Sheets/Slides/Drawings file: no bytes of its own, so
   /// attaching it means exporting it to the matching Office format.
   bool get isGoogleEditorFile =>
@@ -58,7 +86,7 @@ class CloudFile extends Equatable {
       (mimeType?.startsWith('application/vnd.google-apps.') ?? false);
 
   @override
-  List<Object?> get props => [accountId, provider, id, driveId];
+  List<Object?> get props => [accountId, provider, id, driveId, kind];
 }
 
 /// A signed-in account the picker can browse.
@@ -68,6 +96,7 @@ class CloudFileSource extends Equatable {
     required this.email,
     required this.provider,
     required this.hasReadAccess,
+    this.hasSitesAccess = false,
   });
 
   final String accountId;
@@ -81,21 +110,33 @@ class CloudFileSource extends Equatable {
   /// its files — the picker then offers the grant instead of a listing.
   final bool hasReadAccess;
 
+  /// Microsoft 365 only: whether the account has also granted
+  /// `Sites.Read.All`, which listing SharePoint sites needs. Until then the
+  /// picker's SharePoint view offers that grant instead of a listing.
+  final bool hasSitesAccess;
+
   List<CloudFileCollection> get collections => switch (provider) {
-        CloudDriveProvider.microsoft => const [
-            CloudFileCollection.myFiles,
-            CloudFileCollection.sharedWithMe,
-          ],
-        CloudDriveProvider.google => const [
-            CloudFileCollection.myFiles,
-            CloudFileCollection.sharedWithMe,
-            CloudFileCollection.sharedDrives,
-          ],
-        CloudDriveProvider.nextcloud => const [CloudFileCollection.myFiles],
-      };
+    CloudDriveProvider.microsoft => const [
+      CloudFileCollection.myFiles,
+      CloudFileCollection.sharedWithMe,
+      CloudFileCollection.sharePointSites,
+    ],
+    CloudDriveProvider.google => const [
+      CloudFileCollection.myFiles,
+      CloudFileCollection.sharedWithMe,
+      CloudFileCollection.sharedDrives,
+    ],
+    CloudDriveProvider.nextcloud => const [CloudFileCollection.myFiles],
+  };
 
   @override
-  List<Object?> get props => [accountId, email, provider, hasReadAccess];
+  List<Object?> get props => [
+    accountId,
+    email,
+    provider,
+    hasReadAccess,
+    hasSitesAccess,
+  ];
 }
 
 /// Who can open a linked [CloudFile], as far as the provider will say.

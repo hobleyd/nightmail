@@ -76,6 +76,34 @@ void main() {
     });
   });
 
+  group('Microsoft SharePoint sites', () {
+    test('Sites.Read.All is never asked for when signing an account in', () {
+      expect(MicrosoftAuthService.baseScopes,
+          isNot(contains(MicrosoftAuthService.sitesReadScope)));
+    });
+
+    test('reads the grant off whole tokens, not a prefix of ReadWrite', () {
+      expect(MicrosoftAuthService.grantsSitesRead('openid Sites.Read.All'),
+          isTrue);
+      expect(
+          MicrosoftAuthService.grantsSitesRead(
+              'https://graph.microsoft.com/Sites.Read.All'),
+          isTrue);
+      expect(MicrosoftAuthService.grantsSitesRead('Sites.ReadWrite.All'),
+          isFalse);
+      expect(MicrosoftAuthService.grantsSitesRead(null), isFalse);
+    });
+
+    test('a refresh keeps the sites grant only when the token proves it', () {
+      expect(
+          _microsoft().refreshScopesFor(
+              _token('openid Files.Read.All Sites.Read.All')),
+          contains(MicrosoftAuthService.sitesReadScope));
+      expect(_microsoft().refreshScopesFor(_token('openid Files.Read.All')),
+          isNot(contains(MicrosoftAuthService.sitesReadScope)));
+    });
+  });
+
   group('Google', () {
     test('only full drive grants sharing', () {
       expect(

@@ -141,6 +141,7 @@ String _collectionLabel(CloudFileCollection collection) =>
       CloudFileCollection.myFiles => 'My files',
       CloudFileCollection.sharedWithMe => 'Shared with me',
       CloudFileCollection.sharedDrives => 'Shared drives',
+      CloudFileCollection.sharePointSites => 'SharePoint sites',
     };
 
 IconData _collectionIcon(CloudFileCollection collection) =>
@@ -148,6 +149,7 @@ IconData _collectionIcon(CloudFileCollection collection) =>
       CloudFileCollection.myFiles => Icons.folder_outlined,
       CloudFileCollection.sharedWithMe => Icons.folder_shared_outlined,
       CloudFileCollection.sharedDrives => Icons.storage_outlined,
+      CloudFileCollection.sharePointSites => Icons.business_outlined,
     };
 
 class _Header extends StatelessWidget {
@@ -424,6 +426,30 @@ class _FileArea extends StatelessWidget {
       );
     }
 
+    if (source != null &&
+        source.provider == CloudDriveProvider.microsoft &&
+        !source.hasSitesAccess &&
+        state.collection == CloudFileCollection.sharePointSites &&
+        !state.searching) {
+      return _Message(
+        icon: Icons.lock_outline,
+        text: 'To list the SharePoint sites ${source.email} can reach, '
+            'NightMail needs read-only access to them (Sites.Read.All). You '
+            'will be asked to sign in once. Searching above already finds '
+            'files on SharePoint without it.',
+        error: state.error,
+        action: state.granting
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : FilledButton(
+                onPressed: cubit.grantSitesAccess,
+                child: const Text('Grant access'),
+              ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -599,7 +625,13 @@ class _FileRow extends StatelessWidget {
   }
 
   static IconData _iconFor(CloudFile file) {
-    if (file.isFolder) return Icons.folder;
+    if (file.isFolder) {
+      return switch (file.kind) {
+        CloudFolderKind.site => Icons.business_outlined,
+        CloudFolderKind.library => Icons.library_books_outlined,
+        CloudFolderKind.item => Icons.folder,
+      };
+    }
     final type = file.mimeType ?? '';
     final name = file.name.toLowerCase();
     if (type.contains('spreadsheet') || name.endsWith('.xlsx') ||

@@ -142,6 +142,122 @@ void main() {
       expect(adapter.seen.single.path, '/drives/b!d/items/F1/children');
     });
 
+    group('SharePoint sites', () {
+      test('lists followed sites first, then the rest search finds, once each',
+          () async {
+        final (ds, adapter) = _graph((o) => switch (o.path) {
+              '/me/followedSites' => _json({
+                  'value': [
+                    {'id': 'h,2,2', 'displayName': 'Woodgate', 'webUrl': 'w'},
+                  ],
+                }),
+              '/sites' => _json({
+                  'value': [
+                    {'id': 'h,3,3', 'displayName': 'Archive'},
+                    {'id': 'h,2,2', 'displayName': 'Woodgate'},
+                    {'id': 'h,1,1', 'name': 'alpha'},
+                  ],
+                }),
+              _ => _json({}, status: 404),
+            });
+        final sites =
+            await ds.listFiles(collection: CloudFileCollection.sharePointSites);
+        expect(sites.map((s) => s.name), ['Woodgate', 'alpha', 'Archive']);
+        expect(sites.every((s) => s.kind == CloudFolderKind.site && s.isFolder),
+            isTrue);
+        expect(adapter.seen.last.queryParameters['search'], '*');
+      });
+
+      test('one of the two site lists failing still lists the other',
+          () async {
+        final (ds, _) = _graph((o) => o.path == '/sites'
+            ? _json({'error': {}}, status: 403)
+            : _json({
+                'value': [
+                  {'id': 'h,2,2', 'displayName': 'Woodgate'},
+                ],
+              }));
+        final sites =
+            await ds.listFiles(collection: CloudFileCollection.sharePointSites);
+        expect(sites.single.name, 'Woodgate');
+      });
+
+      test('both failing is an error', () async {
+        final (ds, _) = _graph((_) => _json({'error': {}}, status: 403));
+        expect(
+            ds.listFiles(collection: CloudFileCollection.sharePointSites),
+            throwsA(anything));
+      });
+
+      test('a NightMail Server has no SharePoint view', () async {
+        final (ds, adapter) = _graph((_) => _json({'value': []}),
+            provider: CloudDriveProvider.nextcloud);
+        expect(
+            await ds.listFiles(collection: CloudFileCollection.sharePointSites),
+            isEmpty);
+        expect(adapter.seen, isEmpty);
+      });
+
+      test('opening a site lists its subsites, then its libraries', () async {
+        final (ds, adapter) = _graph((o) => switch (o.path) {
+              '/sites/h,2,2/drives' => _json({
+                  'value': [
+                    {'id': 'b!docs', 'name': 'Documents', 'webUrl': 'd'},
+                  ],
+                }),
+              '/sites/h,2,2/sites' => _json({
+                  'value': [
+                    {'id': 'h,2,9', 'displayName': 'Projects'},
+                  ],
+                }),
+              _ => _json({}, status: 404),
+            });
+        final items = await ds.listFiles(
+            collection: CloudFileCollection.sharePointSites,
+            folder: const CloudFile(
+                accountId: 'acc',
+                provider: CloudDriveProvider.microsoft,
+                id: 'h,2,2',
+                name: 'Woodgate',
+                isFolder: true,
+                kind: CloudFolderKind.site));
+        expect(items.map((i) => (i.name, i.kind)), [
+          ('Projects', CloudFolderKind.site),
+          ('Documents', CloudFolderKind.library),
+        ]);
+        expect(items.last.driveId, 'b!docs');
+        expect(adapter.seen.map((o) => o.path),
+            containsAll(['/sites/h,2,2/drives', '/sites/h,2,2/sites']));
+      });
+
+      test('opening a library lists its root, and its folders by drive',
+          () async {
+        final (ds, adapter) = _graph((_) => _json({
+              'value': [
+                {
+                  'id': 'F1',
+                  'name': 'Plans',
+                  'folder': {},
+                  'parentReference': {'driveId': 'b!docs'},
+                },
+              ],
+            }));
+        final items = await ds.listFiles(
+            collection: CloudFileCollection.sharePointSites,
+            folder: const CloudFile(
+                accountId: 'acc',
+                provider: CloudDriveProvider.microsoft,
+                id: 'b!docs',
+                driveId: 'b!docs',
+                name: 'Documents',
+                isFolder: true,
+                kind: CloudFolderKind.library));
+        expect(adapter.seen.single.path, '/drives/b!docs/root/children');
+        await ds.listFiles(folder: items.single);
+        expect(adapter.seen.last.path, '/drives/b!docs/items/F1/children');
+      });
+    });
+
     test('a next link on another host is never followed', () async {
       final (ds, adapter) = _graph((_) => _json({
             'value': [

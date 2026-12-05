@@ -17,6 +17,7 @@ The app provides a desktop based three-pane layout (folders, message list, readi
 - HTML and plain text rendering
 - Attachment download and upload
 - The compose paperclip is a menu: Attach from Computer, Attach from Cloud, or Link from Cloud — browse OneDrive/SharePoint, a NightMail Server's files or Google Drive (folders, search, several files at once); attached Google Docs, Sheets and Slides go as Office files
+- The cloud picker browses a Microsoft 365 account's SharePoint sites: followed sites first, then every site it can reach, into their subsites, document libraries and folders (site access is asked for once, the first time you open it)
 - A message linking a cloud file checks at Send that every recipient can open it, and offers to share it with those who can't (view-only) or send anyway
 - Move messages between folders
 - Mark as read/unread
@@ -339,6 +340,7 @@ NightMail connects to Microsoft 365 via the Microsoft Graph API using OAuth 2.0 
    | `Tasks.ReadWrite` | Read and write Microsoft To Do |
    | `People.Read` | Organisation contact suggestions |
    | `Files.Read.All` | Preview a linked SharePoint/OneDrive document (optional — asked for separately, the first time you open one) |
+   | `Sites.Read.All` | Browse SharePoint sites from the compose cloud picker (optional — asked for separately, the first time you open that view) |
    | `MailboxSettings.ReadWrite` | Set an out-of-office reply (optional — asked for separately, the first time you save one) |
    | `offline_access` | Refresh tokens (required) |
 

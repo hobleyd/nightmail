@@ -1,0 +1,491 @@
+{
+  "schemaVersion": 1,
+  "format": "desktop_updater.release_notes.v1",
+  "version": "2.5.0",
+  "sections": [
+    {
+      "type": "features",
+      "title": "New features",
+      "items": [
+        {
+          "body": "browse SharePoint sites from the cloud picker",
+          "title": "cloud"
+        }
+      ]
+    }
+  ],
+  "previous": [
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.19",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "add and remove people in group chats and channels",
+              "title": "chat"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a table wider than the bubble shows a scrollbar to drag",
+              "title": "chat"
+            },
+            {
+              "body": "Google and Teams channel rows preview the last message or reply",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.17",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "New Email, Reply and Forward open a compose screen in a browser",
+              "title": "web"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.16",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "a mailto link in a chat message composes in NightMail",
+              "title": "chat"
+            },
+            {
+              "body": "a rule between who reacted and what a tap does",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.14",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "hovering a Google Chat reaction names who gave it too",
+              "title": "chat"
+            },
+            {
+              "body": "hovering a reaction names who gave it",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.13",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "keep a deleted message in Trash when the reading pane deletes it",
+              "title": "mail"
+            },
+            {
+              "body": "a deleted message shows in Trash at once, like a moved one",
+              "title": "mail"
+            },
+            {
+              "body": "only an uploaded Slack file opens; a canvas or post stays a name",
+              "title": "chat"
+            },
+            {
+              "body": "a file sent in Slack opens and saves instead of being a dead name",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.12",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "someone found in the pane's search opens ready to type to",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.11",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a call that fails says so instead of doing nothing",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.10",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a Slack thread reply's notification shows the reply",
+              "title": "chat"
+            },
+            {
+              "body": "re-fetch messages cached before the video player",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.9",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "stream Slack and Google videos instead of downloading them",
+              "title": "chat"
+            },
+            {
+              "body": "play Slack, Teams and Google chat videos in NightMail",
+              "title": "chat"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "show who a forwarded Slack message is from",
+              "title": "chat"
+            },
+            {
+              "body": "Teams video consent runs in the main window; video previews",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.8",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a tapped picture opens full size, or fitted to the window",
+              "title": "chat"
+            },
+            {
+              "body": "dialogs over a message take clicks again",
+              "title": "web"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.7",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "a Slack video shows its poster; tapping plays it in Slack",
+              "title": "chat"
+            },
+            {
+              "body": "phones check chat in the background, as they do mail",
+              "title": "chat"
+            },
+            {
+              "body": "notify on new chat messages, with per-chat mute",
+              "title": "chat"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "no banner for the chat open in the chat window; no flood on returning",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.6",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a thread opens scrolled to its newest reply",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.5",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "the format painter restyles list numbers and fonts",
+              "title": "compose"
+            },
+            {
+              "body": "assistant replies can be selected and copied",
+              "title": "ai"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.4",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "rename Slack group DMs",
+              "title": "chat"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a row previews the last message sent or received",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.3",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "Run now honours every Gmail filter operator",
+              "title": "rules"
+            },
+            {
+              "body": "an unread chat opens at its first new message",
+              "title": "chat"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a Gmail run re-checks the folder after its search",
+              "title": "rules"
+            },
+            {
+              "body": "Run now matches a Gmail filter's \"a OR b\" senders",
+              "title": "rules"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.2",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a series cut short today drops Accept/Decline at once",
+              "title": "calendar"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.1",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a message opened from a notification or link is marked read",
+              "title": "mail"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.0",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "folders keep their whole cache and can be kept fully offline",
+              "title": "mail"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.3.0",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "drop a file on a conversation to send it at once",
+              "title": "chat"
+            },
+            {
+              "body": "a chat read in the pane lingers 45 s below the unread ones",
+              "title": "chat"
+            },
+            {
+              "body": "run a saved rule on the current folder from Settings > Rules",
+              "title": "rules"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "dropped files survive slow uploads and are named when skipped",
+              "title": "chat"
+            },
+            {
+              "body": "show Slack table blocks instead of the 'interactive elements' fallback",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.2.1",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "Add Account offers Microsoft 365 and Gmail again",
+              "title": "web"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

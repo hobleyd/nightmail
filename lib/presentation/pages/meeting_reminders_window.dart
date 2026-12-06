@@ -177,7 +177,7 @@ class _MeetingRemindersPageState extends State<_MeetingRemindersPage> {
   }
 
   /// Joins as the calendar's Join pill does, then closes the window: the
-  /// joined meeting is silenced and the rest dismissed, as Dismiss All would.
+  /// joined meeting is silenced and the rest snoozed, as Snooze All would.
   void _join(MeetingReminderRow row) {
     final url = row.onlineMeetingUrl;
     if (url != null) unawaited(launchMeetingJoinUrl(url));

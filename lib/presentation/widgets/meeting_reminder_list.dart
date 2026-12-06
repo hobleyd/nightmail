@@ -90,7 +90,7 @@ class MeetingReminderList extends StatelessWidget {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: Text(
-              rows.length == 1 ? 'Dismiss' : 'Dismiss All',
+              rows.length == 1 ? 'Snooze' : 'Snooze All',
               style: const TextStyle(fontSize: 13),
             ),
           ),

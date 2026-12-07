@@ -612,10 +612,14 @@ function _caretElement() {
 }
 
 // True when the caret sits inside a list item, which is what decides whether
-// Tab nests the item or inserts an indent of spaces.
+// Tab nests the item or inserts an indent of spaces. A list inside a table
+// cell counts; a table inside a list item does not — the innermost wins.
 function _caretInListItem() {
   const node = _caretElement();
-  return !!(node && node.closest('li'));
+  const li = node && node.closest('li');
+  if (!li) return false;
+  const cell = node.closest('td,th');
+  return !cell || cell.contains(li);
 }
 
 // Makes a <select> display [value] even when it isn't one of the ship-time
@@ -1531,6 +1535,60 @@ function _placeCaretIn(cell) {
   const sel = window.getSelection();
   sel.removeAllRanges();
   sel.addRange(range);
+}
+
+// Tab in a cell of the user's own table: the next cell along the row, then the
+// first cell of the next row. Tab in the last cell leaves the table for the
+// start of whatever follows it — a blank line is made when nothing does, or
+// when the next thing is the quoted original, so the caret never lands in
+// someone else's message. Shift+Tab goes back a cell and stops at the first.
+// Cells are taken in document order, which is reading order even with a
+// colspan or rowspan; `table.rows` excludes a nested table's rows. Returns
+// false when the caret is not in such a cell, so Tab keeps its other meanings.
+function _tabThroughTable(backward) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return false;
+  const cell = _tableCellOf(sel.getRangeAt(0).startContainer);
+  const table = cell && cell.closest('table');
+  if (!table || !_isEditableTable(table)) return false;
+  const cells = [];
+  Array.from(table.rows).forEach(function(tr) {
+    Array.from(tr.cells).forEach(function(c) { cells.push(c); });
+  });
+  const i = cells.indexOf(cell);
+  if (i < 0) return false;
+  if (backward) {
+    if (i > 0) _placeCaretIn(cells[i - 1]);
+    return true;
+  }
+  if (i < cells.length - 1) {
+    _placeCaretIn(cells[i + 1]);
+    return true;
+  }
+  let n = table;
+  while (n !== editor && !n.nextSibling) n = n.parentNode;
+  let next = n === editor ? null : n.nextSibling;
+  while (next && next.nodeType === Node.TEXT_NODE && !next.textContent.trim()) {
+    next = next.nextSibling;
+  }
+  const boundary = _quoteBoundary();
+  if (!next || (boundary && (next === boundary || next.contains(boundary))) ||
+      (next.nodeType === Node.ELEMENT_NODE && next.tagName === 'HR')) {
+    const line = document.createElement('div');
+    line.appendChild(document.createElement('br'));
+    (next ? next.parentNode : editor).insertBefore(line, next);
+    next = line;
+    scheduleChange();
+  }
+  editor.focus();
+  const range = document.createRange();
+  if (next.nodeType === Node.TEXT_NODE) range.setStart(next, 0);
+  else if (next.nodeName === 'BR') range.setStartBefore(next);
+  else range.selectNodeContents(next);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  return true;
 }
 
 // The first cell of row [r] that starts at or after column [c], for inserting
@@ -2814,6 +2872,9 @@ editor.addEventListener('keydown', function(e) {
       fmt(e.shiftKey ? 'outdent' : 'indent');
       return;
     }
+    // In a cell of one of the user's tables, Tab and Shift+Tab move between
+    // cells, as in every word processor.
+    if (_tabThroughTable(e.shiftKey)) return;
     if (e.shiftKey) return;
     document.execCommand('insertHTML', false, '    ');
     scheduleChange();

@@ -530,6 +530,15 @@ it is under "Tables" in `assets/editor/editor.html`.
   caret's `<div>`, and Cmd+Z did not restore the old table, so it was not
   used.
 - **Resizing is mouse-only.** On a touchscreen the same drag is a scroll.
+- **Tab moves between cells** (`_tabThroughTable`): along the row, then to
+  the first cell of the next row, in document order so spans need no grid.
+  Tab in the last cell puts the caret at the start of whatever follows the
+  table; when nothing does, or what follows is the quote boundary or its
+  `<hr>`, it first adds a blank `<div><br></div>` so the caret never lands in
+  the quoted original. Shift+Tab goes back a cell and stops at the first. A
+  list inside a cell still nests on Tab (the innermost of `li`/cell wins), and
+  a quoted table keeps the four-space Tab. Measured in WKWebView with real
+  Tab `NSEvent`s.
 
 Verified in Chrome (real clicks, right-click, drag and keystrokes) and in a
 bare WKWebView driven by real `NSEvent` right-clicks and drags. WebView2,

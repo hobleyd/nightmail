@@ -80,6 +80,26 @@ void main() {
       expect(functionBody('tableCommand'), contains('_isEditableTable('));
     });
 
+    test('Tab moves between cells and out of the last one', () {
+      final tab = functionBody('_tabThroughTable');
+      expect(tab, contains('_isEditableTable(table)'),
+          reason: 'Tab in a quoted layout table keeps its usual meaning');
+      expect(tab, contains('Array.from(table.rows)'),
+          reason: 'document order is reading order across spans, and '
+              'table.rows leaves out a nested table');
+      expect(tab, contains('_quoteBoundary()'),
+          reason: 'leaving the last cell must not put the caret in the quote');
+      expect(tab, contains("createElement('div')"),
+          reason: 'a table that ends the body still needs a line to land on');
+      final keydown = editor.substring(editor.indexOf('if (_caretInListItem())'));
+      expect(keydown.substring(0, keydown.indexOf("insertHTML', false, '    '")),
+          contains('if (_tabThroughTable(e.shiftKey)) return;'),
+          reason: 'the cell check runs before the four-space indent');
+      final list = functionBody('_caretInListItem');
+      expect(list, contains('cell.contains(li)'),
+          reason: 'a list inside a cell still nests on Tab');
+    });
+
     test('every structural change reports the new body', () {
       expect(functionBody('tableCommand'), contains('scheduleChange()'));
       expect(functionBody('_onColumnResizeEnd'), contains('scheduleChange()'));

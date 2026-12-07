@@ -261,9 +261,20 @@ class SlackWorkspaces {
   }
 
   /// A usable token for [teamId], refreshed first when it is about to
-  /// expire. Throws [SlackReconnectException] when Slack has refused it.
+  /// expire. Throws [SlackReconnectException] when Slack has refused it, and
+  /// a [NetworkException] while the Keychain cannot be read: a Mac waking
+  /// from sleep answers -25308 for a while, and reading that as "no such
+  /// workspace" put the chat window's Reconnect prompt up ([all] swallows
+  /// the error, so this reads through [_read]).
   Future<String> accessToken(String teamId) async {
-    final w = await byTeam(teamId);
+    final List<SlackWorkspace> list;
+    try {
+      list = await _read();
+    } catch (e) {
+      debugPrint('[Slack] token unreadable for $teamId: $e');
+      throw NetworkException(message: 'The Keychain is locked');
+    }
+    final w = list.where((w) => w.teamId == teamId).firstOrNull;
     if (w == null || w.needsReconnect) {
       throw SlackReconnectException(w?.teamName ?? 'Slack');
     }

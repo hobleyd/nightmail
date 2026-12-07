@@ -1363,7 +1363,11 @@ than falling into an account lookup that answers null.
   `all()` then answers none, but every write of the list (`_put`, `remove`)
   reads through `_read()`, which throws: a write built on that empty list
   would keep only the workspace being written. A refresh that cannot be
-  stored still returns its new token for the call in hand.
+  stored still returns its new token for the call in hand. `accessToken`
+  reads through `_read()` too and answers a `NetworkException`: built on
+  `byTeam`'s empty answer it threw "Slack needs reconnecting" in the chat
+  window after every wake from sleep (the main window, whose list was
+  already empty, made no call).
 - **Slack's failures never touch the email accounts.** A refused token
   (`invalid_auth`, `token_revoked`, `missing_scope`, a dead refresh token…)
   sets `SlackWorkspace.needsReconnect` and throws `SlackReconnectException`

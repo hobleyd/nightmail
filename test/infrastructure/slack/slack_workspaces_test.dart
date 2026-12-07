@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightmail/core/error/exceptions.dart';
 import 'package:nightmail/data/datasources/remote/chat_remote_datasource.dart';
 import 'package:nightmail/data/repositories/chat_repository_impl.dart';
 import 'package:nightmail/domain/repositories/chat_repository.dart';
@@ -113,6 +114,16 @@ void main() {
     expect(await store().accessToken('T1'), 'xoxe.xoxp-new');
     expect(storage.values['slack_workspaces'], before,
         reason: 'not overwritten with T1 alone');
+  });
+
+  test('a locked Keychain is a transient error, never a reconnect', () async {
+    await save(workspace(refresh: null));
+    storage.failReadsFrom = 0;
+    await expectLater(
+        store().accessToken('T1'), throwsA(isA<NetworkException>()));
+    storage.failReadsFrom = null;
+    expect((await store().byTeam('T1'))!.needsReconnect, isFalse);
+    expect(await store().accessToken('T1'), 'xoxe.xoxp-old');
   });
 
   test('removing a workspace while the Keychain is locked removes nothing',

@@ -22,6 +22,7 @@ class ChatListState extends Equatable {
     this.searching = false,
     this.sortByName = false,
     this.unreadKnown = false,
+    this.unreadBySource = const {},
   });
 
   final String? accountId;
@@ -47,6 +48,13 @@ class ChatListState extends Equatable {
   /// window or this window's own poll. Until then "nothing unread" is not
   /// known, only nothing said.
   final bool unreadKnown;
+
+  /// How many conversations are unread in each system this window knows
+  /// about — the one shown, and every one the main window relays — for the
+  /// picker's dots, as the Chat pane's dropdown has them.
+  final Map<String, int> unreadBySource;
+
+  int unreadIn(String sourceId) => unreadBySource[sourceId] ?? 0;
 
   /// What a section collapsed to its unread conversations shows: those
   /// unread and the open one (opening one un-bolds it, and it would
@@ -129,6 +137,7 @@ class ChatListState extends Equatable {
     bool? searching,
     bool? sortByName,
     bool? unreadKnown,
+    Map<String, int>? unreadBySource,
   }) =>
       ChatListState(
         accountId: accountId ?? this.accountId,
@@ -143,6 +152,7 @@ class ChatListState extends Equatable {
         searching: searching ?? this.searching,
         sortByName: sortByName ?? this.sortByName,
         unreadKnown: unreadKnown ?? this.unreadKnown,
+        unreadBySource: unreadBySource ?? this.unreadBySource,
       );
 
   @override
@@ -159,6 +169,7 @@ class ChatListState extends Equatable {
         searching,
         sortByName,
         unreadKnown,
+        unreadBySource,
       ];
 }
 
@@ -268,7 +279,33 @@ class ChatListCubit extends Cubit<ChatListState> {
       return keys != null && !keys.containsKey(k.substring(i + 1));
     });
     _relayed = bySource;
-    _applyRelayed();
+    // Another system's count changes the picker even when the shown one's
+    // list does not.
+    if (!_applyRelayed() && !isClosed) emit(state);
+  }
+
+  /// Every emit carries [ChatListState.unreadBySource] worked out afresh, so
+  /// no path that changes the unread rows can leave the picker's dots behind.
+  @override
+  void emit(ChatListState state) =>
+      super.emit(state.copyWith(unreadBySource: _unreadCounts(state.accountId)));
+
+  /// The shown system's count is its bold rows ([_unread]: relayed or this
+  /// window's own poll); each other relayed system's is its list less what
+  /// was read here within [_readHereFor].
+  Map<String, int> _unreadCounts(String? shown) {
+    final now = _clock();
+    bool readHere(String id, String key) {
+      final at = _readHere['$id|$key'];
+      return at != null && now.difference(at) < _readHereFor;
+    }
+
+    return {
+      for (final MapEntry(key: id, value: keys) in _relayed.entries)
+        if (id != shown)
+          id: keys.keys.where((k) => !readHere(id, k)).length,
+      ?shown: _unread.length,
+    };
   }
 
   /// [_relayed] for the system shown, less what was read since; false when

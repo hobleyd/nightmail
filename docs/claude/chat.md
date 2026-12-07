@@ -41,7 +41,14 @@ when the account has one, then each workspace.
   sets `ChatUnreadCubit.choose` and the pane follows `ChatUnreadState.chosen`.
 - **The double-click** still opens the chat window, which starts on the
   active account's platform chat; Slack workspaces are further entries in
-  its picker (and where it starts when the account has no chat).
+  its picker (and where it starts when the account has no chat). The
+  picker carries the pane's dots too — each system its dot and count, the
+  closed picker a dot when another has unread — from
+  `ChatListState.unreadBySource`: the shown system's bold rows, every other
+  system's `ChatUnreadRelay` list less what was read here. The cubit's
+  `emit` override recomputes it on every emit, so no unread path can leave
+  the dots behind. An account the main window does not poll (not the
+  active one) has no count until it is shown.
 - **The pane's "Open chat window"** opens it on the pane's system and
   open conversation (`ChatWindowTarget`): in the creation arguments, or
   pushed to a window already open (`openTarget`, its

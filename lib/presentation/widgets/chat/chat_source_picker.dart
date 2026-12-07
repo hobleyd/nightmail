@@ -61,7 +61,7 @@ class ChatSourcePicker extends StatelessWidget {
           const SizedBox(width: 2),
           Icon(Icons.arrow_drop_down_rounded,
               size: touchIcon(20), color: c.textMuted),
-          if (elsewhere) const _Dot(),
+          if (elsewhere) const ChatUnreadDot(),
         ],
       ],
     );
@@ -133,7 +133,7 @@ class ChatSourceRow extends StatelessWidget {
         ],
         if (unread > 0) ...[
           const SizedBox(width: 10),
-          const _Dot(),
+          const ChatUnreadDot(),
           const SizedBox(width: 4),
           Text('$unread',
               style: TextStyle(fontSize: 12, color: c.textTertiary)),
@@ -143,8 +143,10 @@ class ChatSourceRow extends StatelessWidget {
   }
 }
 
-class _Dot extends StatelessWidget {
-  const _Dot();
+/// The red unread dot beside a chat system, in the Chat pane's dropdown and
+/// the chat window's picker.
+class ChatUnreadDot extends StatelessWidget {
+  const ChatUnreadDot({super.key});
 
   @override
   Widget build(BuildContext context) => Container(

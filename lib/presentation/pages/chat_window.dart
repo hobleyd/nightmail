@@ -22,6 +22,7 @@ import '../widgets/chat/chat_window_target.dart';
 import '../widgets/chat/chat_conversation_row.dart';
 import '../widgets/chat/chat_conversation_view.dart';
 import '../widgets/chat/chat_read_relay.dart';
+import '../widgets/chat/chat_source_picker.dart' show ChatUnreadDot;
 import '../widgets/chat/chat_unread_relay.dart';
 import '../../infrastructure/notifications/chat_notifier.dart';
 import '../widgets/chat/chat_mute_button.dart';
@@ -423,27 +424,70 @@ class _ConversationListState extends State<_ConversationList> {
           if (widget.accounts.length > 1)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: widget.accountId,
-                  isExpanded: true,
-                  isDense: true,
-                  dropdownColor: c.surfacePanel,
-                  style: TextStyle(fontSize: 13, color: c.textPrimary),
-                  items: [
-                    for (final a in widget.accounts)
-                      DropdownMenuItem(
-                        value: a.id,
-                        child: Text(a.label, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (id) {
-                    if (id != null && id != widget.accountId) {
-                      _search.clear();
-                      widget.onAccountChanged(id);
-                    }
-                  },
-                ),
+              // Each system with its unread dot and count, and a dot on the
+              // closed picker when one not on show has unread — as the Chat
+              // pane's dropdown ([ChatSourcePicker]).
+              child: BlocSelector<ChatListCubit, ChatListState,
+                  Map<String, int>>(
+                selector: (s) => s.unreadBySource,
+                builder: (context, unread) {
+                  int unreadIn(String id) => unread[id] ?? 0;
+                  final elsewhere = widget.accounts.any(
+                      (a) => a.id != widget.accountId && unreadIn(a.id) > 0);
+                  return DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: widget.accountId,
+                      isExpanded: true,
+                      isDense: true,
+                      dropdownColor: c.surfacePanel,
+                      style: TextStyle(fontSize: 13, color: c.textPrimary),
+                      selectedItemBuilder: (_) => [
+                        for (final a in widget.accounts)
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(a.label,
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                              if (elsewhere) ...[
+                                const SizedBox(width: 8),
+                                const ChatUnreadDot(),
+                              ],
+                            ],
+                          ),
+                      ],
+                      items: [
+                        for (final a in widget.accounts)
+                          DropdownMenuItem(
+                            value: a.id,
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(a.label,
+                                      overflow: TextOverflow.ellipsis),
+                                ),
+                                if (unreadIn(a.id) > 0) ...[
+                                  const SizedBox(width: 10),
+                                  const ChatUnreadDot(),
+                                  const SizedBox(width: 4),
+                                  Text('${unreadIn(a.id)}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: c.textTertiary)),
+                                ],
+                              ],
+                            ),
+                          ),
+                      ],
+                      onChanged: (id) {
+                        if (id != null && id != widget.accountId) {
+                          _search.clear();
+                          widget.onAccountChanged(id);
+                        }
+                      },
+                    ),
+                  );
+                },
               ),
             ),
           Padding(

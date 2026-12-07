@@ -186,6 +186,28 @@ void main() {
       expect(cubit.state.unreadKnown, isTrue);
     });
 
+    test('counts each system\'s unread for the picker, less reads here',
+        () async {
+      repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8)];
+      cubit.relayedUnread({
+        'slack:T1': {'a': null, 'b': null},
+        'acct': {'x': null},
+      });
+      expect(cubit.state.unreadBySource, {'slack:T1': 2, 'acct': 1},
+          reason: 'known before any system is shown');
+      await cubit.load('slack:T1');
+      await pumpEventQueue();
+      cubit.select('a');
+      expect(cubit.state.unreadIn('slack:T1'), 1);
+      expect(cubit.state.unreadIn('acct'), 1);
+      cubit.relayedUnread({
+        'slack:T1': {'b': null},
+        'acct': {'x': null, 'y': null},
+      });
+      expect(cubit.state.unreadIn('acct'), 2,
+          reason: 'another system\'s push reaches the picker');
+    });
+
     test('a push changes the bold rows at once', () async {
       repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8)];
       await cubit.load('slack:T1');

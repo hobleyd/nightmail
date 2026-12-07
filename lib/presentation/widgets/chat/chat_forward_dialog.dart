@@ -268,7 +268,8 @@ class _ChatForwardDialogState extends State<_ChatForwardDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: _sending || _target == null ? null : _send,
+          onPressed:
+              _sending || _target == null || _plan.isEmpty ? null : _send,
           child: _sending
               ? const SizedBox(
                   width: 14,

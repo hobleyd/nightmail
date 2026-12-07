@@ -33,6 +33,11 @@ class ForwardChatMessage
     final target = params.target;
     final m = params.message;
     final plan = ChatForwardPlan.of(m);
+    // Only a video, or only a card: a bare "Forwarded from" line says nothing.
+    if (plan.isEmpty) {
+      return const Left(UnsupportedFailure(
+          message: 'This message has nothing that can be forwarded.'));
+    }
     final sent = <ChatMessage>[];
     final skipped = <String>[...plan.left];
 
@@ -57,10 +62,11 @@ class ForwardChatMessage
         continue;
       }
       final info = sniffPicture(bytes);
+      final mimeType = info?.mimeType ?? item.mimeType ?? _octet;
       final file = ChatOutgoingFile(
         bytes: bytes,
-        mimeType: info?.mimeType ?? item.mimeType ?? _octet,
-        name: item.name,
+        mimeType: mimeType,
+        name: _named(item.name, mimeType),
         width: info?.width,
         height: info?.height,
       );
@@ -75,6 +81,21 @@ class ForwardChatMessage
   }
 
   static const _octet = 'application/octet-stream';
+
+  /// [name] with the picture's extension when it has none ("picture 1" →
+  /// "picture 1.png"), so the provider shows it as what it is.
+  static String _named(String name, String mimeType) {
+    final ext = switch (mimeType) {
+      'image/png' => 'png',
+      'image/jpeg' => 'jpg',
+      'image/gif' => 'gif',
+      _ => null,
+    };
+    if (ext == null || RegExp(r'\.[A-Za-z0-9]{2,5}$').hasMatch(name)) {
+      return name;
+    }
+    return '$name.$ext';
+  }
 
   /// What goes as the forward's text: [note] (when given), a blank line,
   /// then "Forwarded from {sender}, {when}:" over [words]. Plain text, the

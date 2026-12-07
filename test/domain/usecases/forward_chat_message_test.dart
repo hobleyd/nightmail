@@ -110,6 +110,25 @@ void main() {
       expect(done.notSent, ['b.png', 'doc.pdf']);
     });
 
+    test('nothing to carry sends nothing', () async {
+      final repo = _Repo();
+      final r = await ForwardChatMessage(repo)(ForwardChatMessageParams(
+          accountId: 'acct',
+          target: target,
+          message: msg('<video src="v" title="clip.mp4"></video>')));
+      expect(r.isLeft(), isTrue);
+      expect(repo.sent, isEmpty);
+    });
+
+    test('an unnamed picture gets its extension', () async {
+      final repo = _Repo()..images = {'https://p/1.png': png};
+      await ForwardChatMessage(repo)(ForwardChatMessageParams(
+          accountId: 'acct',
+          target: target,
+          message: msg('<img src="https://p/1.png" alt="image">')));
+      expect(repo.sent.last.$2!.name, 'picture 1.png');
+    });
+
     test('a refused text sends nothing more', () async {
       final repo = _Repo()
         ..images = {'https://p/1.png': png}

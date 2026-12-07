@@ -867,12 +867,13 @@ behind — the forward lands somewhere the user is not looking, so neither
 success nor failure goes to the open conversation's banner.
 
 - **Built from `sendMessage`, on every provider alike**
-  (`ForwardChatMessage`, `domain/usecases/forward_chat_message.dart`). None
-  documents a forward all three can do: Graph has no documented forward of a
-  chat message (`messageReference` is undocumented, as for quoted replies),
-  Google has none, and Slack's only one is posting a permalink to unfurl —
-  which would carry nothing across a private channel the recipient cannot
-  read. So a forward is a new message: the note, a blank line,
+  (`ForwardChatMessage`, `domain/usecases/forward_chat_message.dart`). No
+  forward of a Teams chat message turned up in Graph's reference (searched
+  December 2026: only mail and group posts have `/forward`;
+  `messageReference` is undocumented, as for quoted replies), and none was
+  looked for on Google or Slack — Slack's own forward looks like a posted
+  message link unfurling, which would depend on the recipient being able to
+  read the source; not checked. So a forward is a new message: the note, a blank line,
   "Forwarded from {sender}, {date}:" and the words; then each picture and
   file re-sent as a message of its own, as a drop sends them.
 - **Plain text, the same everywhere.** Graph sends text as typed, so a
@@ -892,8 +893,12 @@ success nor failure goes to the open conversation's banner.
   that cannot be fetched or sent is named in the result, not an error; a
   refused text stops the forward before any file goes.
 - **Not carried:** videos (the in-app player's source is not bytes NightMail
-  holds) and `attachmentNames` (cards, quoted replies) — named in the dialog
-  before sending.
+  holds) and everything in `attachmentNames` — on Teams and Google that is
+  **every file that is not a picture** (only Slack parses files into
+  `ChatFile`s with a fetchable `src`), plus cards and quoted replies. All
+  named in the dialog before sending. A message with nothing else (only a
+  video) offers Forward but the dialog's button stays off, and the use case
+  refuses an empty plan. An unnamed picture goes as "picture N.png".
 - **Same account only.** The targets are the conversations of the account
   (or Slack workspace) the message was read through; every repository call
   is account-scoped. A person with no chat yet is not offered — only an

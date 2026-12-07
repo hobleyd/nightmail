@@ -258,7 +258,7 @@ Google: the newest message the unread check already reads, remembered in
   thread reply after its mark stayed hidden until something else changed.
 - **Chats and Channels/Spaces show only unread** (and the open one, which
   `select` un-bolds under the click: `ChatListState.unreadOnly`) — and,
-  after 2.6.3, every one listed as unread or opened since the window loaded
+  since 2.6.4, every one listed as unread or opened since the window loaded
   the system (`keptKeys`, grown in `ChatListCubit.emit`, cleared by `load`):
   reading a channel there no longer takes it off the list. Only the pane's
   unread list lets read ones go (`readLinger`). That lasts until the

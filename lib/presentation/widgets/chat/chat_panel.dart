@@ -51,6 +51,33 @@ import '../../../core/platform/platform.dart';
 /// ([ChatPaneList]) — a chat clicked stays open across emails, a person not
 /// on the email until another email is selected; then the conversation's
 /// name ([MarqueeText]) and Rename; and the conversation.
+/// The Chat pane's list: the unread chats, newest first; below them those
+/// read in the last `ChatUnreadCubit.readLinger` (a follow-up is a click
+/// away) and the one the pane shows ([shown]), also newest first.
+@visibleForTesting
+List<ChatConversation> chatPaneRows({
+  required List<ChatConversation> unread,
+  required List<ChatConversation> recentlyRead,
+  ChatConversation? shown,
+}) {
+  int newestFirst(ChatConversation a, ChatConversation b) {
+    final at = a.lastActivity, bt = b.lastActivity;
+    if (at == null || bt == null) return at == null ? (bt == null ? 0 : 1) : -1;
+    return bt.compareTo(at);
+  }
+
+  final top = [...unread]..sort(newestFirst);
+  final read = <ChatConversation>[];
+  bool listed(ChatConversation c) =>
+      top.any((u) => u.key == c.key) || read.any((r) => r.key == c.key);
+  for (final r in recentlyRead) {
+    if (!listed(r)) read.add(r);
+  }
+  if (shown != null && !listed(shown)) read.add(shown);
+  read.sort(newestFirst);
+  return [...top, ...read];
+}
+
 class ChatPanel extends StatelessWidget {
   const ChatPanel({
     super.key,
@@ -338,12 +365,6 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
     unawaited(unread.refresh());
   }
 
-  static int _newestFirst(ChatConversation a, ChatConversation b) {
-    final at = a.lastActivity, bt = b.lastActivity;
-    if (at == null || bt == null) return at == null ? (bt == null ? 0 : 1) : -1;
-    return bt.compareTo(at);
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -401,25 +422,21 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
         candidates.where((p) => p.email == _chosen).firstOrNull ??
         candidates.firstOrNull;
 
-    // Unread first, newest first; below them the chats read in the last
-    // `readLinger` (a follow-up is a click away) and the held one, also
-    // newest first.
-    final unread = [
-      ...unreadState.unreadChats[chatId] ?? const <ChatConversation>[],
-    ]..sort(_newestFirst);
-    final read = <ChatConversation>[
-      for (final r in unreadState.recentlyRead[chatId] ??
-          const <ChatConversation>[])
-        if (!unread.any((u) => u.key == r.key)) r,
-    ];
-    if (chat != null &&
-        _held &&
-        !unread.any((u) => u.key == chat.key) &&
-        !read.any((r) => r.key == chat.key)) {
-      read.add(chat);
-    }
-    read.sort(_newestFirst);
-    final unreadChats = [...unread, ...read];
+    // What the conversation below shows, listed and highlighted however it
+    // was opened: a chat with someone on the email is no pick, and once its
+    // `readLinger` ran out it left the list while it — and a thread open in
+    // it — still filled the pane.
+    final open = context.select<ChatConversationCubit, ChatConversation?>(
+        (c) => c.state.accountId == chatId ? c.state.conversation : null);
+    final showsConversation = chat != null ||
+        picked != null ||
+        (person != null && !(everyone.isNotEmpty && colleagues == null));
+    final shown = chat ?? (showsConversation ? open : null);
+    final unreadChats = chatPaneRows(
+      unread: unreadState.unreadChats[chatId] ?? const [],
+      recentlyRead: unreadState.recentlyRead[chatId] ?? const [],
+      shown: shown,
+    );
     if (chatId != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _sync(chatId, person, chat);
@@ -554,7 +571,7 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
                             account: account,
                             people: candidates,
                             chats: unreadChats,
-                            selected: chat,
+                            selected: shown,
                             onPerson: (p) => setState(() {
                               _chat = null;
                               _held = false;

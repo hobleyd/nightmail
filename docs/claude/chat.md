@@ -267,6 +267,12 @@ Google: the newest message the unread check already reads, remembered in
   `recentlyRead`, not bold, not counted) **below** the unread ones, also
   newest first, so a follow-up is a click away — until 2.2.2 it vanished
   the moment it was marked. One unread again on a poll moves back up.
+  **Whatever the conversation below shows is listed too**, highlighted,
+  however it was opened (`chatPaneRows`, `shown`: the held pick, else the
+  `ChatConversationCubit`'s conversation on this system while the pane
+  shows it). A chat with someone on the email is no pick, so once its
+  linger ran out it left the list while it — and a thread open in it —
+  still filled the pane.
 - **An unread chat opens at its first new message**, under an accent
   "New" line, not at the newest. The unread poll keeps the read marker it
   already reads (`ChatConversation.readUpTo`: Graph

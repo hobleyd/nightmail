@@ -53,6 +53,11 @@ when the account has one, then each workspace.
   `emit` override recomputes it on every emit, so no unread path can leave
   the dots behind. An account the main window does not poll (not the
   active one) has no count until it is shown.
+  Switching systems remembers what each had open (`_openIn`, for the
+  window's lifetime) and reopens it on the way back (`_reopen`): from the
+  cache so it has its members, not as unread (its marker is as old as the
+  visit), and not if something else was opened while the cache was read
+  or the Chat pane's `ChatWindowTarget` brought a conversation of its own.
 - **The pane's "Open chat window"** opens it on the pane's system and
   open conversation (`ChatWindowTarget`): in the creation arguments, or
   pushed to a window already open (`openTarget`, its

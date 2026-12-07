@@ -242,7 +242,8 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
     }
     _target = null;
     if (_accountId != target.sourceId) {
-      setState(() => _switchTo(target.sourceId));
+      setState(() => _switchTo(target.sourceId,
+          restore: target.conversation == null));
     }
     if (target.conversation case final c?) {
       unawaited(_openTarget(target.sourceId, c));
@@ -257,11 +258,39 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
     _open(known.where((k) => k.key == c.key).firstOrNull ?? c);
   }
 
-  void _switchTo(String accountId) {
+  /// [c], last open in [sourceId], open again — unless something else was
+  /// opened while the cache was read. Not as unread: its marker is as old
+  /// as the visit, and the list's bold says whether anything came since.
+  Future<void> _reopen(String sourceId, ChatConversation c) async {
+    final known = await sl<ChatRepository>().cachedConversations(sourceId);
+    if (!mounted || _accountId != sourceId) return;
+    if (context.read<ChatConversationCubit>().state.conversation != null) {
+      return;
+    }
+    _open((known.where((k) => k.key == c.key).firstOrNull ?? c)
+        .copyWith(unread: false));
+  }
+
+  /// The conversation each system last had open here, so switching to
+  /// another system and back reopens it. For the window's lifetime.
+  final _openIn = <String, ChatConversation>{};
+
+  /// Shows [accountId]'s list and, with [restore], reopens what it last had
+  /// open here — not when the Chat pane asked for a conversation of its own.
+  void _switchTo(String accountId, {bool restore = true}) {
+    final conversation = context.read<ChatConversationCubit>();
+    final leaving = _accountId;
+    if (leaving != null &&
+        conversation.state.accountId == leaving &&
+        conversation.state.conversation != null) {
+      _openIn[leaving] = conversation.state.conversation!;
+    }
     _accountId = accountId;
-    context.read<ChatConversationCubit>().clear();
+    conversation.clear();
     unawaited(context.read<ChatListCubit>().load(accountId));
-    unawaited(context.read<ChatConversationCubit>().checkAccess(accountId));
+    unawaited(conversation.checkAccess(accountId));
+    final previous = restore ? _openIn[accountId] : null;
+    if (previous != null) unawaited(_reopen(accountId, previous));
   }
 
   void _open(ChatConversation c) {

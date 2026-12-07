@@ -39,6 +39,7 @@ The app provides a desktop based three-pane layout (folders, message list, readi
 - Keyboard shortcuts for bold, italic, underline, strikethrough, lists, indent and link in the compose editor, under Cmd on macOS and Ctrl elsewhere; Tab and Shift+Tab nest and un-nest a list item
 - Markdown-style formatting as you type in the compose editor: "- " starts a bullet list and "1. " a numbered one, and a word wrapped in *asterisks*, _underscores_ or ~tildes~ becomes bold, italic or struck through when the closing marker is typed, with one undo giving back the literal text
 - Tables in the compose editor: insert from the toolbar, right-click a cell to insert or delete rows and columns, and drag a column border to resize; rows grow to fit their text
+- Tab and Shift-Tab move between compose table cells; Tab in the last cell moves out of the table
 - Select and copy message text (subject, sender, recipients, date, body) with standard platform shortcuts (Cmd/Ctrl+C)
 - URLs typed as plain text in a message become clickable links, with a hover preview and a copy-link button
 - The sender's address is clickable to compose a reply, with a copy button on hover
@@ -190,6 +191,7 @@ Settings → Accounts.
 - The top of the Chat pane lists your unread chats and channels, newest first; click one to read it below
 - Drag the divider under the Chat pane's unread list to give it or the conversation more room; the split is remembered
 - Search from the Chat pane's dropdown to message anyone in your address book you can chat with, or any chat or channel, by name
+- The chat window finds people, chats and channels the same way, with message search in the conversation's title bar
 - Edit your own chat messages on Teams, NightMail Server, Google Chat and Slack
 - Open the chat window straight onto the conversation in the Chat pane
 - React to anyone's chat message with an emoji on Teams (chats and channels), NightMail Server, Google Chat and Slack, or tap an existing reaction to add yours

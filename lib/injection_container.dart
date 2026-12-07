@@ -36,6 +36,7 @@ import 'data/repositories/email_repository_impl.dart';
 import 'data/repositories/mail_rules_repository_impl.dart';
 import 'data/datasources/local/mail_rule_store.dart';
 import 'infrastructure/rules/local_mail_rule_runner.dart';
+import 'infrastructure/spam/junk_screener.dart';
 import 'infrastructure/migration/mail_rule_migrator.dart';
 import 'data/repositories/out_of_office_repository_impl.dart';
 import 'data/repositories/sender_repository_impl.dart';
@@ -404,6 +405,17 @@ Future<void> configureDependencies() async {
               .any((job) => job.targetAccountId == accountId),
     ),
   );
+  sl.registerLazySingleton(
+    () => JunkScreener(
+      store: sl<MailRuleStore>(),
+      spamFilter: sl<SpamFilterRepository>(),
+      aiSettings: sl<AiSettingsRepository>(),
+      aiInference: sl<AiInferenceRepository>(),
+      isMigrationTarget: (accountId) async =>
+          (await sl<MigrationLocalDatasource>().getResumableJobs())
+              .any((job) => job.targetAccountId == accountId),
+    ),
+  );
   sl.registerLazySingleton<MailRulesRepository>(
     () => MailRulesRepositoryImpl(
       accountManager: sl<AccountManager>(),
@@ -661,6 +673,7 @@ Future<void> configureDependencies() async {
       recentMutations: sl<RecentMutationStore>(),
       spamDbSyncService: sl<SpamDbSyncService>(),
       localRuleRunner: sl<LocalMailRuleRunner>(),
+      junkScreener: sl<JunkScreener>(),
       changeStreams: sl<ChangeStreamService>(),
     ),
   );

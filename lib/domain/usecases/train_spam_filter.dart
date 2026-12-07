@@ -6,19 +6,44 @@ class TrainSpamFilter {
   final SpamFilterRepository _repository;
 
   Future<void> call(TrainSpamFilterParams params) {
-    return params.isSpam
-        ? _repository.trainSpam(params.accountId, params.emails)
-        : _repository.trainHam(params.accountId, params.emails);
+    return switch (params.source) {
+      SpamTrainingSource.reportedSpam =>
+        _repository.trainSpam(params.accountId, params.emails),
+      SpamTrainingSource.reportedHam =>
+        _repository.trainHam(params.accountId, params.emails),
+      SpamTrainingSource.listing =>
+        _repository.learnFromListing(params.accountId, params.emails),
+    };
   }
 }
 
+/// Where a training signal came from.
+enum SpamTrainingSource {
+  /// The user reported the messages as junk or phishing.
+  reportedSpam,
+
+  /// The user marked the messages Not Junk.
+  reportedHam,
+
+  /// The messages were listed in a folder; each is learnt by the folder it
+  /// is in (`SpamFilterRepository.learnFromListing`).
+  listing,
+}
+
 class TrainSpamFilterParams {
-  const TrainSpamFilterParams({
+  TrainSpamFilterParams({
     required this.accountId,
     required this.emails,
-    required this.isSpam,
-  });
+    required bool isSpam,
+  }) : source =
+            isSpam ? SpamTrainingSource.reportedSpam : SpamTrainingSource.reportedHam;
+
+  const TrainSpamFilterParams.fromListing({
+    required this.accountId,
+    required this.emails,
+  }) : source = SpamTrainingSource.listing;
+
   final String accountId;
   final List<Email> emails;
-  final bool isSpam;
+  final SpamTrainingSource source;
 }

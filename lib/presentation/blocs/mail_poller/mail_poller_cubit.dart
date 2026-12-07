@@ -31,6 +31,7 @@ import '../../../infrastructure/network/connectivity_service.dart';
 import '../../../infrastructure/notifications/notification_service.dart';
 import '../../../data/datasources/remote/local_rule_mailbox.dart';
 import '../../../infrastructure/rules/local_mail_rule_runner.dart';
+import '../../../infrastructure/spam/junk_screener.dart';
 import '../../../infrastructure/sync/body_prefetch_service.dart';
 import '../../../infrastructure/sync/change_stream_service.dart';
 import '../../../infrastructure/sync/imap_connection_gate.dart';
@@ -59,6 +60,7 @@ class MailPollerCubit extends Cubit<MailPollerState> with WidgetsBindingObserver
     required this._recentMutations,
     required this._spamDbSyncService,
     this._localRuleRunner,
+    this._junkScreener,
     this._changeStreams,
     this._recentChangeTtl = const Duration(seconds: 30),
     this._now = DateTime.now,
@@ -89,6 +91,10 @@ class MailPollerCubit extends Cubit<MailPollerState> with WidgetsBindingObserver
   /// Runs IMAP accounts' rules, which NightMail keeps itself. Optional only
   /// so tests that are not about rules need not build one.
   final LocalMailRuleRunner? _localRuleRunner;
+
+  /// Moves new IMAP Inbox mail the spam filter (or the Triage model) is sure
+  /// of to Junk. Runs after the rules. Optional for the same reason.
+  final JunkScreener? _junkScreener;
 
   /// NightMail Server change streams (nightware ADR 0007): a `mail` signal
   /// polls at once instead of at the next tick. Null in tests that do not
@@ -743,6 +749,24 @@ class MailPollerCubit extends Cubit<MailPollerState> with WidgetsBindingObserver
                 // Never the cycle's failure: the Inbox still has to be
                 // polled, and the next cycle tries the rules again.
                 debugPrint('[MailRules] ${account.id}: run failed: $e');
+              }
+            }
+
+            // After the rules, so they get first pick; same gate, same
+            // main-window-only reason. See JunkScreener.
+            final screener = _junkScreener;
+            if (screener != null &&
+                AppWindow.isMain &&
+                account is ImapAccount &&
+                mailbox is JunkScreenMailbox) {
+              try {
+                final result = await _imapConnectionGate.runExclusive(
+                  account.id,
+                  () => screener.run(account, mailbox as JunkScreenMailbox),
+                );
+                if (result.changedInbox) rulesChangedInbox = true;
+              } catch (e) {
+                debugPrint('[JunkScreen] ${account.id}: run failed: $e');
               }
             }
 

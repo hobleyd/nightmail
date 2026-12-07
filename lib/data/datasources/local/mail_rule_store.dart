@@ -86,6 +86,21 @@ class MailRuleStore {
     if (await file.exists()) await file.delete();
   }
 
+  static const _junkScreenPrefix = 'junk_screen_progress_';
+
+  /// How far `JunkScreener` has got through the Inbox — the same shape and
+  /// rules as the rules' own progress, in a file of its own so neither run
+  /// can move the other's mark.
+  Future<MailRuleProgress?> loadJunkScreenProgress(String accountId) async =>
+      MailRuleProgress.fromJson(
+        await _read('$_junkScreenPrefix${_safe(accountId)}.json'),
+      );
+
+  Future<void> saveJunkScreenProgress(
+    String accountId,
+    MailRuleProgress progress,
+  ) => _write('$_junkScreenPrefix${_safe(accountId)}.json', progress.toJson());
+
   static const _migrationPrefix = 'mail_rule_migration_';
 
   /// What copying rules from one account to another last came to, keyed by

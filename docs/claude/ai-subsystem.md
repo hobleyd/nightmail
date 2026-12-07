@@ -109,10 +109,10 @@ and the repository use: the inference repository fails closed *before* the
 factory for a mismatched request, and the settings page's Features table only
 offers each provider to the rows it can serve — Compose (and the folder agent,
 which reuses Compose's route) lists chat providers; Triage lists decision
-providers. Triage has no consumer yet: its route is persisted under
-`capability_routing.triage` for the upcoming triage use case, and the only
-caller of `decide` today is the "Test decision" probe in a System One
-provider's tile.
+providers. The Triage route (`capability_routing.triage`) is read by
+Commitments ([commitments.md](commitments.md)) and by the IMAP Junk Screener
+([imap-spam.md](imap-spam.md)); the "Test decision" probe in a System One
+provider's tile also calls `decide`.
 
 models.dev catalogs text APIs only, so `AiCatalogMapper` synthesizes two
 entries the way it does the local `ollama` one:

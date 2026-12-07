@@ -4,7 +4,7 @@ import 'dart:io' show SocketException, TlsException;
 import 'dart:typed_data';
 
 import 'package:enough_mail/enough_mail.dart';
-import 'package:flutter/foundation.dart' show compute, visibleForTesting;
+import 'package:flutter/foundation.dart' show compute, debugPrint, visibleForTesting;
 
 import '../../../core/utils/mail_address_format.dart';
 import '../../../core/error/exceptions.dart';
@@ -31,7 +31,7 @@ const _spamDbFolderName = 'SPAMDB';
 const _spamDbVersionHeader = 'X-NightMail-SpamDb-Version';
 
 class ImapDatasourceImpl
-    implements EmailRemoteDatasource, SpamDbSyncDatasource, LocalRuleMailbox {
+    implements EmailRemoteDatasource, SpamDbSyncDatasource, JunkScreenMailbox {
   ImapDatasourceImpl({
     required this._account,
     required this._credentialStorage,
@@ -2099,6 +2099,7 @@ class ImapDatasourceImpl
       }
       await _selectMailboxPath(client, mailboxPath);
       final sequence = MessageSequence.fromId(uid, isUid: true);
+      await _tagJunkVerdict(client, sequence, junk: true);
       await client.uidCopy(sequence, targetMailboxPath: junkPath);
       await client.uidStore(
         sequence,
@@ -2134,6 +2135,7 @@ class ImapDatasourceImpl
       final client = await _getConnectedClient();
       await _selectMailboxPath(client, mailboxPath);
       final sequence = MessageSequence.fromId(uid, isUid: true);
+      await _tagJunkVerdict(client, sequence, junk: false);
       await client.uidCopy(sequence, targetMailboxPath: 'INBOX');
       await client.uidStore(
         sequence,
@@ -2146,6 +2148,33 @@ class ImapDatasourceImpl
       rethrow;
     } on ImapException catch (e) {
       throw ServerException(message: e.message ?? 'IMAP error');
+    }
+  }
+
+  /// Stores the registered junk keywords (RFC 5788: `$Junk` / `$NotJunk`) on
+  /// the message *before* it is copied, so the copy carries them. Servers
+  /// with learning spam filters (Dovecot's imapsieve setups, Fastmail, Stalwart)
+  /// train on these; without them a move is the server's only hint, and plain
+  /// IMAP has no "report spam" command. Best-effort: a server that keeps no
+  /// keywords answers NO, and the move still has to happen.
+  Future<void> _tagJunkVerdict(
+    ImapClient client,
+    MessageSequence sequence, {
+    required bool junk,
+  }) async {
+    try {
+      await client.uidStore(
+        sequence,
+        [junk ? r'$Junk' : r'$NotJunk'],
+        action: StoreAction.add,
+      );
+      await client.uidStore(
+        sequence,
+        [junk ? r'$NotJunk' : r'$Junk'],
+        action: StoreAction.remove,
+      );
+    } on ImapException catch (e) {
+      debugPrint('[IMAP] junk keyword not stored: ${e.message}');
     }
   }
 

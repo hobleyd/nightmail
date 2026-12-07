@@ -1,50 +1,96 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 const double _spamThreshold = 0.85;
-const int _maxTrainedIds = 10000;
+const int _maxTrainedKeys = 10000;
 
+/// Naive Bayes over a message's subject and preview, per IMAP account.
+///
+/// **Each message is remembered by a key that survives a move** (sender,
+/// subject and IMAP INTERNALDATE — see `SpamFilterRepositoryImpl.keyFor`), and
+/// by which side it was trained on. An IMAP id is `mailbox:uid`, so the old
+/// id-keyed dedup saw a message reported as junk as a *new* message the moment
+/// the Junk folder was listed, and trained it straight back as ham. Knowing
+/// the side is also what lets a verdict be flipped: training the other side
+/// first takes the earlier counts back out.
+///
+/// [_legacyIds] is the id set written before keys existed (`trainedIds`). It
+/// is read, never added to, so mail trained under it is not counted again.
 class BayesianSpamFilter {
   BayesianSpamFilter()
       : _spamWords = {},
         _hamWords = {},
         totalSpam = 0,
         totalHam = 0,
-        _trainedIds = {};
+        _spamKeys = LinkedHashSet(),
+        _hamKeys = LinkedHashSet(),
+        _legacyIds = {};
 
   BayesianSpamFilter._({
     required this._spamWords,
     required this._hamWords,
     required this.totalSpam,
     required this.totalHam,
-    required this._trainedIds,
+    required this._spamKeys,
+    required this._hamKeys,
+    required this._legacyIds,
   });
 
   final Map<String, int> _spamWords;
   final Map<String, int> _hamWords;
   int totalSpam;
   int totalHam;
-  final Set<String> _trainedIds;
+  final LinkedHashSet<String> _spamKeys;
+  final LinkedHashSet<String> _hamKeys;
+  final Set<String> _legacyIds;
 
   /// True once at least one spam email has been trained.
   bool get hasTrainingData => totalSpam > 0;
 
-  void trainSpam(String emailId, String text) {
-    _addTrainedId(emailId);
+  bool isTrainedHam(String key) => _hamKeys.contains(key);
+
+  bool isTrainedSpam(String key) => _spamKeys.contains(key);
+
+  bool isLegacyTrained(String id) => _legacyIds.contains(id);
+
+  /// Trains [text] as spam. A message already trained as ham is taken out of
+  /// the ham counts first — the user (or the Junk folder) has overruled it.
+  /// A repeat of a spam already counted is a no-op.
+  void trainSpam(String key, String text) {
+    if (_spamKeys.contains(key)) return;
+    if (_hamKeys.remove(key)) _untrain(_hamWords, text, ham: true);
+    _remember(_spamKeys, key);
     totalSpam++;
-    for (final word in tokenize(text)) {
-      _spamWords[word] = (_spamWords[word] ?? 0) + 1;
-    }
+    _train(_spamWords, text);
   }
 
-  /// Trains [text] as ham. No-ops if [emailId] was already trained as spam or
-  /// ham so that inbox emails are not double-counted on repeated loads.
-  void trainHam(String emailId, String text) {
-    if (_trainedIds.contains(emailId)) return;
-    _addTrainedId(emailId);
-    totalHam++;
-    for (final word in tokenize(text)) {
-      _hamWords[word] = (_hamWords[word] ?? 0) + 1;
+  /// Trains [text] as ham. Without [overrule] — passive training from a
+  /// folder listing — a message already trained on either side is left
+  /// alone, so mail is not double-counted on repeated loads and a listing
+  /// never undoes a junk report. With it (the user's Not Junk) a spam
+  /// verdict is taken back out first.
+  void trainHam(String key, String text, {bool overrule = false}) {
+    if (_hamKeys.contains(key)) return;
+    if (_spamKeys.contains(key)) {
+      if (!overrule) return;
+      _spamKeys.remove(key);
+      _untrain(_spamWords, text, ham: false);
     }
+    _remember(_hamKeys, key);
+    totalHam++;
+    _train(_hamWords, text);
+  }
+
+  /// Moves a message trained under its legacy id from ham to spam; a no-op
+  /// for an id the legacy set does not hold. Callers use it where the legacy
+  /// side can only have been ham: a Junk-folder id (under the old scheme a
+  /// report trained the *source* id, so nothing reached the spam side with a
+  /// Junk-folder id — every one was the listing training junk as ham), and a
+  /// message being reported now (it was listed, as ham, before the report).
+  void reclassifyLegacyHamAsSpam(String id, String key, String text) {
+    if (!_legacyIds.remove(id)) return;
+    _untrain(_hamWords, text, ham: true);
+    trainSpam(key, text);
   }
 
   /// Returns the probability (0.0–1.0) that [text] is spam using Naive Bayes
@@ -92,7 +138,9 @@ class BayesianSpamFilter {
         'hamWords': _hamWords,
         'totalSpam': totalSpam,
         'totalHam': totalHam,
-        'trainedIds': _trainedIds.toList(),
+        'spamKeys': _spamKeys.toList(),
+        'hamKeys': _hamKeys.toList(),
+        'trainedIds': _legacyIds.toList(),
       };
 
   factory BayesianSpamFilter.fromJson(Map<String, dynamic> json) {
@@ -101,20 +149,48 @@ class BayesianSpamFilter {
       return {for (final e in m.entries) e.key as String: (e.value as num).toInt()};
     }
 
+    LinkedHashSet<String> toKeys(Object? raw) =>
+        LinkedHashSet<String>.from(raw as List? ?? const []);
+
     return BayesianSpamFilter._(
       spamWords: toWordMap(json['spamWords']),
       hamWords: toWordMap(json['hamWords']),
       totalSpam: (json['totalSpam'] as num?)?.toInt() ?? 0,
       totalHam: (json['totalHam'] as num?)?.toInt() ?? 0,
-      trainedIds: Set<String>.from(json['trainedIds'] as List? ?? []),
+      spamKeys: toKeys(json['spamKeys']),
+      hamKeys: toKeys(json['hamKeys']),
+      legacyIds: Set<String>.from(json['trainedIds'] as List? ?? []),
     );
   }
 
-  void _addTrainedId(String id) {
-    _trainedIds.add(id);
-    if (_trainedIds.length > _maxTrainedIds) {
-      _trainedIds.remove(_trainedIds.first);
+  static void _train(Map<String, int> words, String text) {
+    for (final word in tokenize(text)) {
+      words[word] = (words[word] ?? 0) + 1;
     }
+  }
+
+  /// The reverse of [_train], floored at zero: the text a message is untrained
+  /// with may differ slightly from what it was trained with (a preview read
+  /// from a different fetch), and a count must never go negative.
+  void _untrain(Map<String, int> words, String text, {required bool ham}) {
+    if (ham) {
+      if (totalHam > 0) totalHam--;
+    } else {
+      if (totalSpam > 0) totalSpam--;
+    }
+    for (final word in tokenize(text)) {
+      final n = (words[word] ?? 0) - 1;
+      if (n > 0) {
+        words[word] = n;
+      } else {
+        words.remove(word);
+      }
+    }
+  }
+
+  static void _remember(LinkedHashSet<String> keys, String key) {
+    keys.add(key);
+    if (keys.length > _maxTrainedKeys) keys.remove(keys.first);
   }
 }
 

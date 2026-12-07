@@ -1548,10 +1548,12 @@ class EmailListBloc extends Bloc<EmailListEvent, EmailListState> {
       emit(current.copyWith(spamEmailIds: spamIds));
     }
 
-    unawaited(_trainSpamFilter(TrainSpamFilterParams(
+    // Each message is learnt by the folder it sits in — Junk as spam, Trash
+    // not at all — never "everything listed is ham": that trained every
+    // reported message straight back as ham the next time Junk was opened.
+    unawaited(_trainSpamFilter(TrainSpamFilterParams.fromListing(
       accountId: accountId,
       emails: emails,
-      isSpam: false,
     )));
   }
 

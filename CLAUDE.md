@@ -82,6 +82,10 @@ would re-break.
   send-time check that recipients can open a linked file
 - [`docs/claude/imap.md`](docs/claude/imap.md) — serialising IMAP commands
   through one connection/mailbox selection
+- [`docs/claude/imap-spam.md`](docs/claude/imap-spam.md) — the IMAP
+  Bayesian filter (trained per folder, keyed to survive moves), the Junk
+  Screener that moves new Inbox mail at ≥ 0.9 (filter or Triage model), and
+  the `$Junk`/`$NotJunk` keywords
 - [`docs/claude/gmail-quota.md`](docs/claude/gmail-quota.md) — what every
   Gmail request costs against the 6,000 units/minute per-user quota, and the
   rules that keep the poller, folder list and search under it

@@ -107,4 +107,88 @@ void main() {
     final exported = await repo.exportState(accountId);
     expect(exported['totalSpam'], 0);
   });
+
+  group('a message keeps its verdict across a move', () {
+    late SpamFilterRepositoryImpl repo;
+    setUp(() async {
+      final dir = await Directory.systemTemp.createTemp('spam_filter_move');
+      addTearDown(() => dir.delete(recursive: true));
+      PathProviderPlatform.instance = _FakePathProviderPlatform(dir.path);
+      repo = SpamFilterRepositoryImpl();
+    });
+
+    Email copyIn(Email e, String mailbox, int uid) => Email(
+          id: '$mailbox:$uid',
+          subject: e.subject,
+          from: e.from,
+          toRecipients: e.toRecipients,
+          ccRecipients: e.ccRecipients,
+          bodyPreview: e.bodyPreview,
+          body: e.body,
+          bodyType: e.bodyType,
+          isRead: e.isRead,
+          receivedDateTime: e.receivedDateTime,
+          importance: e.importance,
+          parentFolderId: mailbox,
+        );
+
+    test('reported from the Inbox, then listed in Junk: still spam, not ham',
+        () async {
+      final inInbox = copyIn(
+          _email('x', subject: 'Cheap meds', body: 'pills discount now'),
+          'INBOX',
+          10);
+      // Listed in the Inbox first (passive ham), then reported.
+      await repo.learnFromListing(accountId, [inInbox]);
+      await repo.trainSpam(accountId, [inInbox]);
+      // The Junk listing sees it under a new id.
+      await repo.learnFromListing(
+          accountId, [copyIn(inInbox, 'INBOX.spam', 3)]);
+      final state = await repo.exportState(accountId);
+      expect(state['totalSpam'], 1);
+      expect(state['totalHam'], 0);
+    });
+
+    test('Not junk sticks: the rescued copy in the Inbox is known good',
+        () async {
+      final inJunk = copyIn(
+          _email('y', subject: 'Club newsletter', body: 'this month events'),
+          'Junk',
+          4);
+      await repo.learnFromListing(accountId, [inJunk]);
+      await repo.trainHam(accountId, [inJunk]);
+      final verdict =
+          await repo.verdictFor(accountId, copyIn(inJunk, 'INBOX', 99));
+      expect(verdict.knownAsHam, isTrue);
+      expect((await repo.exportState(accountId))['totalSpam'], 0);
+    });
+
+    test('Trash teaches nothing', () async {
+      await repo.learnFromListing(accountId, [
+        copyIn(_email('z', subject: 'Old', body: 'whatever'), 'INBOX.Trash', 1),
+      ]);
+      final state = await repo.exportState(accountId);
+      expect(state['totalSpam'], 0);
+      expect(state['totalHam'], 0);
+    });
+
+    test('legacy ham trained under a Junk id is repaired by the next listing',
+        () async {
+      final junk = copyIn(
+          _email('w', subject: 'Prize winner', body: 'claim reward today'),
+          'INBOX.spam',
+          8);
+      await repo.importState(accountId, {
+        'spamWords': <String, int>{},
+        'hamWords': {'prize': 1, 'winner': 1, 'claim': 1, 'reward': 1, 'today': 1},
+        'totalSpam': 0,
+        'totalHam': 1,
+        'trainedIds': ['INBOX.spam:8'],
+      });
+      await repo.learnFromListing(accountId, [junk]);
+      final state = await repo.exportState(accountId);
+      expect(state['totalHam'], 0);
+      expect(state['totalSpam'], 1);
+    });
+  });
 }

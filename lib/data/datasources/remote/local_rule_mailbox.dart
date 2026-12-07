@@ -42,6 +42,14 @@ class InboxArrivals {
   int? get lastExistingUid => uidNext == null ? null : uidNext! - 1;
 }
 
+/// What `JunkScreener` needs from the mailbox: the rules' arrivals fetch and
+/// body peek, plus the app's own Report-junk move.
+abstract interface class JunkScreenMailbox implements LocalRuleMailbox {
+  /// Files the message in the account's Junk folder, tagged `$Junk` where
+  /// the server keeps keywords.
+  Future<String?> reportJunk(String id);
+}
+
 /// What NightMail's own IMAP rule runner needs from the mailbox.
 ///
 /// Its own interface, implemented by `ImapDatasourceImpl`, so the runner can

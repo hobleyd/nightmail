@@ -732,8 +732,11 @@ of Office signature editors never call it, so the button stays hidden there.
   nested boundary exactly as `_signatureSpan` does.
 - **Remove takes the signature and the blank lines below it, keeping the one
   above** — the shape an internal reply opens in with the signature held back
-  — so add → remove → add round-trips to the same markup. A caret inside the
-  signature moves to the end of the line above.
+  — so add → remove → add round-trips to the same markup. "The line above"
+  skips whitespace-only text nodes (`_skipBlankText`): a pretty-printed
+  signature leaves `\n` between blocks, and counting one as a non-blank line
+  added a blank line on every press. A caret inside the signature moves to
+  the end of the line above.
 - **Neither half is on the engine's undo stack**; pressing the button again
   is the undo (the `replaceComposition` precedent).
 - **Known gaps:** an edited signature no longer reads as the signature, so the
@@ -750,5 +753,6 @@ Measured in a bare WKWebView over the asset, three presses each: reply as
 built (with and without text above, caret inside the signature), held-back
 internal reply, forward, new message, Gmail-nested and Outlook drafts, quote
 deleted, quote unmarked with its text present, inline/table/image-only
+signatures, pretty-printed and Outlook-style (`<p>`, table, image, link)
 signatures, an edited signature, and quotes that carry the same signature.
 WebView2, WebKitGTK and Blink are unverified.

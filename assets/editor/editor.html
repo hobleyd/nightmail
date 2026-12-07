@@ -972,13 +972,14 @@ function _cleanHtml() {
 }
 
 function fireChange() {
-  _refreshSignatureButton();
   if (window.requestIdleCallback) {
     requestIdleCallback(function() {
       _flutterNotify('onContentChanged', _cleanHtml());
+      _refreshSignatureButton();
     }, {timeout: 500});
   } else {
     _flutterNotify('onContentChanged', _cleanHtml());
+    _refreshSignatureButton();
   }
 }
 
@@ -1026,7 +1027,7 @@ function insertSignature(html) {
     anchor = anchor.parentNode;
   }
   const parent = anchor ? anchor.parentNode : editor;
-  const before = anchor ? anchor.previousSibling : editor.lastChild;
+  const before = _skipBlankText(anchor ? anchor.previousSibling : editor.lastChild);
 
   const clean = _parseSanitizedBody(html);
   const frag = document.createDocumentFragment();
@@ -1037,6 +1038,16 @@ function insertSignature(html) {
   if (anchor) frag.appendChild(_blankBlock());
   parent.insertBefore(frag, anchor);
   scheduleChange();
+}
+
+// [node], or the nearest sibling before it that is not whitespace-only text:
+// a pretty-printed signature or body leaves `\n` text nodes between blocks,
+// and taking one for "the line above" added a blank line on every toggle.
+function _skipBlankText(node) {
+  while (node && node.nodeType === Node.TEXT_NODE && !node.data.trim()) {
+    node = node.previousSibling;
+  }
+  return node;
 }
 
 function _blankBlock() {
@@ -1311,7 +1322,7 @@ function toggleSignature() {
 function _removeSignature(span, quoteFollows) {
   const parent = span.start.parentNode;
   const after = span.end.nextSibling;
-  const before = span.start.previousSibling;
+  const before = _skipBlankText(span.start.previousSibling);
   const nodes = [];
   for (let n = span.start; n; n = n.nextSibling) {
     nodes.push(n);

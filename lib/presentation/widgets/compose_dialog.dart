@@ -1203,8 +1203,15 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
     // Remove inline attachments — they don't apply in plain text mode.
     setState(() {
       // The toolbar's toggle may have put the signature in, or taken it out.
+      // Looked for above the quote only — the quote may carry an earlier
+      // copy — and without spaces, since this conversion and the
+      // signature's own lay lines out differently.
+      final above = PlainComposition.locate(plainText, _signatureText);
+      String key(String t) => t.replaceAll(RegExp(r'\s+'), '');
       _signatureHeldBack = widget.signatureHtml.isNotEmpty &&
-          !_fold(plainText).contains(_fold(_signatureText));
+          !above.foundSignature &&
+          !key(plainText.substring(0, above.end))
+              .endsWith(key(_signatureText));
       _bodyType = EmailBodyType.text;
       _localAttachments = _localAttachments.where((a) => !a.isInline).toList();
     });

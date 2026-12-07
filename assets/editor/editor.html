@@ -297,6 +297,68 @@ body { display: flex; flex-direction: column; }
 .img-resize-handle.handle-ne { top: -6px; right: -6px; cursor: nesw-resize; }
 .img-resize-handle.handle-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
 .img-resize-handle.handle-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+
+/* --- Tables ---------------------------------------------------------------
+   Only the editor's own look lives here: borders, padding and widths go inline
+   on the <table>/<td> themselves (see "Tables in the Compose Editor" in
+   docs/claude/webviews.md), because this stylesheet never leaves the app. No
+   height is ever set, so a row is always as tall as its text. */
+.editor td, .editor th { min-width: 1em; }
+.editor.table-col-resize, body.table-col-resizing, body.table-col-resizing * {
+  cursor: col-resize !important;
+}
+body.table-col-resizing { user-select: none; }
+
+/* Table popup: the size picker (toolbar, caret outside a table) or the
+   row/column commands (toolbar or right-click, caret in a table). */
+.table-menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 190px;
+  background: var(--toolbar-bg);
+  border: 1px solid var(--toolbar-border);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  user-select: none;
+}
+.table-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  color: var(--fg);
+  border: none;
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.table-menu button:hover,
+.table-menu button:focus-visible { background: var(--btn-hover); outline: none; }
+.table-menu .menu-sep { height: 1px; background: var(--toolbar-border); margin: 4px 6px; }
+.table-picker { padding: 4px; }
+.table-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 16px);
+  gap: 3px;
+}
+.table-picker-grid .tp-cell {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--toolbar-border);
+  border-radius: 2px;
+  background: var(--bg);
+  cursor: pointer;
+}
+.table-picker-grid .tp-cell.on { background: var(--link); border-color: var(--link); }
+.table-picker-label { margin-top: 6px; text-align: center; font-size: 12px; color: var(--fg); }
+@media (pointer: coarse) {
+  .table-menu button { padding: 12px 14px; font-size: 15px; }
+  .table-picker-grid { grid-template-columns: repeat(8, 26px); }
+  .table-picker-grid .tp-cell { width: 26px; height: 26px; }
+}
 </style>
 </head>
 <body>
@@ -348,6 +410,8 @@ body { display: flex; flex-direction: column; }
   <button title="Decrease indent" id="btn-outdent" onmousedown="event.preventDefault(); fmt('outdent')">&#x21E4;</button>
   <button title="Increase indent" id="btn-indent" onmousedown="event.preventDefault(); fmt('indent')">&#x21E5;</button>
   <span class="sep"></span>
+  <button title="Table" id="btn-table" aria-haspopup="menu" onmousedown="event.preventDefault(); toggleTableMenuFromToolbar()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5H21M3 15H21M9 4V20M15 4V20"/></svg></button>
+  <span class="sep"></span>
   <button title="Insert link" id="btn-link" onmousedown="event.preventDefault(); requestLink()">&#x1F517;</button>
   <button title="Remove formatting" id="btn-removeformat" onmousedown="event.preventDefault(); fmt('removeFormat')">&#x2715;</button>
   <button title="Attach" id="btn-attach" style="margin-left:auto" aria-haspopup="menu" onmousedown="event.preventDefault(); toggleAttachMenu()">&#x1F4CE;<span class="caret">&#x25BE;</span></button>
@@ -356,6 +420,22 @@ body { display: flex; flex-direction: column; }
   <button role="menuitem" onmousedown="event.preventDefault(); chooseAttach('computer')">Attach from Computer&#x2026;</button>
   <button role="menuitem" onmousedown="event.preventDefault(); chooseAttach('cloudAttach')">Attach from Cloud&#x2026;</button>
   <button role="menuitem" onmousedown="event.preventDefault(); chooseAttach('cloudLink')">Link from Cloud&#x2026;</button>
+</div>
+<div class="table-menu" id="table-menu" role="menu" style="display:none;">
+  <div class="table-picker" id="table-picker">
+    <div class="table-picker-grid" id="table-picker-grid"></div>
+    <div class="table-picker-label" id="table-picker-label">Insert table</div>
+  </div>
+  <div id="table-ops">
+    <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('rowAbove')">Insert Row Above</button>
+    <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('rowBelow')">Insert Row Below</button>
+    <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('colLeft')">Insert Column Left</button>
+    <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('colRight')">Insert Column Right</button>
+    <div class="menu-sep"></div>
+    <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('deleteRow')">Delete Row</button>
+    <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('deleteCol')">Delete Column</button>
+    <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('deleteTable')">Delete Table</button>
+  </div>
 </div>
 <div class="color-popup" id="color-popup" style="display:none;">
   <div class="color-grid" id="color-grid"></div>
@@ -891,6 +971,7 @@ function fireChange() {
 // to innerHTML: that second parse is what mutation-XSS exploits.
 function setContent(html) {
   deselectImage();
+  closeTableMenu();
   const clean = _parseSanitizedBody(html);
   editor.innerHTML = '';
   Array.from(clean.childNodes).forEach(function(node) {
@@ -1140,6 +1221,7 @@ function setReadOnly(readOnly) {
   document.getElementById('toolbar').style.display = _readOnly ? 'none' : '';
   if (_readOnly) {
     closeColorPopup();
+    closeTableMenu();
     editor.blur();
     window.getSelection().removeAllRanges();
   }
@@ -1297,6 +1379,529 @@ editor.addEventListener('keydown', function(e) {
 // Keep the frame glued to the image as the editor scrolls or the window resizes.
 editorScroll.addEventListener('scroll', positionImgOverlay);
 window.addEventListener('resize', positionImgOverlay);
+
+// --- Tables ----------------------------------------------------------------
+// Insert a table from the toolbar, change its rows and columns from a
+// right-click on a cell (or the same toolbar button with the caret in one —
+// a phone has no right-click), and drag a column border to resize. See
+// "Tables in the Compose Editor" in docs/claude/webviews.md.
+//
+// Everything the recipient must see is written inline on the table and its
+// cells — this page's stylesheet never leaves the app — and nothing ever sets
+// a height: a row is as tall as its text, and `overflow-wrap:anywhere` lets a
+// long URL break inside a narrowed column instead of spilling over it. The
+// border is a fixed grey, not a theme colour, so dark mode is not written into
+// the message.
+const TABLE_STYLE = 'border-collapse:collapse;width:100%;table-layout:fixed;';
+const TABLE_CELL_STYLE = 'border:1px solid #a0a0a0;padding:4px 6px;' +
+    'vertical-align:top;overflow-wrap:anywhere;word-break:break-word;';
+const TABLE_PICKER_SIZE = 8;
+const TABLE_MIN_COL_PX = 24;
+// How close to a column border, in px, the pointer has to be to grab it.
+const TABLE_RESIZE_ZONE = 5;
+
+const tableMenu = document.getElementById('table-menu');
+const tablePicker = document.getElementById('table-picker');
+const tableOps = document.getElementById('table-ops');
+const tablePickerGrid = document.getElementById('table-picker-grid');
+const tablePickerLabel = document.getElementById('table-picker-label');
+// The cell the open menu acts on, taken when it opened: the right-click's
+// target, or the caret's cell for the toolbar.
+let _tableMenuCell = null;
+
+// Only a table in the part of the body the user is writing is theirs to
+// restructure. A quoted reply is mostly the sender's nested layout tables, so
+// "any table" would take the right-click (and its spelling suggestions) away
+// from nearly the whole quote, and resizing there would rearrange someone
+// else's message.
+function _isEditableTable(table) {
+  if (!table || _readOnly || !editor.contains(table)) return false;
+  const boundary = _quoteBoundary();
+  if (!boundary) return true;
+  if (boundary === table || boundary.contains(table) || table.contains(boundary)) {
+    return false;
+  }
+  return !(boundary.compareDocumentPosition(table) &
+      Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+function _tableCellOf(node) {
+  const el = node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
+  const cell = el && el.closest ? el.closest('td,th') : null;
+  return cell && editor.contains(cell) ? cell : null;
+}
+
+// The table as a grid of rows × columns, with every slot pointing at the cell
+// that covers it — `cellIndex` counts elements, not columns, so a colspan or a
+// rowspan from above would put every later cell in the wrong column.
+function _tableGrid(table) {
+  const rows = Array.from(table.rows);
+  const grid = rows.map(function() { return []; });
+  const pos = new Map();
+  rows.forEach(function(tr, r) {
+    let c = 0;
+    Array.from(tr.cells).forEach(function(cell) {
+      while (grid[r][c]) c++;
+      const rs = Math.min(Math.max(1, cell.rowSpan || 1), rows.length - r);
+      const cs = Math.max(1, cell.colSpan || 1);
+      pos.set(cell, {r: r, c: c, rs: rs, cs: cs});
+      for (let i = 0; i < rs; i++) {
+        for (let j = 0; j < cs; j++) grid[r + i][c + j] = cell;
+      }
+      c += cs;
+    });
+  });
+  const width = grid.reduce(function(w, row) { return Math.max(w, row.length); }, 0);
+  return {table: table, rows: rows, grid: grid, pos: pos, width: width};
+}
+
+// The rendered width of each column, in px.
+function _columnWidths(g) {
+  const widths = [];
+  for (let c = 0; c < g.width; c++) {
+    let w = 0;
+    for (let r = 0; r < g.rows.length && !w; r++) {
+      const cell = g.grid[r][c];
+      if (cell && g.pos.get(cell).cs === 1) w = cell.getBoundingClientRect().width;
+    }
+    if (!w) {
+      const cell = g.grid.map(function(row) { return row[c]; }).find(Boolean);
+      if (cell) w = cell.getBoundingClientRect().width / g.pos.get(cell).cs;
+    }
+    widths.push(w);
+  }
+  const known = widths.filter(function(w) { return w > 0; });
+  const fallback = known.length
+      ? known.reduce(function(a, b) { return a + b; }, 0) / known.length
+      : g.table.getBoundingClientRect().width / Math.max(1, g.width);
+  return widths.map(function(w) { return w > 0 ? w : fallback; });
+}
+
+// Writes [widths] (px, one per column) onto every cell as a percentage of the
+// table, with a fixed layout so the browser honours them. Every cell carries
+// its column's width rather than the first row alone: Outlook's Word engine
+// ignores `table-layout` and goes by the cells. Heights and `nowrap` go —
+// they are what clip a row's text — along with `width` attributes and
+// <col> widths, which would otherwise outrank or fight the inline style.
+function _applyColumnWidths(table, widths) {
+  const g = _tableGrid(table);
+  const total = widths.reduce(function(a, b) { return a + b; }, 0) || 1;
+  if (!table.style.width) {
+    const attr = table.getAttribute('width');
+    table.style.width = attr
+        ? (/%$/.test(attr) ? attr : parseInt(attr, 10) + 'px')
+        : Math.round(table.getBoundingClientRect().width) + 'px';
+  }
+  table.removeAttribute('width');
+  table.style.tableLayout = 'fixed';
+  table.querySelectorAll('col').forEach(function(col) {
+    if (col.closest('table') !== table) return;
+    col.removeAttribute('width');
+    col.style.removeProperty('width');
+  });
+  g.rows.forEach(function(tr) {
+    tr.removeAttribute('height');
+    tr.style.removeProperty('height');
+  });
+  g.pos.forEach(function(q, cell) {
+    let w = 0;
+    for (let j = 0; j < q.cs; j++) w += widths[q.c + j] || 0;
+    cell.removeAttribute('width');
+    cell.removeAttribute('height');
+    cell.removeAttribute('nowrap');
+    cell.style.removeProperty('height');
+    cell.style.width = (w / total * 100).toFixed(2) + '%';
+  });
+}
+
+function _newTableCell(ref, tagName) {
+  const cell = document.createElement(tagName || (ref ? ref.tagName : 'TD'));
+  const style = ref && ref.getAttribute('style');
+  cell.setAttribute('style', style || TABLE_CELL_STYLE);
+  cell.appendChild(document.createElement('br'));
+  return cell;
+}
+
+function _placeCaretIn(cell) {
+  if (!cell) return;
+  editor.focus();
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  range.collapse(true);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+// The first cell of row [r] that starts at or after column [c], for inserting
+// before it; null appends.
+function _cellAtOrAfter(g, r, c) {
+  return Array.from(g.rows[r].cells).find(function(cell) {
+    return g.pos.get(cell).c >= c;
+  }) || null;
+}
+
+// A new row at grid boundary [b] (0 = above the first row). A cell spanning
+// down across the boundary grows instead of getting a new cell beside it.
+function _insertTableRow(g, b) {
+  const tr = document.createElement('tr');
+  const grown = new Set();
+  for (let c = 0; c < g.width; c++) {
+    const above = b > 0 ? g.grid[b - 1][c] : null;
+    const below = b < g.rows.length ? g.grid[b][c] : null;
+    if (above && above === below) {
+      if (!grown.has(above)) {
+        above.rowSpan = g.pos.get(above).rs + 1;
+        grown.add(above);
+      }
+      continue;
+    }
+    // A new row is body, never header, whatever it was inserted next to.
+    tr.appendChild(_newTableCell(below || above, 'TD'));
+  }
+  if (b < g.rows.length) {
+    g.rows[b].parentNode.insertBefore(tr, g.rows[b]);
+  } else {
+    const last = g.rows[g.rows.length - 1];
+    last.parentNode.insertBefore(tr, last.nextSibling);
+  }
+  return tr;
+}
+
+// A new column at grid boundary [b] (0 = left of the first column).
+function _insertTableColumn(g, b) {
+  const grown = new Set();
+  let first = null;
+  g.rows.forEach(function(tr, r) {
+    const left = b > 0 ? g.grid[r][b - 1] : null;
+    const right = b < g.width ? g.grid[r][b] : null;
+    if (left && left === right) {
+      if (!grown.has(left)) {
+        left.colSpan = g.pos.get(left).cs + 1;
+        grown.add(left);
+      }
+      return;
+    }
+    const cell = _newTableCell(right || left);
+    tr.insertBefore(cell, _cellAtOrAfter(g, r, b));
+    if (!first) first = cell;
+  });
+  return first;
+}
+
+// Removes grid row [r]. A cell spanning into it from above shrinks; one that
+// starts in it and spans further down moves to the next row.
+function _deleteTableRow(g, r) {
+  const seen = new Set();
+  for (let c = 0; c < g.width; c++) {
+    const cell = g.grid[r][c];
+    if (!cell || seen.has(cell)) continue;
+    seen.add(cell);
+    const q = g.pos.get(cell);
+    if (q.rs < 2) continue;
+    cell.rowSpan = q.rs - 1;
+    if (q.r === r) {
+      const next = g.rows[r + 1];
+      const before = Array.from(next.cells).find(function(x) {
+        return g.pos.get(x).c > q.c;
+      }) || null;
+      next.insertBefore(cell, before);
+    }
+  }
+  g.rows[r].remove();
+}
+
+// Removes grid column [c]. A cell spanning across it shrinks.
+function _deleteTableColumn(g, c) {
+  const seen = new Set();
+  g.rows.forEach(function(tr, r) {
+    const cell = g.grid[r][c];
+    if (!cell || seen.has(cell)) return;
+    seen.add(cell);
+    const q = g.pos.get(cell);
+    if (q.cs > 1) {
+      cell.colSpan = q.cs - 1;
+    } else {
+      cell.remove();
+    }
+  });
+  // A row left with no cells of its own and nothing spanning into it would
+  // otherwise stay behind as an invisible zero-height row.
+  _tableGrid(g.table).rows.forEach(function(tr) {
+    if (tr.cells.length === 0) {
+      const g2 = _tableGrid(g.table);
+      const r = g2.rows.indexOf(tr);
+      if (!g2.grid[r].some(Boolean)) tr.remove();
+    }
+  });
+}
+
+// Removing the table is the one structural change the engine can do itself,
+// so it goes through execCommand and is a single undo step.
+function _deleteTable(table) {
+  const range = document.createRange();
+  range.selectNode(table);
+  editor.focus();
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  document.execCommand('delete', false, null);
+}
+
+function tableCommand(op) {
+  const cell = _tableMenuCell;
+  closeTableMenu();
+  if (!cell || !cell.isConnected) return;
+  const table = cell.closest('table');
+  if (!_isEditableTable(table)) return;
+  if (op === 'deleteTable') {
+    _deleteTable(table);
+    scheduleChange();
+    return;
+  }
+  let g = _tableGrid(table);
+  const p = g.pos.get(cell);
+  const widths = _columnWidths(g);
+  let caretCell = null;
+
+  if (op === 'rowAbove' || op === 'rowBelow') {
+    const tr = _insertTableRow(g, op === 'rowAbove' ? p.r : p.r + p.rs);
+    caretCell = tr.cells[0] || cell;
+  } else if (op === 'colLeft' || op === 'colRight') {
+    const b = op === 'colLeft' ? p.c : p.c + p.cs;
+    // The new column takes the average width; the rest give up their share
+    // in proportion, so the table keeps its size.
+    widths.splice(b, 0, widths.reduce(function(a, w) { return a + w; }, 0) /
+        Math.max(1, widths.length));
+    caretCell = _insertTableColumn(g, b) || cell;
+  } else if (op === 'deleteRow') {
+    if (p.rs >= g.rows.length) {
+      _deleteTable(table);
+      scheduleChange();
+      return;
+    }
+    for (let i = 0; i < p.rs; i++) _deleteTableRow(_tableGrid(table), p.r);
+    g = _tableGrid(table);
+    const r = Math.min(p.r, g.rows.length - 1);
+    caretCell = g.grid[r][Math.min(p.c, g.grid[r].length - 1)];
+  } else if (op === 'deleteCol') {
+    if (p.cs >= g.width) {
+      _deleteTable(table);
+      scheduleChange();
+      return;
+    }
+    for (let i = 0; i < p.cs; i++) _deleteTableColumn(_tableGrid(table), p.c);
+    widths.splice(p.c, p.cs);
+    g = _tableGrid(table);
+    const r = Math.min(p.r, g.rows.length - 1);
+    caretCell = g.grid[r][Math.min(p.c, g.grid[r].length - 1)];
+  } else {
+    return;
+  }
+  _applyColumnWidths(table, widths);
+  _placeCaretIn(caretCell);
+  scheduleChange();
+}
+
+function insertTable(rows, cols) {
+  closeTableMenu();
+  if (_readOnly || rows < 1 || cols < 1) return;
+  const sel = window.getSelection();
+  if (sel.rangeCount === 0 || !_rangeInEditor(sel.getRangeAt(0))) {
+    // No caret in the body (toolbar buttons keep it, so this is rare): the
+    // start of the body, where focusEditor() puts one.
+    focusEditor();
+  } else {
+    editor.focus();
+  }
+  const width = (100 / cols).toFixed(2) + '%';
+  let row = '<tr>';
+  for (let c = 0; c < cols; c++) {
+    row += '<td style="' + TABLE_CELL_STYLE + 'width:' + width + '"><br></td>';
+  }
+  row += '</tr>';
+  let html = '<table data-nm-new-table="1" style="' + TABLE_STYLE + '"><tbody>';
+  for (let r = 0; r < rows; r++) html += row;
+  // The blank line after it is somewhere to put the caret: a table that ends
+  // the body otherwise leaves no way to type below it.
+  html += '</tbody></table><div><br></div>';
+  // One insertHTML, so Cmd+Z takes the whole table back out.
+  document.execCommand('insertHTML', false, html);
+  const table = editor.querySelector('table[data-nm-new-table]');
+  if (table) {
+    table.removeAttribute('data-nm-new-table');
+    _placeCaretIn(table.rows[0] && table.rows[0].cells[0]);
+  }
+  scheduleChange();
+}
+
+// --- Table menu --------------------------------------------------------------
+
+(function buildTablePicker() {
+  for (let r = 1; r <= TABLE_PICKER_SIZE; r++) {
+    for (let c = 1; c <= TABLE_PICKER_SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'tp-cell';
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      cell.addEventListener('mouseenter', function() { _highlightPicker(r, c); });
+      cell.addEventListener('mousedown', function(e) {
+        e.preventDefault();
+        insertTable(r, c);
+      });
+      tablePickerGrid.appendChild(cell);
+    }
+  }
+})();
+
+function _highlightPicker(rows, cols) {
+  Array.from(tablePickerGrid.children).forEach(function(el) {
+    el.classList.toggle('on', +el.dataset.r <= rows && +el.dataset.c <= cols);
+  });
+  tablePickerLabel.textContent = rows
+      ? cols + ' × ' + rows + ' table'
+      : 'Insert table';
+}
+
+function _openTableMenu(cell, x, y) {
+  closeColorPopup();
+  closeAttachMenu();
+  _tableMenuCell = cell;
+  tablePicker.style.display = cell ? 'none' : '';
+  tableOps.style.display = cell ? '' : 'none';
+  if (!cell) _highlightPicker(0, 0);
+  tableMenu.style.visibility = 'hidden';
+  tableMenu.style.display = 'block';
+  // Kept inside the window: a right-click near the bottom or right edge opens
+  // the menu up or to the left of the pointer instead of off-screen.
+  const w = tableMenu.offsetWidth, h = tableMenu.offsetHeight;
+  const left = Math.max(4, Math.min(x, window.innerWidth - w - 4));
+  const top = y + h + 4 > window.innerHeight ? Math.max(4, y - h) : y;
+  tableMenu.style.left = left + 'px';
+  tableMenu.style.top = top + 'px';
+  tableMenu.style.visibility = '';
+}
+
+function closeTableMenu() {
+  tableMenu.style.display = 'none';
+  _tableMenuCell = null;
+}
+
+function toggleTableMenuFromToolbar() {
+  if (tableMenu.style.display === 'block') {
+    closeTableMenu();
+    return;
+  }
+  if (_readOnly) return;
+  const sel = window.getSelection();
+  const cell = sel.rangeCount > 0 && _rangeInEditor(sel.getRangeAt(0))
+      ? _tableCellOf(sel.getRangeAt(0).startContainer)
+      : null;
+  const r = document.getElementById('btn-table').getBoundingClientRect();
+  _openTableMenu(cell && _isEditableTable(cell.closest('table')) ? cell : null,
+      r.left, r.bottom + 2);
+}
+
+// Right-click on a cell of one of the user's own tables. Everywhere else —
+// and with Shift held, to reach spelling suggestions inside a table — the
+// engine's own menu is left alone. On Windows the prevented event also keeps
+// WebView2's ContextMenuRequested from firing (webview2_view.cpp).
+editor.addEventListener('contextmenu', function(e) {
+  if (_readOnly || e.shiftKey) return;
+  const cell = _tableCellOf(e.target);
+  if (!cell || !_isEditableTable(cell.closest('table'))) return;
+  e.preventDefault();
+  const sel = window.getSelection();
+  const inCell = sel.rangeCount > 0 && cell.contains(sel.getRangeAt(0).startContainer);
+  if (!inCell) _placeCaretIn(cell);
+  _openTableMenu(cell, e.clientX, e.clientY);
+});
+
+document.addEventListener('mousedown', function(e) {
+  if (tableMenu.style.display !== 'block') return;
+  if (tableMenu.contains(e.target)) return;
+  if (e.target.closest && e.target.closest('#btn-table')) return;
+  closeTableMenu();
+});
+editor.addEventListener('keydown', function() {
+  if (tableMenu.style.display === 'block') closeTableMenu();
+});
+editorScroll.addEventListener('scroll', closeTableMenu);
+window.addEventListener('resize', closeTableMenu);
+
+// --- Column resizing ---------------------------------------------------------
+// Hovering within TABLE_RESIZE_ZONE of a border between two columns shows the
+// col-resize cursor; dragging moves that border, the column on one side
+// growing by what the other gives up, so the table keeps its width. The outer
+// edges are left alone. Mouse only: on a touchscreen the same drag is a scroll.
+let _colResize = null;
+
+// The column boundary under the pointer as {table, b}, b being the index of
+// the column to its right; null when the pointer is not on an inner border.
+function _columnBorderAt(e) {
+  const cell = _tableCellOf(e.target);
+  if (!cell) return null;
+  const rect = cell.getBoundingClientRect();
+  let side = 0;
+  if (rect.right - e.clientX <= TABLE_RESIZE_ZONE) side = 1;
+  else if (e.clientX - rect.left <= TABLE_RESIZE_ZONE) side = -1;
+  if (!side) return null;
+  const table = cell.closest('table');
+  const g = _tableGrid(table);
+  const p = g.pos.get(cell);
+  const b = side > 0 ? p.c + p.cs : p.c;
+  if (b <= 0 || b >= g.width) return null;
+  if (!_isEditableTable(table)) return null;
+  return {table: table, g: g, b: b};
+}
+
+editor.addEventListener('mousemove', function(e) {
+  if (_colResize || e.buttons) return;
+  editor.classList.toggle('table-col-resize', !!_columnBorderAt(e));
+});
+editor.addEventListener('mouseleave', function() {
+  editor.classList.remove('table-col-resize');
+});
+
+editor.addEventListener('mousedown', function(e) {
+  if (e.button !== 0 || _readOnly) return;
+  const hit = _columnBorderAt(e);
+  if (!hit) return;
+  e.preventDefault();
+  e.stopPropagation();
+  closeTableMenu();
+  _colResize = {
+    table: hit.table,
+    b: hit.b,
+    startX: e.clientX,
+    widths: _columnWidths(hit.g),
+  };
+  document.body.classList.add('table-col-resizing');
+  document.addEventListener('mousemove', _onColumnResizeMove);
+  document.addEventListener('mouseup', _onColumnResizeEnd);
+});
+
+function _onColumnResizeMove(e) {
+  const st = _colResize;
+  if (!st) return;
+  const left = st.widths[st.b - 1], right = st.widths[st.b];
+  const dx = Math.max(TABLE_MIN_COL_PX - left,
+      Math.min(right - TABLE_MIN_COL_PX, e.clientX - st.startX));
+  const widths = st.widths.slice();
+  widths[st.b - 1] = left + dx;
+  widths[st.b] = right - dx;
+  _applyColumnWidths(st.table, widths);
+}
+
+function _onColumnResizeEnd() {
+  document.removeEventListener('mousemove', _onColumnResizeMove);
+  document.removeEventListener('mouseup', _onColumnResizeEnd);
+  document.body.classList.remove('table-col-resizing');
+  if (_colResize) {
+    _colResize = null;
+    scheduleChange();
+  }
+}
 
 // --- Touch-scroll handoff to the host page ----------------------------------
 // On a phone this page is a platform view composited into a Flutter scroll

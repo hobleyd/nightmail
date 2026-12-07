@@ -72,7 +72,8 @@ would re-break.
   place
 - [`docs/claude/webviews.md`](docs/claude/webviews.md) — reading-pane and
   compose-editor webviews: CSP, remote-image blocking, linkification, focus
-  handling, HTML sanitisation, format-as-you-type (`- `, `1. `, `*bold*`)
+  handling, HTML sanitisation, format-as-you-type (`- `, `1. `, `*bold*`),
+  compose tables (right-click row/column menu, column resize)
 - [`docs/claude/body-links.md`](docs/claude/body-links.md) — `mailto:` and
   cloud-document link handling in a message body
 - [`docs/claude/cloud-attachments.md`](docs/claude/cloud-attachments.md) —

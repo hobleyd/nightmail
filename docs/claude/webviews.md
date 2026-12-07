@@ -484,6 +484,59 @@ load. Chrome with real keystrokes is where the undo story was checked.
 `test/presentation/widgets/editor_auto_format_test.dart` pins the trigger
 tables, the `input`-event routing and the guards.
 
+## Tables in the Compose Editor
+
+The toolbar's Table button opens a size picker (up to 8 × 8). With the caret
+in a table it opens the row/column commands instead, the same ones a
+right-click on a cell gives: Insert Row Above/Below, Insert Column Left/Right,
+Delete Row/Column/Table. That keeps everything reachable on a phone, which has
+no right-click. Dragging the border between two columns resizes them. All of
+it is under "Tables" in `assets/editor/editor.html`.
+
+- **What the recipient sees is inline.** Border, padding, `border-collapse`,
+  `table-layout:fixed` and each column's width (a percentage) are written on
+  the `<table>` and on *every* cell, not the first row alone, because
+  Outlook's Word engine ignores `table-layout` and goes by the cells. The
+  border is a fixed `#a0a0a0`, never a theme variable, or dark mode would be
+  written into the message.
+- **Nothing sets a height.** A row is as tall as its text. `overflow-wrap:
+  anywhere` on the cell lets a long URL break inside a narrowed column, which
+  is the one way fixed layout could otherwise hide text. Resizing or
+  restructuring a pasted table also strips `height` and `nowrap` from its rows
+  and cells, along with `width` attributes and `<col>` widths that would
+  outrank the inline style.
+- **Columns are counted on a grid** (`_tableGrid`), not by `cellIndex`. A
+  `colspan`, or a `rowspan` from the row above, otherwise puts every later
+  cell in the wrong column. A cell spanning across an insertion point grows
+  instead of being split. Deleting a row moves a cell that starts there and
+  spans down into the next row. Deleting the last row or column deletes the
+  table.
+- **Only the user's own tables count.** The right-click, the commands and the
+  resize handles apply only to tables above `_quoteBoundary()`. A quoted reply
+  is mostly the sender's nested layout tables, so "any table" would take the
+  engine's menu (and its spelling suggestions) away from nearly the whole
+  quote and let a drag rearrange someone else's message. Shift+right-click
+  inside a table still gets the engine's menu. On Windows a prevented
+  `contextmenu` also stops WebView2's `ContextMenuRequested`
+  (`webview2_view.cpp`), so the two menus never both appear.
+- **Undo covers inserting and deleting a whole table, and nothing else.**
+  Insert is one `insertHTML` and Delete Table is an `execCommand('delete')`
+  over the selected table. Row and column changes and resizing are direct DOM
+  edits, as image resizing already is, so Cmd+Z does not reverse them.
+  Measured in Chrome with real keystrokes: undo after delete-column plus
+  typing undoes the typing and leaves the structure intact, with no
+  corruption. Replacing the whole table through `insertHTML` to make
+  structural changes undoable was tried. Blink wrapped the result in the
+  caret's `<div>`, and Cmd+Z did not restore the old table, so it was not
+  used.
+- **Resizing is mouse-only.** On a touchscreen the same drag is a scroll.
+
+Verified in Chrome (real clicks, right-click, drag and keystrokes) and in a
+bare WKWebView driven by real `NSEvent` right-clicks and drags. WebView2,
+WebKitGTK and the Android WebView are unverified. Android fires `contextmenu`
+on a long press, so a long press in a table there opens this menu.
+`test/presentation/widgets/editor_tables_test.dart` pins the shape.
+
 ## The Quote Wrapper Is Contained, Never `content-visibility: auto`
 
 `ComposeBodyBuilder` wraps the quoted original in a `<blockquote>` (reply) or

@@ -855,6 +855,53 @@ it, the conversation shows "Drop to send to {title}" (or "the thread").
   `reactions.add` is not a reconnect (`_call`). The Slack app must have the
   scope too: `tool/setup_slack_app.sh --update <app id>`.
 
+## Forwarding a message
+
+The forward arrow beside the reaction button (on hover; on a touch screen,
+the long-press menu's "Forward…") opens `showChatForwardDialog`: what will
+go (sender, words, each picture and file, and "Not forwarded: …" for what
+cannot), a "To" search over the account's chats and channels (`matchChats`,
+the cache on disk at once, then `ChatRepository.conversations`), and an
+optional note. Once sent, the dialog says where it went and what stayed
+behind — the forward lands somewhere the user is not looking, so neither
+success nor failure goes to the open conversation's banner.
+
+- **Built from `sendMessage`, on every provider alike**
+  (`ForwardChatMessage`, `domain/usecases/forward_chat_message.dart`). None
+  documents a forward all three can do: Graph has no documented forward of a
+  chat message (`messageReference` is undocumented, as for quoted replies),
+  Google has none, and Slack's only one is posting a permalink to unfurl —
+  which would carry nothing across a private channel the recipient cannot
+  read. So a forward is a new message: the note, a blank line,
+  "Forwarded from {sender}, {date}:" and the words; then each picture and
+  file re-sent as a message of its own, as a drop sends them.
+- **Plain text, the same everywhere.** Graph sends text as typed, so a
+  quote marker or `*bold*` would show literally in Teams.
+  `ChatForwardPlan.of` turns the body into words: Teams' `<emoji alt>` and
+  Slack's `<img data-emoji>` keep their character/`:name:`, a link whose
+  label is not its address becomes "label (address)", the rest is
+  `htmlToPlainText`.
+- **Nobody is tagged again.** `mentions` is always empty, so an `@Name` in
+  the original goes as text; Slack's `escapeText` keeps a plain `@channel`
+  from becoming `<!channel>`.
+- **Pictures and files** are fetched through `ChatRepository.image` (an
+  `<img>`'s `data-full-src` before its thumbnail) and `.file`, and sent only
+  where the target takes them (`canSendImage`/`canSendAnyFile` — a Teams
+  chat takes PNG/JPEG/GIF only, a NightMail Server neither). The type and
+  size are read from the header (`sniffPicture`) for Teams' `<img>`. One
+  that cannot be fetched or sent is named in the result, not an error; a
+  refused text stops the forward before any file goes.
+- **Not carried:** videos (the in-app player's source is not bytes NightMail
+  holds) and `attachmentNames` (cards, quoted replies) — named in the dialog
+  before sending.
+- **Same account only.** The targets are the conversations of the account
+  (or Slack workspace) the message was read through; every repository call
+  is account-scoped. A person with no chat yet is not offered — only an
+  existing chat or channel.
+- A forward into the open conversation shows in it at once
+  (`ChatConversationCubit.forward`); anywhere else it is seen when that
+  conversation is next read.
+
 ## Renaming a chat or channel
 
 The pencil beside the open conversation's title (the chat window's header,

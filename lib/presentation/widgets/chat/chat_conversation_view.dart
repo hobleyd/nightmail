@@ -19,6 +19,7 @@ import '../../blocs/chat/chat_drafts.dart';
 import 'chat_call_menu.dart';
 import 'chat_conversation_row.dart';
 import 'chat_file_row.dart';
+import 'chat_forward_dialog.dart';
 import 'chat_message_body.dart';
 import 'chat_person_style.dart';
 
@@ -492,6 +493,7 @@ class _MessageTile extends StatelessWidget {
     final cubit = context.read<ChatConversationCubit>();
     final editable = cubit.canEdit(m);
     final reactable = cubit.canReact(m);
+    final forwardable = cubit.canForward(m);
 
     // What sits in the sender's bubble (a chat) or card (a channel post).
     final bubbleContent = Column(
@@ -637,12 +639,14 @@ class _MessageTile extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          // A touch screen has no hover: a long press offers the reactions.
-          child: reactable && isTouchPlatform
+          // A touch screen has no hover: a long press offers the reactions
+          // and Forward.
+          child: (reactable || forwardable) && isTouchPlatform
               ? GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onLongPressStart: (d) =>
-                      _pickReaction(context, d.globalPosition, m),
+                  onLongPressStart: (d) => _pickReaction(
+                      context, d.globalPosition, m,
+                      react: reactable, forward: forwardable),
                   child: content,
                 )
               : content,
@@ -667,6 +671,19 @@ class _MessageTile extends StatelessWidget {
                       box.localToGlobal(box.size.bottomLeft(Offset.zero)), m);
                 },
               ),
+            ),
+          ),
+        if (forwardable && !isTouchPlatform)
+          Opacity(
+            opacity: hovering ? 1 : 0,
+            child: IconButton(
+              icon: Icon(Icons.shortcut_rounded,
+                  size: 14, color: c.textTertiary),
+              tooltip: 'Forward',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: BoxConstraints.tightFor(width: 24, height: 24),
+              onPressed: () => _forward(context, m),
             ),
           ),
         // A touch screen has no hover: the pencil stays.
@@ -725,25 +742,53 @@ class _MessageTile extends StatelessWidget {
                       : null,
                 )
               : null,
-      child: (editable || reactable) && !isTouchPlatform
+      child: (editable || reactable || forwardable) && !isTouchPlatform
           ? _Hover(builder: row)
           : row(false),
     ));
   }
 
-  /// The reaction menu at [at]; the emoji picked goes on [m].
+  /// What [_pickReaction]'s Forward item answers — never an emoji.
+  static const _forwardChoice = '\u0000forward';
+
+  /// The reaction menu at [at]; the emoji picked goes on [m]. On a touch
+  /// screen (no hover buttons) it ends with Forward when [forward].
   static Future<void> _pickReaction(
-      BuildContext context, Offset at, ChatMessage m) async {
+      BuildContext context, Offset at, ChatMessage m,
+      {bool react = true, bool forward = false}) async {
     final cubit = context.read<ChatConversationCubit>();
     final overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox;
-    final emoji = await showMenu<String>(
+    final choice = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
           at & const Size(1, 1), Offset.zero & overlay.size),
-      items: const [_ReactionGrid()],
+      items: [
+        if (react) const _ReactionGrid(),
+        if (forward)
+          const PopupMenuItem(
+            value: _forwardChoice,
+            child: Row(children: [
+              Icon(Icons.shortcut_rounded, size: 18),
+              SizedBox(width: 10),
+              Text('Forward…'),
+            ]),
+          ),
+      ],
     );
-    if (emoji != null) await cubit.react(m, emoji);
+    if (choice == null) return;
+    if (choice == _forwardChoice) {
+      if (context.mounted) await _forward(context, m);
+      return;
+    }
+    await cubit.react(m, choice);
+  }
+
+  /// Opens the forward dialog for [m].
+  static Future<void> _forward(BuildContext context, ChatMessage m) {
+    final cubit = context.read<ChatConversationCubit>();
+    return showChatForwardDialog(context,
+        message: m, targets: cubit.forwardTargets, forward: cubit.forward);
   }
 }
 

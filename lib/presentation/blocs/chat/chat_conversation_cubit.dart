@@ -12,6 +12,7 @@ import '../../../core/error/failures.dart';
 import '../../../domain/entities/chat.dart';
 import '../../../domain/entities/chat_video.dart';
 import '../../../domain/repositories/chat_repository.dart';
+import '../../../domain/usecases/forward_chat_message.dart';
 import 'chat_drafts.dart';
 import '../../../infrastructure/notifications/chat_notifier.dart';
 
@@ -1088,6 +1089,59 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         !m.isDeleted &&
         !m.isSystem &&
         _repo.canReact(accountId, conversation);
+  }
+
+  /// Whether [m] can be forwarded: anyone's, not deleted or a system note,
+  /// with words, a picture or a file to carry.
+  bool canForward(ChatMessage m) =>
+      state.accountId != null &&
+      state.conversation != null &&
+      !m.isDeleted &&
+      !m.isSystem &&
+      (m.bodyHtml.trim().isNotEmpty || m.files.isNotEmpty);
+
+  /// Where a forward can go: the account's conversations — the cache on
+  /// disk at once ([cached]), then the server's list. Never the person of a
+  /// one-on-one not started yet.
+  Future<List<ChatConversation>> forwardTargets({bool cached = false}) async {
+    final accountId = state.accountId;
+    if (accountId == null) return const [];
+    if (cached) return _repo.cachedConversations(accountId);
+    return (await _repo.conversations(accountId)).getOrElse((_) => const []);
+  }
+
+  /// Forwards [m] to [target], one of the same account's conversations, with
+  /// [note] above it ([ForwardChatMessage]). Null when it went, else why
+  /// not — for the forward dialog, not the conversation's error banner: the
+  /// message goes somewhere the user is not looking. What went to the open
+  /// conversation shows in it at once; [ChatForwardResult.notSent] names
+  /// what stayed behind.
+  Future<({ChatForwardResult? result, String? error})> forward(
+      ChatMessage m, ChatConversation target,
+      {String note = ''}) async {
+    final accountId = state.accountId;
+    if (accountId == null || !canForward(m)) {
+      return (result: null, error: 'This message cannot be forwarded.');
+    }
+    final gen = _generation;
+    final r = await ForwardChatMessage(_repo)(ForwardChatMessageParams(
+        accountId: accountId, target: target, message: m, note: note));
+    return r.match(
+      (f) => (result: null, error: _messageOf(f)),
+      (done) {
+        if (gen == _generation &&
+            !isClosed &&
+            state.conversation?.key == target.key) {
+          final have = {for (final x in state.messages) x.id};
+          emit(state.copyWith(messages: [
+            ...done.sent.reversed.where((x) => !have.contains(x.id)),
+            ...state.messages,
+          ]));
+          _cache();
+        }
+        return (result: done, error: null);
+      },
+    );
   }
 
   /// Whether [r] is known to include the user's own reaction.

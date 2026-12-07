@@ -671,6 +671,40 @@ void main() {
     });
   });
 
+  group('forwarding', () {
+    const other =
+        ChatConversation(id: 'c2', kind: ChatKind.group, title: 'Ops');
+
+    test('not offered for a deleted or system message', () async {
+      await cubit.open('acct', chat);
+      expect(cubit.canForward(msg('a', 1, body: 'hi')), isTrue);
+      expect(cubit.canForward(msg('a', 1, body: '')), isFalse);
+      expect(
+          cubit.canForward(ChatMessage(
+              id: 'd', createdAt: t0, senderName: '', bodyHtml: 'x',
+              isDeleted: true)),
+          isFalse);
+    });
+
+    test('to another conversation leaves this one as it was', () async {
+      repo.page = ChatMessagePage(messages: [msg('a', 1, body: 'hi')]);
+      await cubit.open('acct', chat);
+      final r = await cubit.forward(msg('a', 1, body: 'hi'), other,
+          note: 'FYI');
+      expect(r.error, isNull);
+      expect(repo.sentTo.single.$1, 'c2');
+      expect(repo.sentTo.single.$2, startsWith('FYI\n\nForwarded from Ann'));
+      expect(ids(), ['a']);
+    });
+
+    test('to the open conversation shows at once', () async {
+      repo.page = ChatMessagePage(messages: [msg('a', 1, body: 'hi')]);
+      await cubit.open('acct', chat);
+      await cubit.forward(msg('a', 1, body: 'hi'), chat);
+      expect(ids(), ['sent1', 'a']);
+    });
+  });
+
   group('calling from an avatar', () {
     const group =
         ChatConversation(id: 'g1', kind: ChatKind.group, title: 'Ann, Bob');
@@ -991,6 +1025,33 @@ class _Repo implements ChatRepository {
     if (callFailure != null) return Left(callFailure!);
     return Right('call:${person.userId}:${video ? 'video' : 'voice'}');
   }
+
+  /// What [sendMessage] was asked to send, by conversation id.
+  final sentTo = <(String, String)>[];
+
+  @override
+  Future<Either<Failure, ChatMessage>> sendMessage(
+    String accountId,
+    ChatConversation conversation,
+    String text, {
+    ChatMessage? replyTo,
+    ChatOutgoingFile? file,
+    List<ChatMember> mentions = const [],
+  }) async {
+    sentTo.add((conversation.id, text));
+    return Right(ChatMessage(
+        id: 'sent${sentTo.length}',
+        createdAt: DateTime.utc(2026, 12, 7),
+        senderName: 'Me',
+        bodyHtml: text));
+  }
+
+  @override
+  bool canSendImage(String accountId, ChatConversation conversation) => true;
+
+  @override
+  bool canSendAnyFile(String accountId, ChatConversation conversation) =>
+      true;
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

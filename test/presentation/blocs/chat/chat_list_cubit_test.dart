@@ -51,6 +51,30 @@ void main() {
     expect(unread(), {'b': false});
   });
 
+  test('the window keeps a chat it listed as unread once it is read',
+      () async {
+    // Only the Chat pane lets read ones go; the window's unread sections
+    // hold them until the system is loaded again.
+    repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8), chat('c', 'Cy', 7)];
+    repo.unread = [chat('a', 'Ann', 9, unread: true)];
+    await cubit.load('slack:T1');
+    await pumpEventQueue();
+    cubit.select('a');
+    repo.readEvents.add((accountId: 'slack:T1', key: 'a', here: false));
+    await pumpEventQueue();
+    cubit.select(null);
+    final s = cubit.state;
+    expect(s.unreadOnly(s.chats).map((c) => c.id), ['a']);
+    expect(unread()['a'], isFalse);
+
+    // Loading the system again starts from what is unread now.
+    repo.unread = const [];
+    await cubit.load('slack:T1');
+    await pumpEventQueue();
+    final t = cubit.state;
+    expect(t.unreadOnly(t.chats), isEmpty);
+  });
+
   test('sections sort by name when asked', () async {
     // Newest first, as the repository lists them.
     repo.list = [chat('z', 'zed', 9), chat('m', 'Mia', 5), chat('a', 'Ann', 1)];

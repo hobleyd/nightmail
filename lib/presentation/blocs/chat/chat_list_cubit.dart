@@ -23,6 +23,7 @@ class ChatListState extends Equatable {
     this.sortByName = false,
     this.unreadKnown = false,
     this.unreadBySource = const {},
+    this.keptKeys = const {},
   });
 
   final String? accountId;
@@ -56,12 +57,17 @@ class ChatListState extends Equatable {
 
   int unreadIn(String sourceId) => unreadBySource[sourceId] ?? 0;
 
+  /// Every conversation this window has listed as unread, or opened, since
+  /// it loaded this system. Reading one does not take it off the window's
+  /// unread sections — only the Chat pane's unread list lets read ones go.
+  final Set<String> keptKeys;
+
   /// What a section collapsed to its unread conversations shows: those
-  /// unread and the open one (opening one un-bolds it, and it would
-  /// otherwise vanish under the click), in [list]'s order.
+  /// unread, the open one, and any read here since the system loaded
+  /// ([keptKeys]) — in [list]'s order.
   List<ChatConversation> unreadOnly(List<ChatConversation> list) => [
         for (final c in list)
-          if (c.unread || c.key == selectedKey) c,
+          if (c.unread || c.key == selectedKey || keptKeys.contains(c.key)) c,
       ];
 
   List<ChatConversation> _sorted(Iterable<ChatConversation> list) {
@@ -138,6 +144,7 @@ class ChatListState extends Equatable {
     bool? sortByName,
     bool? unreadKnown,
     Map<String, int>? unreadBySource,
+    Set<String>? keptKeys,
   }) =>
       ChatListState(
         accountId: accountId ?? this.accountId,
@@ -153,6 +160,7 @@ class ChatListState extends Equatable {
         sortByName: sortByName ?? this.sortByName,
         unreadKnown: unreadKnown ?? this.unreadKnown,
         unreadBySource: unreadBySource ?? this.unreadBySource,
+        keptKeys: keptKeys ?? this.keptKeys,
       );
 
   @override
@@ -170,6 +178,7 @@ class ChatListState extends Equatable {
         sortByName,
         unreadKnown,
         unreadBySource,
+        keptKeys,
       ];
 }
 
@@ -285,10 +294,28 @@ class ChatListCubit extends Cubit<ChatListState> {
   }
 
   /// Every emit carries [ChatListState.unreadBySource] worked out afresh, so
-  /// no path that changes the unread rows can leave the picker's dots behind.
+  /// no path that changes the unread rows can leave the picker's dots behind,
+  /// and [ChatListState.keptKeys] grown by whatever is unread or open now.
   @override
-  void emit(ChatListState state) =>
-      super.emit(state.copyWith(unreadBySource: _unreadCounts(state.accountId)));
+  void emit(ChatListState state) {
+    if (state.accountId != _keptFor) {
+      _keptFor = state.accountId;
+      _kept = const {};
+    }
+    final kept = {
+      ..._kept,
+      for (final c in state.conversations)
+        if (c.unread) c.key,
+      if (state.selectedKey != null) state.selectedKey!,
+    };
+    if (kept.length != _kept.length) _kept = kept;
+    super.emit(state.copyWith(
+        unreadBySource: _unreadCounts(state.accountId), keptKeys: _kept));
+  }
+
+  /// [ChatListState.keptKeys] for the system [_keptFor].
+  Set<String> _kept = const {};
+  String? _keptFor;
 
   /// The shown system's count is its bold rows ([_unread]: relayed or this
   /// window's own poll); each other relayed system's is its list less what
@@ -363,6 +390,7 @@ class ChatListCubit extends Cubit<ChatListState> {
     _activityAsked.clear();
     _previewAsked.clear();
     _unread = const {};
+    _kept = const {};
     emit(ChatListState(
         accountId: accountId, loading: true, sortByName: state.sortByName));
     _applyRelayed();

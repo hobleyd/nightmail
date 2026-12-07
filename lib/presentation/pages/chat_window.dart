@@ -19,6 +19,8 @@ import '../blocs/chat/chat_conversation_cubit.dart';
 import '../blocs/chat/chat_list_cubit.dart';
 import '../blocs/theme/theme_cubit.dart';
 import '../blocs/theme/theme_state.dart';
+import '../widgets/sub_window_geometry.dart';
+import '../../core/settings/window_bounds_service.dart';
 import '../widgets/chat/chat_window_target.dart';
 import '../widgets/chat/chat_conversation_row.dart';
 import '../widgets/chat/chat_conversation_view.dart';
@@ -82,7 +84,10 @@ class ChatWindowApp extends StatelessWidget {
               AppThemeMode.dark => ThemeMode.dark,
               AppThemeMode.system => ThemeMode.system,
             },
-            home: _ChatWindowPage(initial: initial),
+            home: SubWindowGeometry(
+              bounds: chatWindowBounds,
+              child: _ChatWindowPage(initial: initial),
+            ),
           );
         },
       ),

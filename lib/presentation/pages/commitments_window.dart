@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
@@ -15,13 +14,15 @@ import '../blocs/account/account_cubit.dart';
 import '../blocs/commitments/commitments_cubit.dart';
 import '../blocs/theme/theme_cubit.dart';
 import '../blocs/theme/theme_state.dart';
+import '../widgets/sub_window_geometry.dart';
 import 'commitments_page.dart';
 
 /// The Commitments pane in its own window, opened by double-clicking the
 /// Commitments button at the foot of the folder panel.
 ///
 /// `main()` sizes it to the screen it was opened from (or to where the user
-/// last left one — see `commitmentsWindowBounds`), and at that width
+/// last left one — see `commitmentsWindowBounds`, recorded by
+/// [SubWindowGeometry]), and at that width
 /// `CommitmentsDayPanel` lays its sections out as a four-column board. This
 /// engine has no reading pane, so a row opens its message in an email-view
 /// window instead (`onOpenEmail`), the way a double-clicked list row does in
@@ -64,7 +65,10 @@ class CommitmentsWindowApp extends StatelessWidget {
               AppThemeMode.dark => ThemeMode.dark,
               AppThemeMode.system => ThemeMode.system,
             },
-            home: const _CommitmentsWindowPage(),
+            home: const SubWindowGeometry(
+              bounds: commitmentsWindowBounds,
+              child: _CommitmentsWindowPage(),
+            ),
           );
         },
       ),
@@ -79,75 +83,7 @@ class _CommitmentsWindowPage extends StatefulWidget {
   State<_CommitmentsWindowPage> createState() => _CommitmentsWindowPageState();
 }
 
-class _CommitmentsWindowPageState extends State<_CommitmentsWindowPage>
-    with WindowListener {
-  Timer? _boundsDebounce;
-
-  @override
-  void initState() {
-    super.initState();
-    try {
-      windowManager.addListener(this);
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    _boundsDebounce?.cancel();
-    try {
-      windowManager.removeListener(this);
-    } catch (_) {}
-    super.dispose();
-  }
-
-  // ── Window geometry ──────────────────────────────────────────────────────
-  //
-  // The same debounce-and-save compose uses, against this kind's own file
-  // (`commitmentsWindowBounds`), so the next Commitments window opens where
-  // this one was left. Linux fires resize/move continuously, hence the
-  // debounce.
-
-  void _scheduleBoundsSave() {
-    _boundsDebounce?.cancel();
-    _boundsDebounce = Timer(const Duration(milliseconds: 500), () async {
-      try {
-        if (await windowManager.isMaximized()) return;
-        if (await windowManager.isFullScreen()) return;
-        await commitmentsWindowBounds.saveBounds(await windowManager.getBounds());
-      } catch (_) {}
-    });
-  }
-
-  Future<void> _saveCurrentState() async {
-    try {
-      final fullScreen = await windowManager.isFullScreen();
-      final maximized = await windowManager.isMaximized();
-      await commitmentsWindowBounds.saveBounds(
-        await windowManager.getBounds(),
-        fullScreen: fullScreen,
-        maximized: maximized,
-      );
-    } catch (_) {}
-  }
-
-  @override
-  void onWindowResized() => _scheduleBoundsSave();
-
-  @override
-  void onWindowMoved() => _scheduleBoundsSave();
-
-  @override
-  void onWindowResize() => _scheduleBoundsSave();
-
-  @override
-  void onWindowMove() => _scheduleBoundsSave();
-
-  @override
-  void onWindowMaximize() => _saveCurrentState();
-
-  @override
-  void onWindowEnterFullScreen() => _saveCurrentState();
-
+class _CommitmentsWindowPageState extends State<_CommitmentsWindowPage> {
   // ── Actions ──────────────────────────────────────────────────────────────
 
   Future<void> _close() async {

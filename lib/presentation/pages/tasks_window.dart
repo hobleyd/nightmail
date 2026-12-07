@@ -7,6 +7,8 @@ import '../blocs/tasks/tasks_bloc.dart';
 import '../blocs/tasks/tasks_event.dart';
 import '../blocs/theme/theme_cubit.dart';
 import '../blocs/theme/theme_state.dart';
+import '../widgets/sub_window_geometry.dart';
+import '../../core/settings/window_bounds_service.dart';
 import 'tasks_page.dart';
 
 class TasksWindowApp extends StatelessWidget {
@@ -49,7 +51,10 @@ class TasksWindowApp extends StatelessWidget {
               AppThemeMode.dark => ThemeMode.dark,
               AppThemeMode.system => ThemeMode.system,
             },
-            home: const _TasksWindowPage(),
+            home: const SubWindowGeometry(
+              bounds: tasksWindowBounds,
+              child: _TasksWindowPage(),
+            ),
           );
         },
       ),

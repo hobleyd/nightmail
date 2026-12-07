@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../core/platform/sub_window_session.dart';
 import '../../core/platform/window_utils.dart';
 import '../../core/platform/app_data_directory.dart';
 import 'android_apk_updater.dart';
@@ -517,6 +518,9 @@ class AppUpdateService {
     debugPrint('[Update] installing ${_status.availableVersion} over '
         '${_status.installedVersion} via ${_mechanism.name}');
     _emit(_status.copyWith(phase: AppUpdatePhase.installing, clearError: true));
+    // The restart may not pass through the main window's shutdown, which is
+    // where the open Calendar/Tasks/Chat/Commitments windows are recorded.
+    await const SubWindowSession().record();
     if (_mechanism == UpdateMechanism.snap) {
       try {
         final file = _snapFile;

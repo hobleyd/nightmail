@@ -333,11 +333,30 @@ finishes after Send was pressed still records its id — that is what
 
 `WindowBoundsService` persists geometry per display; the main window and each
 *kind* of sub-window get their own file (`WindowBoundsService.forWindowKind`).
-Compose and event-edit are the sub-windows that record one — `main()` restores it
-instead of centring on the parent's screen, and `_close` saves before closing
+Compose, event-edit, Calendar, Tasks, Chat and Commitments record one — `main()` restores it
+instead of centring on the parent's screen. Compose and event-edit's `_close` saves before closing
 because the close tears the engine down and a debounced save would never fire.
 Event-edit saves the width *without* its schedule pane (`_withoutSchedulePane`),
 since the pane opens closed and the form column doesn't grow to fill the window.
+
+Calendar, Tasks, Chat and Commitments record theirs through
+`SubWindowGeometry` (`presentation/widgets/sub_window_geometry.dart`): once
+as the window opens, then debounced on move/resize. No save at close — they
+have nothing to prompt about, so their last move is already on disk.
+
+### Those four reopen at launch
+
+`SubWindowSession` (`sub_window_session.dart`) writes which of them are open
+to `open_sub_windows`, from the main window's `_prepareForShutdown` (Cmd-Q
+and its close button) and from `AppUpdateService.installUpdate` (the
+updater's restart need not pass through the shutdown). It asks
+`WindowController.getAll()`, like `findSubWindow`, rather than keeping a
+list. `HomePage.build` calls `reopen()` once per process, opening them one at
+a time through `showOrCreateSubWindow`, each at its saved geometry. A crash
+leaves the list from the last clean quit. Compose, email-view, event-edit and
+the reminders window are not reopened: they belong to one message or moment.
+AI has no window — its pane comes back through `HomeCubit`'s saved active
+view instead. Logs: `[Window] open at quit: …` and `[Window] reopening …`.
 
 Bounds are logical pixels at the window's *current* scale factor, so restoring
 onto a monitor at another scale takes a second `setBounds` once Dart's ratio

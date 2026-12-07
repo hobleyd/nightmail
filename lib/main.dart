@@ -14,6 +14,7 @@ import 'core/platform/macos_app_data_migration.dart';
 import 'core/platform/window_utils.dart';
 import 'core/platform/windows_app_data_migration.dart';
 import 'core/settings/app_settings.dart';
+import 'core/platform/sub_window_session.dart';
 import 'core/settings/window_bounds_service.dart';
 import 'core/utils/subject_prefixes.dart';
 import 'data/database/app_database.dart';
@@ -220,6 +221,7 @@ void main(List<String> args) async {
     if (arguments['type'] == 'calendar') {
       await showSubWindow(
         const WindowOptions(size: Size(900, 640), center: true, title: 'Calendar'),
+        restore: await calendarWindowBounds.loadValidatedBounds(),
       );
       runApp(const CalendarWindowApp());
       return;
@@ -228,6 +230,7 @@ void main(List<String> args) async {
     if (arguments['type'] == 'tasks') {
       await showSubWindow(
         const WindowOptions(size: Size(640, 520), center: true, title: 'Tasks'),
+        restore: await tasksWindowBounds.loadValidatedBounds(),
       );
       runApp(const TasksWindowApp());
       return;
@@ -236,6 +239,7 @@ void main(List<String> args) async {
     if (arguments['type'] == 'chat') {
       await showSubWindow(
         const WindowOptions(size: Size(1000, 680), center: true, title: 'Chat'),
+        restore: await chatWindowBounds.loadValidatedBounds(),
       );
       runApp(ChatWindowApp(
         initial: ChatWindowTarget.fromJson(arguments[ChatWindowTarget.argument]),
@@ -547,6 +551,9 @@ class _NightMailAppState extends State<NightMailApp> with WindowListener {
     if (_shutdownStarted) return;
     _shutdownStarted = true;
     _boundsDebounce?.cancel();
+    // Which of Calendar, Tasks, Chat and Commitments are still open, so the
+    // next launch reopens them. First: the sub-windows go with this process.
+    await const SubWindowSession().record();
     // Drain the database first: a query still in flight has a bounded amount
     // of work left, and the window-bounds save is best effort.
     try {

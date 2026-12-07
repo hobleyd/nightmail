@@ -9,6 +9,8 @@ import '../blocs/calendar/calendar_event.dart';
 import '../blocs/calendar/calendar_state.dart';
 import '../blocs/theme/theme_cubit.dart';
 import '../blocs/theme/theme_state.dart';
+import '../widgets/sub_window_geometry.dart';
+import '../../core/settings/window_bounds_service.dart';
 import 'calendar_page.dart';
 
 class CalendarWindowApp extends StatelessWidget {
@@ -48,7 +50,10 @@ class CalendarWindowApp extends StatelessWidget {
               AppThemeMode.dark => ThemeMode.dark,
               AppThemeMode.system => ThemeMode.system,
             },
-            home: const _CalendarWindowPage(),
+            home: const SubWindowGeometry(
+              bounds: calendarWindowBounds,
+              child: _CalendarWindowPage(),
+            ),
           );
         },
       ),

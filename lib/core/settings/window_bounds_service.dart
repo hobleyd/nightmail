@@ -48,6 +48,13 @@ const eventEditWindowBounds = WindowBoundsService.forWindowKind('event_edit');
 const commitmentsWindowBounds =
     WindowBoundsService.forWindowKind('commitments');
 
+/// The Calendar, Tasks and Chat windows' saved geometry, shared between
+/// `main()` and `SubWindowGeometry` the same way. Like Commitments, these are
+/// reopened at launch where they were left (`SubWindowSession`).
+const calendarWindowBounds = WindowBoundsService.forWindowKind('calendar');
+const tasksWindowBounds = WindowBoundsService.forWindowKind('tasks');
+const chatWindowBounds = WindowBoundsService.forWindowKind('chat');
+
 class WindowBoundsService {
   /// The main window's geometry.
   const WindowBoundsService() : _boundsFile = 'window_bounds.json';

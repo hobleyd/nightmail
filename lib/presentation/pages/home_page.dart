@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:app_links/app_links.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 
+import '../../core/platform/sub_window_session.dart';
 import '../../core/platform/window_utils.dart';
 import '../../domain/entities/email.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -117,6 +118,12 @@ class HomePage extends StatelessWidget {
     ChatReadRelay.start(sl<ChatRepository>());
     // The chat window bolds what the pane lists as unread.
     ChatUnreadRelay.serve(sl<ChatUnreadCubit>());
+    // Calendar, Tasks, Chat and Commitments windows that were open at quit
+    // open again, each where it was left. Once per process (a rebuild, or a
+    // window closed since, must not bring one back).
+    if (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
+      unawaited(const SubWindowSession().reopen());
+    }
     return MultiBlocProvider(
       providers: [
         BlocProvider.value(value: sl<AccountCubit>()),

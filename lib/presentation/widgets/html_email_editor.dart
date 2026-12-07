@@ -43,6 +43,8 @@ class HtmlEmailEditor extends StatefulWidget {
     this.enableScrollHandoff = false,
     this.autofocus = false,
     this.readOnly = false,
+    this.signatureHtml = '',
+    this.signatureQuoteProbe = '',
   });
 
   final String initialHtml;
@@ -96,6 +98,15 @@ class HtmlEmailEditor extends StatefulWidget {
   /// `assets/editor/editor.html`. Settings' signature editor sits in this
   /// state until the account's Edit button is pressed.
   final bool readOnly;
+  /// The account's signature, which the toolbar's signature button adds to or
+  /// takes out of what the user is writing — `toggleSignature` in
+  /// `assets/editor/editor.html`. Empty (the Settings and Out of Office
+  /// signature editors): no button.
+  final String signatureHtml;
+  /// The start of the quoted original's text while this is a reply or forward
+  /// built here: with no quote boundary left but that text still present, the
+  /// signature button stays out of the body's end.
+  final String signatureQuoteProbe;
 
   @override
   State<HtmlEmailEditor> createState() => HtmlEmailEditorState();
@@ -196,7 +207,15 @@ class HtmlEmailEditorState extends State<HtmlEmailEditor> with WidgetsBindingObs
     if (widget.readOnly != oldWidget.readOnly) {
       unawaited(_host.run('setReadOnly(${widget.readOnly})'));
     }
+    if (widget.signatureHtml != oldWidget.signatureHtml ||
+        widget.signatureQuoteProbe != oldWidget.signatureQuoteProbe) {
+      unawaited(_pushSignature());
+    }
   }
+
+  Future<void> _pushSignature() => _host.run(
+      'setSignature(${jsonEncode(widget.signatureHtml)}, '
+      '${jsonEncode(widget.signatureQuoteProbe)})');
 
   Future<void> _onPageLoaded() async {
     if (widget.readOnly) {
@@ -205,6 +224,7 @@ class HtmlEmailEditorState extends State<HtmlEmailEditor> with WidgetsBindingObs
     if (_pendingHtml.isNotEmpty) {
       await _host.run('setContent(${jsonEncode(_pendingHtml)})');
     }
+    if (widget.signatureHtml.isNotEmpty) await _pushSignature();
     if (widget.enableScrollHandoff) {
       await _host.run('setScrollHandoffEnabled(true)');
     }
@@ -315,12 +335,6 @@ class HtmlEmailEditorState extends State<HtmlEmailEditor> with WidgetsBindingObs
 
   Future<void> insertLink(String url) async {
     await _host.run('insertLink(${jsonEncode(url)})');
-  }
-
-  /// Puts [html] back above the quoted message — see `insertSignature` in
-  /// `assets/editor/editor.html`.
-  Future<void> insertSignature(String html) async {
-    await _host.run('insertSignature(${jsonEncode(html)})');
   }
 
   Future<void> saveSelection() async {

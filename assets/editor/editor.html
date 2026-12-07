@@ -346,7 +346,7 @@ body.table-col-resizing { user-select: none; }
 .table-menu button.border-item:disabled { opacity: 0.4; cursor: default; background: none; }
 #btn-borders { gap: 1px; }
 #btn-borders .caret { font-size: 9px; opacity: 0.7; }
-#btn-borders.unavailable { opacity: 0.4; }
+#btn-borders.unavailable, #btn-signature.unavailable { opacity: 0.4; }
 .table-picker { padding: 4px; }
 .table-picker-grid {
   display: grid;
@@ -422,6 +422,7 @@ body.table-col-resizing { user-select: none; }
   <button title="Table" id="btn-table" aria-haspopup="menu" onmousedown="event.preventDefault(); toggleTableMenuFromToolbar()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5H21M3 15H21M9 4V20M15 4V20"/></svg></button>
   <button title="Borders" id="btn-borders" class="unavailable" aria-haspopup="menu" onmousedown="event.preventDefault(); toggleBorderMenuFromToolbar()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 3H21M3 3V21M21 3V21M3 12H21M12 3V21" stroke-width="1.4" stroke-dasharray="1.6 2.2" opacity="0.6"/><path d="M2 21H22" stroke-width="2.6"/></svg><span class="caret">&#x25BE;</span></button>
   <span class="sep"></span>
+  <button title="Add signature" id="btn-signature" style="display:none" onmousedown="event.preventDefault(); toggleSignature()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c2.2-4.6 3.7-7 4.6-7 1.6 0-1.4 7 .4 7 1.3 0 2.4-3.6 3.6-3.6 1 0 .4 2.6 1.6 2.6.8 0 1.4-1 2-1.6"/><path d="M3 21h18"/><path d="M15.5 12.5l5-5a1.4 1.4 0 0 0-2-2l-5 5-.6 2.6z"/></svg></button>
   <button title="Insert link" id="btn-link" onmousedown="event.preventDefault(); requestLink()">&#x1F517;</button>
   <button title="Remove formatting" id="btn-removeformat" onmousedown="event.preventDefault(); fmt('removeFormat')">&#x2715;</button>
   <button title="Attach" id="btn-attach" style="margin-left:auto" aria-haspopup="menu" onmousedown="event.preventDefault(); toggleAttachMenu()">&#x1F4CE;<span class="caret">&#x25BE;</span></button>
@@ -971,6 +972,7 @@ function _cleanHtml() {
 }
 
 function fireChange() {
+  _refreshSignatureButton();
   if (window.requestIdleCallback) {
     requestIdleCallback(function() {
       _flutterNotify('onContentChanged', _cleanHtml());
@@ -1002,48 +1004,38 @@ function setContent(html) {
     sel.removeAllRanges();
     sel.addRange(range);
   }
+  _refreshSignatureButton();
 }
 
-// A signature held back from an internal reply, put back where the body
-// would have carried it: above the separator that heads the quoted message,
-// with a blank line either side, or at the end if the user deleted the quote.
+// The account's signature put back where the body would have carried it:
+// above the quoted reply or forwarded message, with a blank line either side,
+// or at the end when there is no quote. The toolbar's signature toggle adds
+// through here (see "The Signature Toggle" in docs/claude/webviews.md).
 //
-// It goes in through `insertHTML` rather than as adopted nodes so that it is
-// one undo step, which means a string re-parse — the paste path's terms, so
-// `_sanitizeHtmlFragment` (see "A Quoted Reply Is Somebody Else's Markup" in
-// docs/claude/webviews.md). The insertion point is a caret *between* two
-// top-level blocks, which both engines take as a new block rather than merging
-// into the line above. The caret goes back where the user left it.
+// Placed as adopted nodes, like setContent, and not through `insertHTML`:
+// WebKit canonicalises a caret between two blocks into the block after it, so
+// `insertHTML` put the signature *inside* a Gmail draft's `.gmail_quote` —
+// where the toggle can never find it again — and replaced a trailing blank
+// line instead of adding after it. Pressing the button again is the undo.
+// The anchor climbs out of a nested boundary the way _signatureSpan does, so
+// what goes in here is what the toggle finds.
 function insertSignature(html) {
-  const separator = Array.from(editor.children).find(function(el) {
-    return /^-+ (Original Message|Forwarded message) -+$/
-        .test(el.textContent.trim());
-  }) || null;
-  const before = separator ? separator.previousSibling : editor.lastChild;
-  const markup =
-      (before && !_isBlankBlock(before) ? '<div><br></div>' : '') +
-      _sanitizeHtmlFragment(html) +
-      (separator ? '<div><br></div>' : '');
+  deselectImage();
+  let anchor = _quoteBoundary();
+  while (anchor && !anchor.previousSibling && anchor.parentNode !== editor) {
+    anchor = anchor.parentNode;
+  }
+  const parent = anchor ? anchor.parentNode : editor;
+  const before = anchor ? anchor.previousSibling : editor.lastChild;
 
-  const sel = window.getSelection();
-  const userRange = sel.rangeCount > 0 && _rangeInEditor(sel.getRangeAt(0))
-      ? sel.getRangeAt(0).cloneRange()
-      : null;
-  const at = document.createRange();
-  if (separator) {
-    at.setStartBefore(separator);
-  } else {
-    at.selectNodeContents(editor);
-  }
-  at.collapse(!!separator);
-  editor.focus();
-  sel.removeAllRanges();
-  sel.addRange(at);
-  document.execCommand('insertHTML', false, markup);
-  if (userRange) {
-    sel.removeAllRanges();
-    sel.addRange(userRange);
-  }
+  const clean = _parseSanitizedBody(html);
+  const frag = document.createDocumentFragment();
+  if (before && !_isBlankBlock(before)) frag.appendChild(_blankBlock());
+  Array.from(clean.childNodes).forEach(function(node) {
+    frag.appendChild(document.importNode(node, true));
+  });
+  if (anchor) frag.appendChild(_blankBlock());
+  parent.insertBefore(frag, anchor);
   scheduleChange();
 }
 
@@ -1103,12 +1095,22 @@ function _quoteBoundary() {
   return prev && prev.tagName === 'HR' ? prev : el;
 }
 
-// Where the signature starts, if the nodes just above [boundary] (or at the
-// end of the body) read exactly as [sigText]; null when it isn't there
-// unedited. Text is compared rather than markup because the editor
-// re-serialises what it was given.
-function _signatureStart(boundary, sigText) {
-  const target = _normText(sigText || '');
+// Text with every space taken out, for comparing a signature: the editor
+// re-serialises what it was given (an inline signature gets wrapped in a
+// block, `<br>`s come and go), and Dart's `stripHtml` lays lines out
+// differently from `textContent`, so only the characters are stable.
+function _sigKey(s) {
+  return String(s).replace(/[\s\u00a0\u200b]+/g, '');
+}
+
+// The run of sibling nodes just above [boundary] (or at the end of the body)
+// that reads exactly as [sigText] — {start, end}, `end` being the last node
+// before the quote, so blank lines between the signature and the quote are
+// part of it; null when the signature isn't there unedited. Only the nodes
+// directly above the quote are looked at, so a signature inside the quoted
+// message never counts.
+function _signatureSpan(boundary, sigText) {
+  const target = _sigKey(sigText || '');
   if (!target) return null;
   let anchor = boundary;
   let node = anchor ? anchor.previousSibling : editor.lastChild;
@@ -1116,14 +1118,21 @@ function _signatureStart(boundary, sigText) {
     anchor = anchor.parentNode;
     node = anchor.previousSibling;
   }
+  const end = node;
   let acc = '';
   while (node) {
-    acc = _normText(node.textContent + ' ' + acc);
-    if (acc === target) return node;
+    acc = _sigKey(node.textContent) + acc;
+    if (acc === target) return {start: node, end: end};
     if (acc.length > target.length) return null;
     node = node.previousSibling;
   }
   return null;
+}
+
+// Where the signature starts, if it is there unedited; see _signatureSpan.
+function _signatureStart(boundary, sigText) {
+  const span = _signatureSpan(boundary, sigText);
+  return span ? span.start : null;
 }
 
 // The range from the start of the body to the signature, the quote, or the
@@ -1225,6 +1234,122 @@ function replaceComposition(html, sigText, requireBoundary) {
   }
   scheduleChange();
   return JSON.stringify({ok: true});
+}
+
+// --- The toolbar's signature toggle ----------------------------------------
+//
+// Adds the account's signature to, or takes it out of, what the user is
+// writing — never a signature inside the quoted reply or forwarded message.
+// Compose hands the signature over with `setSignature`; the Settings and Out
+// of Office signature editors never do, so the button stays hidden there.
+// See "The Signature Toggle" in docs/claude/webviews.md.
+let _sigHtml = '';
+let _sigText = '';
+// The first characters of the quoted original's text, while this is a reply
+// or forward built here: with no quote boundary found but that text still in
+// the body, the end of the body is somebody else's mail, and its signature
+// is not ours to take out.
+let _sigQuoteProbe = '';
+
+function setSignature(html, quoteProbe) {
+  _sigHtml = String(html || '');
+  _sigQuoteProbe = _sigKey(quoteProbe || '');
+  // Text as the body will carry it — through the same sanitiser it goes in by.
+  _sigText = _sigHtml ? _parseSanitizedBody(_sigHtml).textContent : '';
+  // A signature with no text (a lone image) cannot be recognised once it is
+  // in the body, so it cannot be toggled either.
+  document.getElementById('btn-signature').style.display =
+      _sigKey(_sigText) ? '' : 'none';
+  _refreshSignatureButton();
+}
+
+// The signature above the quote, or null — and null too when the quote's
+// boundary has gone but the quoted text is still there, so neither half of
+// the toggle can reach into it.
+function _toggleableSignature() {
+  const boundary = _quoteBoundary();
+  if (!boundary && _sigQuoteProbe &&
+      _sigKey(editor.textContent).indexOf(_sigQuoteProbe) !== -1) {
+    return {blocked: true};
+  }
+  return {boundary: boundary, span: _signatureSpan(boundary, _sigText)};
+}
+
+// Lit while the signature is in the body. Called from the debounced change,
+// not from selectionchange: `_quoteBoundary` walks the body, and per-caret
+// work on a large quote is what once froze typing.
+function _refreshSignatureButton() {
+  const btn = document.getElementById('btn-signature');
+  if (!btn || btn.style.display === 'none') return;
+  const t = _toggleableSignature();
+  const present = !t.blocked && !!t.span;
+  btn.classList.toggle('active', present);
+  btn.classList.toggle('unavailable', !!t.blocked);
+  btn.title = t.blocked
+      ? 'Signature — unavailable while the quoted message has no separator'
+      : present ? 'Remove signature' : 'Add signature';
+}
+
+function toggleSignature() {
+  if (_readOnly || !_sigKey(_sigText)) return;
+  deselectImage();
+  const t = _toggleableSignature();
+  if (t.blocked) return;
+  if (t.span) {
+    _removeSignature(t.span, !!t.boundary);
+  } else {
+    insertSignature(_sigHtml);
+  }
+  _refreshSignatureButton();
+}
+
+// Takes out the signature and the blank lines between it and the quote,
+// keeping the blank line above it: the body is left the way an internal reply
+// opens with the signature held back, so adding it again puts back exactly
+// what was there. Plain DOM, like replaceComposition — pressing the button
+// again is the undo.
+function _removeSignature(span, quoteFollows) {
+  const parent = span.start.parentNode;
+  const after = span.end.nextSibling;
+  const before = span.start.previousSibling;
+  const nodes = [];
+  for (let n = span.start; n; n = n.nextSibling) {
+    nodes.push(n);
+    if (n === span.end) break;
+  }
+
+  const sel = window.getSelection();
+  let userRange = sel.rangeCount > 0 && _rangeInEditor(sel.getRangeAt(0))
+      ? sel.getRangeAt(0).cloneRange()
+      : null;
+  if (userRange && nodes.some(function(n) {
+    return n.contains(userRange.startContainer) ||
+        n.contains(userRange.endContainer);
+  })) {
+    userRange = null;
+  }
+
+  nodes.forEach(function(n) { parent.removeChild(n); });
+  // The quote keeps a blank line above it, as the body was built.
+  if (quoteFollows && after && (!before || !_isBlankBlock(before))) {
+    parent.insertBefore(_blankBlock(), after);
+  }
+
+  if (!userRange) {
+    // The caret was in the signature: it goes to the end of what is above.
+    userRange = document.createRange();
+    const home = before || (after && after.previousSibling);
+    if (home) {
+      userRange.selectNodeContents(home);
+      userRange.collapse(false);
+    } else {
+      userRange.setStart(editor, 0);
+      userRange.collapse(true);
+    }
+  }
+  sel.removeAllRanges();
+  sel.addRange(userRange);
+  scheduleChange();
 }
 
 // Settings shows an account's signature read-only until its Edit button is

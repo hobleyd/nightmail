@@ -213,8 +213,8 @@ class ComposeForm extends StatefulWidget {
 
   /// Leave [signatureHtml] out of a reply or reply-all with anyone on the
   /// account's own domain among its recipients — see
-  /// [ComposeFormState._initialSignatureHtml]. The footer then offers to put
-  /// it back.
+  /// [ComposeFormState._initialSignatureHtml]. The editor toolbar's
+  /// signature toggle (or, for plain text, the footer) puts it back.
   final bool hideSignatureForInternalReplies;
 
   /// Seeds a new message's subject when there is no draft or original to take
@@ -472,7 +472,7 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
   // than being hidden by it, and stays until dismissed or the next Send.
   String? _notice;
   // The signature was left out of the initial body (an internal reply), so
-  // the footer offers to insert it. Cleared once it has been.
+  // a plain-text body's footer offers to insert it. Cleared once it has been.
   bool _signatureHeldBack = false;
   // The plain-text body as built, which is all quote when the signature was
   // held back: where [_insertSignature] puts it, for as long as the user
@@ -651,8 +651,9 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
   /// on the account's own domain in To or Cc goes without it when
   /// [ComposeForm.hideSignatureForInternalReplies] is set, outside recipients
   /// alongside notwithstanding. Read once, from the recipients [initState]
-  /// has just seeded — changing them later doesn't put it back; the footer's
-  /// Signature button does ([_insertSignature]).
+  /// has just seeded — changing them later doesn't put it back; the editor
+  /// toolbar's signature toggle does, or for plain text the footer's
+  /// Signature button ([_insertSignature]).
   String _initialSignatureHtml() {
     final isReply = widget.mode == ComposeMode.reply ||
         widget.mode == ComposeMode.replyAll;
@@ -667,26 +668,29 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
         : widget.signatureHtml;
   }
 
-  /// Puts back the signature [_initialSignatureHtml] held back, where the
-  /// body would have carried it: above the quoted message, or at the end if
-  /// the quote has gone.
+  /// The footer's Signature button is the plain-text body's: a rich-text
+  /// body has the toolbar's signature toggle instead, which also takes it
+  /// out again.
+  bool get _plainSignatureHeldBack =>
+      _signatureHeldBack && _bodyType == EmailBodyType.text;
+
+  /// Puts back the signature [_initialSignatureHtml] held back from a
+  /// plain-text body, where the body would have carried it: above the quoted
+  /// message, or at the end if the quote has gone. A rich-text body has the
+  /// editor toolbar's signature toggle instead.
   void _insertSignature() {
-    if (_bodyType == EmailBodyType.html) {
-      _htmlEditorKey.currentState?.insertSignature(widget.signatureHtml);
-    } else {
-      final text = _bodyController.text;
-      final quote =
-          _plainQuoteTail.isEmpty ? -1 : text.lastIndexOf(_plainQuoteTail);
-      final at = quote < 0 ? text.length : quote;
-      final selection = _bodyController.selection;
-      _bodyController.value = TextEditingValue(
-        text: text.replaceRange(at, at,
-            '\n\n${ComposeBodyBuilder.stripHtml(widget.signatureHtml)}'),
-        selection: selection.isValid && selection.end <= at
-            ? selection
-            : const TextSelection.collapsed(offset: 0),
-      );
-    }
+    final text = _bodyController.text;
+    final quote =
+        _plainQuoteTail.isEmpty ? -1 : text.lastIndexOf(_plainQuoteTail);
+    final at = quote < 0 ? text.length : quote;
+    final selection = _bodyController.selection;
+    _bodyController.value = TextEditingValue(
+      text: text.replaceRange(at, at,
+          '\n\n${ComposeBodyBuilder.stripHtml(widget.signatureHtml)}'),
+      selection: selection.isValid && selection.end <= at
+          ? selection
+          : const TextSelection.collapsed(offset: 0),
+    );
     setState(() => _signatureHeldBack = false);
   }
 
@@ -1198,6 +1202,9 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
     final plainText = _stripHtml(_htmlBodyCache);
     // Remove inline attachments — they don't apply in plain text mode.
     setState(() {
+      // The toolbar's toggle may have put the signature in, or taken it out.
+      _signatureHeldBack = widget.signatureHtml.isNotEmpty &&
+          !_fold(plainText).contains(_fold(_signatureText));
       _bodyType = EmailBodyType.text;
       _localAttachments = _localAttachments.where((a) => !a.isInline).toList();
     });
@@ -1254,16 +1261,27 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
   /// one: only while the quoted message's text is still in it. Trimming the
   /// quote away is routine, and then all that is left is the user's.
   bool _quoteStillRequired(String compositionText) {
-    if (!_requiresQuoteBoundary) return false;
+    final probe = _quoteProbe;
+    return probe != null && _fold(compositionText).contains(probe);
+  }
+
+  /// The first 60 characters of the quoted original's text, whitespace
+  /// folded — what [_quoteStillRequired] looks for. Null when this is not a
+  /// reply or forward built here, or the original has no text. Computed once:
+  /// the original never changes, and the editor is rebuilt on every keystroke
+  /// of the header fields.
+  late final String? _quoteProbe = () {
+    if (!_requiresQuoteBoundary) return null;
     final original = widget.originalEmail!;
-    String fold(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
-    final quoted = fold(original.bodyType == EmailBodyType.html
+    final quoted = _fold(original.bodyType == EmailBodyType.html
         ? _stripHtml(original.body)
         : original.body);
-    if (quoted.isEmpty) return false;
-    final probe = quoted.substring(0, math.min(60, quoted.length));
-    return fold(compositionText).contains(probe);
-  }
+    return quoted.isEmpty
+        ? null
+        : quoted.substring(0, math.min(60, quoted.length));
+  }();
+
+  static String _fold(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
 
   ComposeAssistantCubit _ensureAssistantCubit() {
     final existing = _assistantCubit;
@@ -2186,6 +2204,8 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
         onEditorFocus: isTouchPlatform ? _onEditorFocus : null,
         onCaretMoved: isTouchPlatform ? _revealEditorCaret : null,
         enableScrollHandoff: isTouchPlatform,
+        signatureHtml: widget.signatureHtml,
+        signatureQuoteProbe: _quoteProbe ?? '',
       );
     }
 
@@ -2261,7 +2281,8 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
         },
         onAiCompose: () => _toggleAssistant(context),
         aiActive: _assistantOpen,
-        onInsertSignature: _signatureHeldBack ? _insertSignature : null,
+        onInsertSignature:
+            _plainSignatureHeldBack ? _insertSignature : null,
       );
 
       if (isTouchPlatform) {
@@ -2548,7 +2569,8 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
             },
             // [ComposeDialog] has no room for the side pane; nothing opens it.
             onAiCompose: null,
-            onInsertSignature: _signatureHeldBack ? _insertSignature : null,
+            onInsertSignature:
+            _plainSignatureHeldBack ? _insertSignature : null,
           ),
         ],
       ),

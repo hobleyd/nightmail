@@ -671,7 +671,7 @@ functions in `assets/editor/editor.html` find that part of the body
 same rule for a plain-text body.
 
 - **The boundary is searched for anywhere in the DOM, not among top-level
-  children only** (unlike `insertSignature`). A draft reopened from Gmail
+  children only.** A draft reopened from Gmail
   nests everything, quote included, in one `<div dir="ltr">`. Markers, first
   in document order wins: this app's `<blockquote>` and the provider wrappers
   (`.gmail_quote`, `#divRplyFwdMsg` with an `<hr>` just above it,
@@ -683,8 +683,10 @@ same rule for a plain-text body.
   works.
 - **The signature counts only if its text is unchanged.** It is not marked in
   the markup, and the editor re-serialises whatever it was given, so
-  `_signatureStart` walks back from the boundary comparing whitespace-folded
-  `textContent` with the signature's text. An edited signature falls into the
+  `_signatureSpan` walks back from the boundary comparing `textContent` with
+  the signature's text, every space taken out (`_sigKey`: `insertHTML` and
+  re-serialisation wrap or split an inline signature, and Dart's `stripHtml`
+  lays lines out differently from `textContent`). An edited signature falls into the
   composition; the snapshot says so (`signatureSeparated`) and the model is
   told to keep any sign-off.
 - **A reply or forward built here must have a boundary while the quote is
@@ -705,3 +707,48 @@ forward, plain-switched reply, Gmail-nested draft, Outlook draft, new message,
 edited signature, composition with an image, unmarked reply). WebView2,
 WebKitGTK and Blink are unverified, but nothing here is engine-specific
 beyond `Range` and `TreeWalker`.
+
+## The Signature Toggle
+
+The editor toolbar's signature button (`#btn-signature`, `toggleSignature`)
+adds the account's signature to what the user is writing, or takes it out —
+never a signature inside the quoted reply or forwarded message. Compose hands
+the signature over with `setSignature(html, quoteProbe)`; the Settings and Out
+of Office signature editors never call it, so the button stays hidden there.
+
+- **It works only directly above the quote boundary**, on the same
+  `_quoteBoundary` + `_signatureSpan` pair the AI pane uses, so a signature in
+  an earlier message of the thread is out of reach by construction.
+- **No boundary but the quoted text still in the body: the button is
+  disabled.** The end of the body is then somebody else's mail.
+  `quoteProbe` is the first 60 characters of the original's text
+  (`_quoteProbe` in `compose_dialog.dart`, shared with
+  `_quoteStillRequired`).
+- **Insert is adopted nodes, not `insertHTML`.** WebKit canonicalises a caret
+  between two blocks into the block after it: in a Gmail draft that put the
+  signature inside `.gmail_quote`, where the toggle never found it again and
+  every press added another copy, and at the end of a new message it replaced
+  the blank line instead of following it. `insertSignature` climbs out of a
+  nested boundary exactly as `_signatureSpan` does.
+- **Remove takes the signature and the blank lines below it, keeping the one
+  above** — the shape an internal reply opens in with the signature held back
+  — so add → remove → add round-trips to the same markup. A caret inside the
+  signature moves to the end of the line above.
+- **Neither half is on the engine's undo stack**; pressing the button again
+  is the undo (the `replaceComposition` precedent).
+- **Known gaps:** an edited signature no longer reads as the signature, so the
+  button shows it absent and pressing it adds a second copy; a signature with
+  no text (a lone image) cannot be recognised, so the button is hidden.
+- The pressed state is refreshed on the debounced change, `setContent` and
+  each press — never from `selectionchange`, since `_quoteBoundary` walks the
+  body and per-caret work on a large quote is what once froze typing.
+- The footer's Signature button (a held-back internal-reply signature) is now
+  the plain-text body's only; switching rich → plain re-derives whether it is
+  still held back from the converted text.
+
+Measured in a bare WKWebView over the asset, three presses each: reply as
+built (with and without text above, caret inside the signature), held-back
+internal reply, forward, new message, Gmail-nested and Outlook drafts, quote
+deleted, quote unmarked with its text present, inline/table/image-only
+signatures, an edited signature, and quotes that carry the same signature.
+WebView2, WebKitGTK and Blink are unverified.

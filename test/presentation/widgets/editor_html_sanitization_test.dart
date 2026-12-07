@@ -28,13 +28,28 @@ void main() {
   }
 
   group('inbound HTML reaches the editor sanitised', () {
-    test('insertSignature takes the paste path\'s sanitiser', () {
-      // insertHTML (for the undo step) is a re-parse, so it needs the
-      // fragment sanitiser that drops svg/math/noscript outright.
+    test('insertSignature parses inert and adopts nodes', () {
+      // Placed as adopted nodes, not through insertHTML: WebKit moved an
+      // insertHTML caret into a Gmail draft's .gmail_quote, where the toolbar
+      // toggle never found the signature again.
       final body = functionBody('insertSignature');
-      expect(body, contains("execCommand('insertHTML', false, markup)"));
-      expect(body, contains('_sanitizeHtmlFragment(html)'));
+      expect(body, contains('_parseSanitizedBody(html)'));
+      expect(body, contains('importNode('));
+      expect(body, isNot(contains('insertHTML')));
       expect(body, isNot(contains('innerHTML')));
+    });
+
+    test('the signature toggle only looks above the quote boundary', () {
+      // A signature inside the quoted reply must never be taken out.
+      final toggle = functionBody('_toggleableSignature');
+      expect(toggle, contains('_quoteBoundary()'));
+      expect(toggle, contains('_signatureSpan(boundary'));
+      // No boundary while the quoted text is still there: the end of the
+      // body is somebody else's mail.
+      expect(toggle, contains('_sigQuoteProbe'));
+      // The insert anchors where _signatureSpan looks, or the toggle would
+      // add a fresh copy on every press.
+      expect(functionBody('insertSignature'), contains('_quoteBoundary()'));
     });
 
     test('setContent parses inert and adopts nodes', () {

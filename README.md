@@ -31,6 +31,7 @@ The app provides a desktop based three-pane layout (folders, message list, readi
 - AI writing assistant in the compose window: a chat beside the message (the bottom half of the screen on a phone) that drafts, reviews and revises only what you wrote above the quoted reply, leaving the signature alone; proposed versions apply with one click and undo just as easily
 - Sender anomaly and spam detection
 - Spam filter synced across IMAP clients via a dedicated server-side folder
+- IMAP: new Inbox mail the spam filter — or the Triage model, when one is routed — is at least 90% sure of moves to Junk automatically; mail rescued with Not junk stays put
 - Delete a conversation thread's in-folder messages from the reading pane
 - Turn an email into a meeting from the reading pane: the sender and recipients become the guests, the latest message (without the quoted history) the notes, and the subject the title
 - Double-click an image in a message to open it in a resizable window

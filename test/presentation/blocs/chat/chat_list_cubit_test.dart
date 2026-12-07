@@ -54,7 +54,7 @@ void main() {
   test('the window keeps a chat it listed as unread once it is read',
       () async {
     // Only the Chat pane lets read ones go; the window's unread sections
-    // hold them until the system is loaded again.
+    // hold them while it is open, across switches to another system.
     repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8), chat('c', 'Cy', 7)];
     repo.unread = [chat('a', 'Ann', 9, unread: true)];
     await cubit.load('slack:T1');
@@ -67,12 +67,15 @@ void main() {
     expect(s.unreadOnly(s.chats).map((c) => c.id), ['a']);
     expect(unread()['a'], isFalse);
 
-    // Loading the system again starts from what is unread now.
+    // Off to another system and back: still listed.
     repo.unread = const [];
+    await cubit.load('google-acct');
+    await pumpEventQueue();
+    expect(cubit.state.keptKeys, isEmpty, reason: 'kept by system');
     await cubit.load('slack:T1');
     await pumpEventQueue();
     final t = cubit.state;
-    expect(t.unreadOnly(t.chats), isEmpty);
+    expect(t.unreadOnly(t.chats).map((c) => c.id), ['a']);
   });
 
   test('sections sort by name when asked', () async {

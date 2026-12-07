@@ -258,9 +258,11 @@ Google: the newest message the unread check already reads, remembered in
   thread reply after its mark stayed hidden until something else changed.
 - **Chats and Channels/Spaces show only unread** (and the open one, which
   `select` un-bolds under the click: `ChatListState.unreadOnly`) — and,
-  since 2.6.4, every one listed as unread or opened since the window loaded
-  the system (`keptKeys`, grown in `ChatListCubit.emit`, cleared by `load`):
-  reading a channel there no longer takes it off the list. Only the pane's
+  since 2.6.4, every one listed as unread or opened in that system since
+  the window opened (`keptKeys`, grown in `ChatListCubit.emit`, kept per
+  system for the window's lifetime — switching Slack → Google → Slack once
+  emptied it, which read as the channels you had open vanishing): reading
+  a channel there no longer takes it off the list. Only the pane's
   unread list lets read ones go (`readLinger`). That lasts until the
   arrow beside the section's header shows everything, the "Show N older"
   row included; not remembered, each window starts on unread. "No unread

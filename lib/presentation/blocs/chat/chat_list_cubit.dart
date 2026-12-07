@@ -57,9 +57,10 @@ class ChatListState extends Equatable {
 
   int unreadIn(String sourceId) => unreadBySource[sourceId] ?? 0;
 
-  /// Every conversation this window has listed as unread, or opened, since
-  /// it loaded this system. Reading one does not take it off the window's
-  /// unread sections — only the Chat pane's unread list lets read ones go.
+  /// Every conversation this window has listed as unread, or opened, in
+  /// this system since the window opened — switching to another system and
+  /// back keeps them. Reading one does not take it off the window's unread
+  /// sections — only the Chat pane's unread list lets read ones go.
   final Set<String> keptKeys;
 
   /// What a section collapsed to its unread conversations shows: those
@@ -298,24 +299,27 @@ class ChatListCubit extends Cubit<ChatListState> {
   /// and [ChatListState.keptKeys] grown by whatever is unread or open now.
   @override
   void emit(ChatListState state) {
-    if (state.accountId != _keptFor) {
-      _keptFor = state.accountId;
-      _kept = const {};
+    final accountId = state.accountId;
+    var kept = const <String>{};
+    if (accountId != null) {
+      final had = _kept[accountId] ?? const <String>{};
+      kept = {
+        ...had,
+        for (final c in state.conversations)
+          if (c.unread) c.key,
+        if (state.selectedKey != null) state.selectedKey!,
+      };
+      // The same set while nothing joins it, so an unchanged state stays
+      // equal and is not emitted again.
+      if (kept.length == had.length) kept = had;
+      _kept[accountId] = kept;
     }
-    final kept = {
-      ..._kept,
-      for (final c in state.conversations)
-        if (c.unread) c.key,
-      if (state.selectedKey != null) state.selectedKey!,
-    };
-    if (kept.length != _kept.length) _kept = kept;
     super.emit(state.copyWith(
-        unreadBySource: _unreadCounts(state.accountId), keptKeys: _kept));
+        unreadBySource: _unreadCounts(accountId), keptKeys: kept));
   }
 
-  /// [ChatListState.keptKeys] for the system [_keptFor].
-  Set<String> _kept = const {};
-  String? _keptFor;
+  /// [ChatListState.keptKeys] by system, for the window's lifetime.
+  final _kept = <String, Set<String>>{};
 
   /// The shown system's count is its bold rows ([_unread]: relayed or this
   /// window's own poll); each other relayed system's is its list less what
@@ -390,7 +394,6 @@ class ChatListCubit extends Cubit<ChatListState> {
     _activityAsked.clear();
     _previewAsked.clear();
     _unread = const {};
-    _kept = const {};
     emit(ChatListState(
         accountId: accountId, loading: true, sortByName: state.sortByName));
     _applyRelayed();

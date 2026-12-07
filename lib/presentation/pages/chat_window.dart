@@ -22,6 +22,7 @@ import '../widgets/chat/chat_window_target.dart';
 import '../widgets/chat/chat_conversation_row.dart';
 import '../widgets/chat/chat_conversation_view.dart';
 import '../widgets/chat/chat_read_relay.dart';
+import '../widgets/chat/chat_unread_relay.dart';
 import '../../infrastructure/notifications/chat_notifier.dart';
 import '../widgets/chat/chat_mute_button.dart';
 import '../widgets/chat/chat_members_dialog.dart';
@@ -124,6 +125,10 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
       final controller = await WindowController.fromCurrentEngine();
       await controller.setWindowMethodHandler((MethodCall call) async {
         if (ChatReadRelay.handle(call, sl<ChatRepository>())) return null;
+        if (call.method == ChatUnreadRelay.method) {
+          _takeUnread(ChatUnreadRelay.decode(call.arguments));
+          return null;
+        }
         // The main window's notifier: no banner for what is open here.
         if (call.method == ChatViewing.windowMethod) {
           return ChatViewing.here().toList();
@@ -139,7 +144,20 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
       });
     } catch (e) {
       debugPrint('[Chat] window handler failed: $e');
+      return;
     }
+    await _pullUnread();
+  }
+
+  /// The main window's unread conversations: pulled once the handler above
+  /// can take its pushes, so none is lost between the two.
+  Future<void> _pullUnread() async {
+    _takeUnread(await ChatUnreadRelay.pull());
+  }
+
+  void _takeUnread(Map<String, Map<String, DateTime?>>? bySource) {
+    if (bySource == null || !mounted) return;
+    context.read<ChatListCubit>().relayedUnread(bySource);
   }
 
   @override
@@ -341,6 +359,10 @@ class _ConversationListState extends State<_ConversationList> {
   /// Sections ('chats', 'spaces', 'teams') showing their quiet conversations.
   final _showQuiet = <String>{};
 
+  /// Sections ('chats', 'spaces') showing every conversation; the rest show
+  /// only the unread ones. Not remembered: each window starts on unread.
+  final _showAll = <String>{};
+
   @override
   void dispose() {
     _search.dispose();
@@ -480,6 +502,10 @@ class _ConversationListState extends State<_ConversationList> {
                   onToggleQuiet: (section) => setState(() {
                     if (!_showQuiet.remove(section)) _showQuiet.add(section);
                   }),
+                  showAll: _showAll,
+                  onToggleAll: (section) => setState(() {
+                    if (!_showAll.remove(section)) _showAll.add(section);
+                  }),
                   onOpen: widget.onOpen,
                 );
               },
@@ -498,6 +524,8 @@ class _Grouped extends StatelessWidget {
     required this.onToggle,
     required this.showQuiet,
     required this.onToggleQuiet,
+    required this.showAll,
+    required this.onToggleAll,
     required this.onOpen,
   });
 
@@ -506,6 +534,12 @@ class _Grouped extends StatelessWidget {
   final ValueChanged<String> onToggle;
   final Set<String> showQuiet;
   final ValueChanged<String> onToggleQuiet;
+
+  /// Chats and Channels/Spaces list only their unread conversations (and
+  /// the open one) until their header's arrow shows them all. Teams
+  /// channels have no read state, so that section is always whole.
+  final Set<String> showAll;
+  final ValueChanged<String> onToggleAll;
   final ValueChanged<ChatConversation> onOpen;
 
   @override
@@ -572,6 +606,24 @@ class _Grouped extends StatelessWidget {
           open: showQuiet.contains(section),
           onTap: () => onToggleQuiet(section),
         );
+
+    // A section showing only its unread conversations: those, or a line
+    // saying there are none once that is known.
+    List<Widget> unreadOf(String noneLabel, List<ChatConversation> all) {
+      final unread = state.unreadOnly(all);
+      return [
+        for (final x in unread) row(x),
+        if (unread.isEmpty && state.unreadKnown && state.error == null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(noneLabel,
+                style: TextStyle(fontSize: 12, color: c.textMuted)),
+          ),
+      ];
+    }
+
+    final spacesLabel =
+        ChatSource.isSlackId(state.accountId) ? 'Channels' : 'Spaces';
     return RefreshIndicator(
       onRefresh: context.read<ChatListCubit>().refresh,
       child: ListView(
@@ -582,29 +634,42 @@ class _Grouped extends StatelessWidget {
               child: Text(state.error!,
                   style: TextStyle(fontSize: 12, color: c.errorBannerText)),
             ),
-          _SectionHeader(label: 'Chats'),
-          if (allChats.isEmpty && state.error == null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text('No chats yet.',
-                  style: TextStyle(fontSize: 12, color: c.textMuted)),
-            ),
-          for (final chat in chats) row(chat),
-          if (quietChats.isNotEmpty) ...[
-            older('chats', quietChats.length),
-            if (showQuiet.contains('chats'))
-              for (final chat in quietChats) row(chat),
+          _SectionHeader(
+            label: 'Chats',
+            showingAll: showAll.contains('chats'),
+            onToggleAll: () => onToggleAll('chats'),
+          ),
+          if (!showAll.contains('chats'))
+            ...unreadOf('No unread chats', allChats)
+          else ...[
+            if (allChats.isEmpty && state.error == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text('No chats yet.',
+                    style: TextStyle(fontSize: 12, color: c.textMuted)),
+              ),
+            for (final chat in chats) row(chat),
+            if (quietChats.isNotEmpty) ...[
+              older('chats', quietChats.length),
+              if (showQuiet.contains('chats'))
+                for (final chat in quietChats) row(chat),
+            ],
           ],
           if (allSpaces.isNotEmpty)
             _SectionHeader(
-                label: ChatSource.isSlackId(state.accountId)
-                    ? 'Channels'
-                    : 'Spaces'),
-          for (final space in spaces) row(space),
-          if (quietSpaces.isNotEmpty) ...[
-            older('spaces', quietSpaces.length),
-            if (showQuiet.contains('spaces'))
-              for (final space in quietSpaces) row(space),
+              label: spacesLabel,
+              showingAll: showAll.contains('spaces'),
+              onToggleAll: () => onToggleAll('spaces'),
+            ),
+          if (allSpaces.isNotEmpty && !showAll.contains('spaces'))
+            ...unreadOf('No unread ${spacesLabel.toLowerCase()}', allSpaces)
+          else ...[
+            for (final space in spaces) row(space),
+            if (quietSpaces.isNotEmpty) ...[
+              older('spaces', quietSpaces.length),
+              if (showQuiet.contains('spaces'))
+                for (final space in quietSpaces) row(space),
+            ],
           ],
           if (teams.isNotEmpty || quietTeams.isNotEmpty)
             _SectionHeader(label: 'Teams'),
@@ -672,22 +737,57 @@ class _QuietToggle extends StatelessWidget {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.label});
+  const _SectionHeader({
+    required this.label,
+    this.showingAll = false,
+    this.onToggleAll,
+  });
 
   final String label;
+
+  /// Whether the section lists every conversation rather than the unread
+  /// ones; with [onToggleAll], the arrow beside the label switches.
+  final bool showingAll;
+  final VoidCallback? onToggleAll;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final text = Text(
+      label.toUpperCase(),
+      style: TextStyle(
+        fontSize: 10.5,
+        letterSpacing: 0.6,
+        fontWeight: FontWeight.w700,
+        color: c.textMuted,
+      ),
+    );
+    final toggle = onToggleAll;
+    if (toggle == null) {
+      return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: text);
+    }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Text(
-        label.toUpperCase(),
-        style: TextStyle(
-          fontSize: 10.5,
-          letterSpacing: 0.6,
-          fontWeight: FontWeight.w700,
-          color: c.textMuted,
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+      child: Tooltip(
+        message: showingAll ? 'Show unread only' : 'Show all',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(4),
+          onTap: toggle,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+            child: Row(
+              children: [
+                text,
+                const SizedBox(width: 2),
+                Icon(
+                  showingAll ? Icons.expand_more : Icons.chevron_right,
+                  size: 16,
+                  color: c.textMuted,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

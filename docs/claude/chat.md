@@ -4,8 +4,9 @@ The Chat button (third in `ViewShortcutButtons`, right of Tasks) opens a
 pane beside the reading pane (`HomeView.chat`, `ChatPanel`) — a one-on-one
 with the selected email's sender, or anyone else on it the account can chat
 with, found by name in the pane's search. Double-clicking it
-opens the chat window (`'chat'` sub-window, `ChatWindowApp`): every chat and
-channel on the left, grouped (Chats; Teams › channels) and newest first; the
+opens the chat window (`'chat'` sub-window, `ChatWindowApp`): the unread
+chats and channels on the left (every one behind each section's arrow),
+grouped (Chats; Teams › channels) and newest first; the
 open one's history on the right, channel threads beside it; search on top.
 
 A conversation with nothing new in a week (`ChatListState.quietAfter`,
@@ -229,7 +230,25 @@ Google: the newest message the unread check already reads, remembered in
   names it: `ChatListCubit` lays the poll's keys over every listing
   (`_withUnread`), because Slack's and Google's full listings carry no read
   state and Graph's ignores marks made a moment ago. Opening a row un-bolds
-  it at once (`select`). The sort — most recent first or by name — is a menu
+  it at once (`select`).
+- **The poll that decides is the main window's** for every system it
+  polls (`ChatUnreadRelay`): the window pulls `ChatUnreadCubit`'s unread
+  keys and read markers once its method handler is set, and main pushes
+  each change (`chatUnread`). Slack's check covers 8 channels a poll
+  (`_channelsChecked`, half of them rotating), so a window opened a minute
+  ago — its own isolate, its own rotation — had found a fraction of the
+  unread channels the pane listed, and bolded none of the rest (2.5.1).
+  The window's own poll still runs (it refreshes previews) and decides only
+  for a system main does not poll — an account that is not the active one.
+  A row read in either window stays un-bold against a list main sent before
+  it had the read (`_readHere`, until a list leaves it out or 2 min).
+- **Chats and Channels/Spaces show only unread** (and the open one, which
+  `select` un-bolds under the click: `ChatListState.unreadOnly`) until the
+  arrow beside the section's header shows everything, the "Show N older"
+  row included; not remembered, each window starts on unread. "No unread
+  chats" waits for `unreadKnown`, so a fresh window is not briefly empty
+  and wrong. **Teams is always whole**: Graph has no read state on channel
+  messages, so unread-only would leave it permanently empty. The sort — most recent first or by name — is a menu
   beside search (`ChatListState.sortByName`), remembered in
   `AppSettings.chat_sort_by_name`.
 - **The pane's unread list** is the top of the pane — 30% to start; drag

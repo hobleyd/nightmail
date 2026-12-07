@@ -165,6 +165,98 @@ void main() {
             now),
         isTrue);
   });
+
+  group('the main window\'s unread', () {
+    test('stands for its systems over this window\'s own poll', () async {
+      // The window's Slack poll has reached one of the two unread channels;
+      // the main window's, running since launch, knows both.
+      repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8), chat('c', 'Cy', 7)];
+      repo.unread = [chat('a', 'Ann', 9, unread: true)];
+      final marker = DateTime.utc(2026, 11, 7, 9);
+      cubit.relayedUnread({
+        'slack:T1': {'b': marker, 'c': null},
+      });
+      await cubit.load('slack:T1');
+      await pumpEventQueue();
+      expect(unread(), {'a': false, 'b': true, 'c': true});
+      expect(
+          cubit.state.conversations.firstWhere((c) => c.id == 'b').readUpTo,
+          marker,
+          reason: 'opens at the first new message');
+      expect(cubit.state.unreadKnown, isTrue);
+    });
+
+    test('a push changes the bold rows at once', () async {
+      repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8)];
+      await cubit.load('slack:T1');
+      await pumpEventQueue();
+      cubit.relayedUnread({
+        'slack:T1': {'a': null},
+      });
+      expect(unread(), {'a': true, 'b': false});
+      cubit.relayedUnread({
+        'slack:T1': {'b': null},
+      });
+      expect(unread(), {'a': false, 'b': true});
+    });
+
+    test('a system it does not poll keeps this window\'s own answer',
+        () async {
+      repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8)];
+      repo.unread = [chat('a', 'Ann', 9, unread: true)];
+      cubit.relayedUnread({
+        'slack:T1': {'b': null},
+      });
+      await cubit.load('other-account');
+      await pumpEventQueue();
+      expect(unread(), {'a': true, 'b': false});
+    });
+
+    test('a read here is not bolded again by a list sent before it',
+        () async {
+      repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8)];
+      cubit.relayedUnread({
+        'slack:T1': {'a': null, 'b': null},
+      });
+      await cubit.load('slack:T1');
+      await pumpEventQueue();
+      cubit.select('a');
+      // Sent before the main window had the read.
+      cubit.relayedUnread({
+        'slack:T1': {'a': null, 'b': null},
+      });
+      expect(unread(), {'a': false, 'b': true});
+      // The main window drops it; a new message later lights it again.
+      cubit.relayedUnread({
+        'slack:T1': {'b': null},
+      });
+      cubit.relayedUnread({
+        'slack:T1': {'a': null, 'b': null},
+      });
+      expect(unread()['a'], isTrue);
+    });
+
+    test('nothing unread is only known once someone has said', () async {
+      repo.list = [chat('a', 'Ann', 9)];
+      final loading = cubit.load('acct');
+      expect(cubit.state.unreadKnown, isFalse);
+      await loading;
+      await pumpEventQueue();
+      expect(cubit.state.unreadKnown, isTrue);
+    });
+  });
+
+  test('a section collapsed to unread keeps the open conversation', () {
+    final state = ChatListState(
+      selectedKey: 'open',
+      conversations: [
+        chat('u', 'Unread', 9, unread: true),
+        chat('r', 'Read', 8),
+        chat('open', 'Open', 7),
+      ],
+    );
+    expect(state.unreadOnly(state.chats).map((c) => c.id), ['u', 'open']);
+  });
 }
 
 class _Repo implements ChatRepository {

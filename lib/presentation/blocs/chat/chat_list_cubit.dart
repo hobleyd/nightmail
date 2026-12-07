@@ -21,6 +21,7 @@ class ChatListState extends Equatable {
     this.results,
     this.searching = false,
     this.sortByName = false,
+    this.unreadKnown = false,
   });
 
   final String? accountId;
@@ -41,6 +42,19 @@ class ChatListState extends Equatable {
 
   /// Each section A–Z rather than newest activity first.
   final bool sortByName;
+
+  /// Whether this system's unread state has been heard yet — from the main
+  /// window or this window's own poll. Until then "nothing unread" is not
+  /// known, only nothing said.
+  final bool unreadKnown;
+
+  /// What a section collapsed to its unread conversations shows: those
+  /// unread and the open one (opening one un-bolds it, and it would
+  /// otherwise vanish under the click), in [list]'s order.
+  List<ChatConversation> unreadOnly(List<ChatConversation> list) => [
+        for (final c in list)
+          if (c.unread || c.key == selectedKey) c,
+      ];
 
   List<ChatConversation> _sorted(Iterable<ChatConversation> list) {
     final out = list.toList();
@@ -114,6 +128,7 @@ class ChatListState extends Equatable {
     List<ChatSearchHit>? Function()? results,
     bool? searching,
     bool? sortByName,
+    bool? unreadKnown,
   }) =>
       ChatListState(
         accountId: accountId ?? this.accountId,
@@ -127,6 +142,7 @@ class ChatListState extends Equatable {
         results: results != null ? results() : this.results,
         searching: searching ?? this.searching,
         sortByName: sortByName ?? this.sortByName,
+        unreadKnown: unreadKnown ?? this.unreadKnown,
       );
 
   @override
@@ -142,6 +158,7 @@ class ChatListState extends Equatable {
         results,
         searching,
         sortByName,
+        unreadKnown,
       ];
 }
 
@@ -160,6 +177,7 @@ class ChatListCubit extends Cubit<ChatListState> {
     // A conversation read in the Chat pane (another window) un-bolds here at
     // once, not on the next unread poll.
     _readKeys = _repo.readKeys.listen((r) {
+      _readHere['${r.accountId}|${r.key}'] = _clock();
       if (r.accountId == state.accountId && _unread.containsKey(r.key)) {
         _unread = {..._unread}..remove(r.key);
         emit(state.copyWith(conversations: _withUnread(state.conversations)));
@@ -205,13 +223,62 @@ class ChatListCubit extends Cubit<ChatListState> {
     return c.copyWith(unread: unread, readUpTo: _unread[c.key]);
   }
 
+  /// This window's own unread poll. Its verdict stands only for a system
+  /// the main window says nothing about ([_relayed]): main has polled Slack
+  /// since launch, and Slack's check covers a few conversations a poll, so a
+  /// window opened a minute ago knows a fraction of what is unread. The poll
+  /// still runs for what it learns besides (newer previews).
   Future<void> _checkUnread(int gen) async {
     final accountId = state.accountId;
     if (accountId == null) return;
     final unread = await _repo.unreadConversations(accountId);
     if (gen != _generation || isClosed) return;
+    if (_relayed.containsKey(accountId)) return;
     _unread = {for (final c in unread) c.key: c.readUpTo};
-    emit(state.copyWith(conversations: _withUnread(state.conversations)));
+    emit(state.copyWith(
+        conversations: _withUnread(state.conversations), unreadKnown: true));
+  }
+
+  /// The main window's unread conversations (key → read marker) by system,
+  /// as `ChatUnreadRelay` last brought them. Authoritative for every system
+  /// named; absent for one the main window does not poll (an account that
+  /// is not the active one).
+  Map<String, Map<String, DateTime?>> _relayed = const {};
+
+  /// Conversations read in either window, as `accountId|key`, and when: a
+  /// relayed list sent before the read reached the main window must not
+  /// bold one again. Each is forgotten once a relayed list leaves it out,
+  /// or after [_readHereFor].
+  final _readHere = <String, DateTime>{};
+  static const _readHereFor = Duration(minutes: 2);
+
+  /// Takes the main window's unread conversations for every system it
+  /// polls (`ChatUnreadRelay`).
+  void relayedUnread(Map<String, Map<String, DateTime?>> bySource) {
+    final now = _clock();
+    _readHere.removeWhere((k, at) {
+      if (now.difference(at) >= _readHereFor) return true;
+      final i = k.indexOf('|');
+      final keys = bySource[k.substring(0, i)];
+      return keys != null && !keys.containsKey(k.substring(i + 1));
+    });
+    _relayed = bySource;
+    _applyRelayed();
+  }
+
+  /// [_relayed] for the system shown, less what was read since; false when
+  /// it says nothing about that system.
+  bool _applyRelayed() {
+    final accountId = state.accountId;
+    final relayed = _relayed[accountId];
+    if (accountId == null || relayed == null || isClosed) return false;
+    _unread = {
+      for (final e in relayed.entries)
+        if (!_readHere.containsKey('$accountId|${e.key}')) e.key: e.value,
+    };
+    emit(state.copyWith(
+        conversations: _withUnread(state.conversations), unreadKnown: true));
+    return true;
   }
 
   static const pollInterval = Duration(seconds: 60);
@@ -254,6 +321,7 @@ class ChatListCubit extends Cubit<ChatListState> {
     _unread = const {};
     emit(ChatListState(
         accountId: accountId, loading: true, sortByName: state.sortByName));
+    _applyRelayed();
     // What this system last showed, while the server is asked.
     final cached = await _repo.cachedConversations(accountId);
     if (gen != _generation || isClosed) return;
@@ -397,6 +465,7 @@ class ChatListCubit extends Cubit<ChatListState> {
   void select(String? key) {
     if (key != null && _unread.containsKey(key)) {
       _unread = {..._unread}..remove(key);
+      _readHere['${state.accountId}|$key'] = _clock();
     }
     emit(state.copyWith(
       selectedKey: () => key,

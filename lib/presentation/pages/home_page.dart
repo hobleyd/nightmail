@@ -55,6 +55,7 @@ import '../widgets/meeting_reminder_host.dart';
 import '../widgets/ai_day_panel.dart';
 import '../widgets/chat/chat_panel.dart';
 import '../widgets/chat/chat_read_relay.dart';
+import '../widgets/chat/chat_unread_relay.dart';
 import '../../infrastructure/accounts/account_manager.dart';
 import '../../domain/repositories/chat_repository.dart';
 import '../../infrastructure/accounts/chat_consent_channel.dart';
@@ -114,6 +115,8 @@ class HomePage extends StatelessWidget {
         members: sl<AccountManager>().requestChatMemberAccessFor));
     // A chat read here un-bolds in the chat window at once, and the reverse.
     ChatReadRelay.start(sl<ChatRepository>());
+    // The chat window bolds what the pane lists as unread.
+    ChatUnreadRelay.serve(sl<ChatUnreadCubit>());
     return MultiBlocProvider(
       providers: [
         BlocProvider.value(value: sl<AccountCubit>()),

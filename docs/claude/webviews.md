@@ -530,6 +530,26 @@ it is under "Tables" in `assets/editor/editor.html`.
   caret's `<div>`, and Cmd+Z did not restore the old table, so it was not
   used.
 - **Resizing is mouse-only.** On a touchscreen the same drag is a scroll.
+- **A new row or column copies its neighbour's cell attributes**, not just
+  `style` (`_newTableCell`). A pasted or quoted table whose cells carry no
+  inline style takes its borders from `<table border=1>` or a class; the
+  old fallback to this editor's `TABLE_CELL_STYLE` gave the new row a grey
+  1px border and padding that matched nothing else. NightMail's own tables
+  were never affected, which is how to tell the two apart.
+- **Borders** (toolbar button beside Table, dimmed outside a cell; also
+  Borders… in the right-click menu) work like Excel's: Top/Bottom/Left/Right
+  and Inside Horizontal/Vertical toggle (checked when every edge in the
+  group shows), All/Outside/No Border set several at once. The target is the
+  block of grid slots the selection covers. With `border-collapse` either
+  cell's border draws a shared edge, so every edge is written on **both**
+  cells, and turning off an outer edge also clears the table's own border on
+  that side when it has one. A turned-on edge takes the border the table
+  already uses *inline*, else `#a0a0a0`: never a computed colour (dark mode).
+  Any CSSOM write re-serialises the style attribute and WebKit folds sides
+  into multi-value shorthands (`border-style: solid solid none`), which
+  Outlook's Word engine is not trusted with, so `_writeSideBorders` rewrites
+  a touched cell as one `border-<side>:` per side, and runs again after
+  `_applyColumnWidths`. Not undoable, like the other structural edits.
 - **Tab moves between cells** (`_tabThroughTable`): along the row, then to
   the first cell of the next row, in document order so spans need no grid.
   Tab in the last cell puts the caret at the start of whatever follows the

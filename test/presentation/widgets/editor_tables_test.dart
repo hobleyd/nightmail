@@ -100,6 +100,31 @@ void main() {
           reason: 'a list inside a cell still nests on Tab');
     });
 
+    test('a new row or column is dressed as its neighbour', () {
+      final cell = functionBody('_newTableCell');
+      expect(cell, contains('ref.attributes'),
+          reason: 'a pasted table draws its borders from <table border=1> or '
+              'a class; copying style alone gave the new row a grey border');
+      expect(cell, contains('rowspan|colspan'),
+          reason: 'spans are the grid\'s business, not the copy\'s');
+    });
+
+    test('borders are written on both cells of an edge, side by side', () {
+      final set = functionBody('_setEdges');
+      expect(set, contains('e.a.style'));
+      expect(set, contains('e.z.style'),
+          reason: 'with border-collapse either cell\'s border draws the edge');
+      expect(set, contains('_writeSideBorders'));
+      expect(functionBody('_applyColumnWidths'), contains('_writeSideBorders(cell)'),
+          reason: 'a width write re-serialises the style attribute and folds '
+              'the sides back into multi-value shorthands');
+      expect(functionBody('_writeSideBorders'), contains("'border-' + k + ':'"));
+      expect(functionBody('_tableBorderSpec'), isNot(contains('getComputedStyle')),
+          reason: 'a computed colour would write the dark theme into the message');
+      expect(functionBody('applyBorders'), allOf(
+          contains('_isEditableTable('), contains('scheduleChange()')));
+    });
+
     test('every structural change reports the new body', () {
       expect(functionBody('tableCommand'), contains('scheduleChange()'));
       expect(functionBody('_onColumnResizeEnd'), contains('scheduleChange()'));

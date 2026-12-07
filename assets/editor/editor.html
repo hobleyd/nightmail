@@ -338,6 +338,15 @@ body.table-col-resizing { user-select: none; }
 .table-menu button:hover,
 .table-menu button:focus-visible { background: var(--btn-hover); outline: none; }
 .table-menu .menu-sep { height: 1px; background: var(--toolbar-border); margin: 4px 6px; }
+/* Borders menu: an Excel-style icon per item, a check on the edges that are
+   showing now. */
+.table-menu button.border-item { display: flex; align-items: center; gap: 8px; }
+.table-menu button.border-item svg { flex: none; }
+.table-menu button.border-item .check { width: 12px; margin-left: auto; padding-left: 12px; text-align: right; }
+.table-menu button.border-item:disabled { opacity: 0.4; cursor: default; background: none; }
+#btn-borders { gap: 1px; }
+#btn-borders .caret { font-size: 9px; opacity: 0.7; }
+#btn-borders.unavailable { opacity: 0.4; }
 .table-picker { padding: 4px; }
 .table-picker-grid {
   display: grid;
@@ -411,6 +420,7 @@ body.table-col-resizing { user-select: none; }
   <button title="Increase indent" id="btn-indent" onmousedown="event.preventDefault(); fmt('indent')">&#x21E5;</button>
   <span class="sep"></span>
   <button title="Table" id="btn-table" aria-haspopup="menu" onmousedown="event.preventDefault(); toggleTableMenuFromToolbar()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5H21M3 15H21M9 4V20M15 4V20"/></svg></button>
+  <button title="Borders" id="btn-borders" class="unavailable" aria-haspopup="menu" onmousedown="event.preventDefault(); toggleBorderMenuFromToolbar()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 3H21M3 3V21M21 3V21M3 12H21M12 3V21" stroke-width="1.4" stroke-dasharray="1.6 2.2" opacity="0.6"/><path d="M2 21H22" stroke-width="2.6"/></svg><span class="caret">&#x25BE;</span></button>
   <span class="sep"></span>
   <button title="Insert link" id="btn-link" onmousedown="event.preventDefault(); requestLink()">&#x1F517;</button>
   <button title="Remove formatting" id="btn-removeformat" onmousedown="event.preventDefault(); fmt('removeFormat')">&#x2715;</button>
@@ -435,8 +445,11 @@ body.table-col-resizing { user-select: none; }
     <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('deleteRow')">Delete Row</button>
     <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('deleteCol')">Delete Column</button>
     <button role="menuitem" onmousedown="event.preventDefault(); tableCommand('deleteTable')">Delete Table</button>
+    <div class="menu-sep"></div>
+    <button role="menuitem" onmousedown="event.preventDefault(); openBorderMenuFromTableMenu()">Borders&#x2026;</button>
   </div>
 </div>
+<div class="table-menu" id="border-menu" role="menu" style="display:none;"></div>
 <div class="color-popup" id="color-popup" style="display:none;">
   <div class="color-grid" id="color-grid"></div>
   <button class="color-more" onmousedown="event.preventDefault()" onclick="openCustomColor()">Custom…</button>
@@ -1409,9 +1422,13 @@ const tablePicker = document.getElementById('table-picker');
 const tableOps = document.getElementById('table-ops');
 const tablePickerGrid = document.getElementById('table-picker-grid');
 const tablePickerLabel = document.getElementById('table-picker-label');
+const borderMenu = document.getElementById('border-menu');
 // The cell the open menu acts on, taken when it opened: the right-click's
 // target, or the caret's cell for the toolbar.
 let _tableMenuCell = null;
+// What the open borders menu acts on: {table, r0, r1, c0, c1}, a block of
+// grid slots taken from the selection when the menu opened.
+let _borderTarget = null;
 
 // Only a table in the part of the body the user is writing is theirs to
 // restructure. A quoted reply is mostly the sender's nested layout tables, so
@@ -1515,13 +1532,51 @@ function _applyColumnWidths(table, widths) {
     cell.removeAttribute('nowrap');
     cell.style.removeProperty('height');
     cell.style.width = (w / total * 100).toFixed(2) + '%';
+    _writeSideBorders(cell);
   });
 }
 
+// Any CSSOM write re-serialises the whole style attribute, and WebKit folds
+// per-side borders into multi-value shorthands (`border-style: solid solid
+// none`) that Outlook's Word engine is not trusted to read. So a cell whose
+// sides differ gets one `border-top/right/bottom/left` declaration each,
+// written as text; four alike stay a single `border`.
+function _writeSideBorders(cell) {
+  const st = cell.style;
+  const vals = ['top', 'right', 'bottom', 'left'].map(function(k) {
+    const style = st.getPropertyValue('border-' + k + '-style');
+    if (!style) return null;
+    if (style === 'none') return 'none';
+    return (st.getPropertyValue('border-' + k + '-width') || '1px') + ' ' + style +
+        ' ' + (st.getPropertyValue('border-' + k + '-color') || '#a0a0a0');
+  });
+  if (vals.every(function(v) { return v === null; })) return;
+  const decl = vals.every(function(v) { return v === vals[0]; })
+      ? 'border:' + vals[0] + ';'
+      : ['top', 'right', 'bottom', 'left'].map(function(k, i) {
+          return vals[i] === null ? '' : 'border-' + k + ':' + vals[i] + ';';
+        }).join('');
+  st.removeProperty('border');
+  const rest = (cell.getAttribute('style') || '').trim();
+  cell.setAttribute('style', decl + (rest && !/;$/.test(rest) ? rest + ';' : rest));
+}
+
+// A new empty cell dressed exactly as its neighbour [ref]: every attribute is
+// copied (style, class, bgcolor, valign…), spans and ids aside. Copying only
+// the `style` attribute, and falling back to this editor's grey border when
+// there was none, gave a pasted table — whose borders come from `<table
+// border=1>` or a class — a row that looked like nothing else in it.
 function _newTableCell(ref, tagName) {
   const cell = document.createElement(tagName || (ref ? ref.tagName : 'TD'));
-  const style = ref && ref.getAttribute('style');
-  cell.setAttribute('style', style || TABLE_CELL_STYLE);
+  if (ref) {
+    Array.from(ref.attributes).forEach(function(a) {
+      if (!/^(id|rowspan|colspan|headers)$/i.test(a.name)) {
+        cell.setAttribute(a.name, a.value);
+      }
+    });
+  } else {
+    cell.setAttribute('style', TABLE_CELL_STYLE);
+  }
   cell.appendChild(document.createElement('br'));
   return cell;
 }
@@ -1824,6 +1879,7 @@ function _highlightPicker(rows, cols) {
 function _openTableMenu(cell, x, y) {
   closeColorPopup();
   closeAttachMenu();
+  borderMenu.style.display = 'none';
   _tableMenuCell = cell;
   tablePicker.style.display = cell ? 'none' : '';
   tableOps.style.display = cell ? '' : 'none';
@@ -1840,9 +1896,13 @@ function _openTableMenu(cell, x, y) {
   tableMenu.style.visibility = '';
 }
 
+// Closes the table menu and the borders menu: everything that should close
+// one (typing, scrolling, new content, read-only) should close the other.
 function closeTableMenu() {
   tableMenu.style.display = 'none';
   _tableMenuCell = null;
+  borderMenu.style.display = 'none';
+  _borderTarget = null;
 }
 
 function toggleTableMenuFromToolbar() {
@@ -1876,16 +1936,248 @@ editor.addEventListener('contextmenu', function(e) {
 });
 
 document.addEventListener('mousedown', function(e) {
-  if (tableMenu.style.display !== 'block') return;
-  if (tableMenu.contains(e.target)) return;
-  if (e.target.closest && e.target.closest('#btn-table')) return;
+  if (tableMenu.style.display !== 'block' &&
+      borderMenu.style.display !== 'block') return;
+  if (tableMenu.contains(e.target) || borderMenu.contains(e.target)) return;
+  if (e.target.closest && e.target.closest('#btn-table, #btn-borders')) return;
   closeTableMenu();
 });
 editor.addEventListener('keydown', function() {
-  if (tableMenu.style.display === 'block') closeTableMenu();
+  if (tableMenu.style.display === 'block' ||
+      borderMenu.style.display === 'block') closeTableMenu();
 });
 editorScroll.addEventListener('scroll', closeTableMenu);
 window.addEventListener('resize', closeTableMenu);
+
+// --- Borders ---------------------------------------------------------------
+// The toolbar's Borders button (or Borders… in the table menu) sets which
+// edges of the selected cells show, as Excel's border menu does. The target is
+// the block of grid slots the selection covers — the caret's cell when it is
+// collapsed. Each side and the inside lines toggle; All, Outside and None set
+// several at once.
+//
+// With `border-collapse:collapse` an edge two cells share is drawn when
+// *either* cell has a border there, so every edge is written on both cells,
+// and an outer edge also clears the table's own border on that side (a pasted
+// `<table border=1>` draws one). A turned-on edge takes the border the table
+// already uses inline, else this editor's grey — never a computed colour,
+// which in dark mode would write the theme into the message. Not undoable,
+// like the row and column commands.
+const BORDER_DEFAULT = '1px solid #a0a0a0';
+const BORDER_GROUPS = ['top', 'bottom', 'left', 'right', 'insideH', 'insideV'];
+const BORDER_ITEMS = [
+  {op: 'bottom', label: 'Bottom Border', icon: ['bottom']},
+  {op: 'top', label: 'Top Border', icon: ['top']},
+  {op: 'left', label: 'Left Border', icon: ['left']},
+  {op: 'right', label: 'Right Border', icon: ['right']},
+  {op: 'insideH', label: 'Inside Horizontal Borders', icon: ['insideH']},
+  {op: 'insideV', label: 'Inside Vertical Borders', icon: ['insideV']},
+  null,
+  {op: 'all', label: 'All Borders', icon: BORDER_GROUPS},
+  {op: 'outside', label: 'Outside Borders', icon: ['top', 'bottom', 'left', 'right']},
+  {op: 'none', label: 'No Border', icon: []},
+];
+
+function _borderIcon(on) {
+  const paths = {
+    top: 'M3 3H21', bottom: 'M3 21H21', left: 'M3 3V21', right: 'M21 3V21',
+    insideH: 'M3 12H21', insideV: 'M12 3V21',
+  };
+  let svg = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" ' +
+      'stroke="currentColor">';
+  BORDER_GROUPS.forEach(function(k) {
+    if (on.indexOf(k) < 0) {
+      svg += '<path d="' + paths[k] + '" stroke-width="1.4" ' +
+          'stroke-dasharray="1.6 2.2" opacity="0.6"/>';
+    }
+  });
+  on.forEach(function(k) {
+    svg += '<path d="' + paths[k] + '" stroke-width="2.4" stroke-linecap="square"/>';
+  });
+  return svg + '</svg>';
+}
+
+// The block of grid slots the selection covers in one of the user's tables,
+// or null. A selection reaching outside the table is clipped to it.
+function _selectedCellBlock() {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return null;
+  const range = sel.getRangeAt(0);
+  const start = _tableCellOf(range.startContainer) || _tableCellOf(range.endContainer);
+  const table = start && start.closest('table');
+  if (!table || !_isEditableTable(table)) return null;
+  const g = _tableGrid(table);
+  const cells = range.collapsed
+      ? [start]
+      : Array.from(g.pos.keys()).filter(function(c) { return range.intersectsNode(c); });
+  if (!cells.length) cells.push(start);
+  const b = {table: table, r0: Infinity, r1: -1, c0: Infinity, c1: -1};
+  cells.forEach(function(c) {
+    const p = g.pos.get(c);
+    if (!p) return;
+    b.r0 = Math.min(b.r0, p.r);
+    b.r1 = Math.max(b.r1, p.r + p.rs - 1);
+    b.c0 = Math.min(b.c0, p.c);
+    b.c1 = Math.max(b.c1, p.c + p.cs - 1);
+  });
+  return b.r1 < 0 ? null : b;
+}
+
+// The edges of [group] in block [b]: each the cell on either side of it
+// (null past the table's edge) and which side of each cell it is. The middle
+// of a merged cell is not an edge.
+function _borderEdges(g, b, group) {
+  const edges = [];
+  const slot = function(r, c) { return (g.grid[r] && g.grid[r][c]) || null; };
+  const horizontal = function(r) {
+    for (let c = b.c0; c <= b.c1; c++) {
+      const a = r > 0 ? slot(r - 1, c) : null;
+      const z = r < g.rows.length ? slot(r, c) : null;
+      if ((a || z) && a !== z) {
+        edges.push({a: a, aSide: 'Bottom', z: z, zSide: 'Top', outer: !a ? 'Top' : !z ? 'Bottom' : null});
+      }
+    }
+  };
+  const vertical = function(c) {
+    for (let r = b.r0; r <= b.r1; r++) {
+      const a = c > 0 ? slot(r, c - 1) : null;
+      const z = c < g.width ? slot(r, c) : null;
+      if ((a || z) && a !== z) {
+        edges.push({a: a, aSide: 'Right', z: z, zSide: 'Left', outer: !a ? 'Left' : !z ? 'Right' : null});
+      }
+    }
+  };
+  if (group === 'top') horizontal(b.r0);
+  else if (group === 'bottom') horizontal(b.r1 + 1);
+  else if (group === 'left') vertical(b.c0);
+  else if (group === 'right') vertical(b.c1 + 1);
+  else if (group === 'insideH') { for (let r = b.r0 + 1; r <= b.r1; r++) horizontal(r); }
+  else if (group === 'insideV') { for (let c = b.c0 + 1; c <= b.c1; c++) vertical(c); }
+  return edges;
+}
+
+function _sideShows(cell, side) {
+  if (!cell) return null;
+  const s = getComputedStyle(cell);
+  const style = s['border' + side + 'Style'];
+  if (style === 'hidden') return 'hidden';
+  return style !== 'none' && parseFloat(s['border' + side + 'Width']) > 0;
+}
+
+function _edgeShows(e) {
+  const a = _sideShows(e.a, e.aSide), z = _sideShows(e.z, e.zSide);
+  if (a === 'hidden' || z === 'hidden') return false;
+  return a === true || z === true;
+}
+
+// The border the table already draws, from the cells' inline styles.
+function _tableBorderSpec(g) {
+  const sides = ['Top', 'Right', 'Bottom', 'Left'];
+  for (const cell of g.pos.keys()) {
+    for (const side of sides) {
+      const st = cell.style['border' + side + 'Style'];
+      if (st && st !== 'none' && st !== 'hidden') {
+        const w = cell.style['border' + side + 'Width'] || '1px';
+        const c = cell.style['border' + side + 'Color'] || '#a0a0a0';
+        return w + ' ' + st + ' ' + c;
+      }
+    }
+  }
+  return BORDER_DEFAULT;
+}
+
+function _setEdges(table, edges, on, spec) {
+  const touched = new Set();
+  edges.forEach(function(e) {
+    if (e.a) { e.a.style['border' + e.aSide] = on ? spec : 'none'; touched.add(e.a); }
+    if (e.z) { e.z.style['border' + e.zSide] = on ? spec : 'none'; touched.add(e.z); }
+    if (!on && e.outer && _sideShows(table, e.outer) === true) {
+      table.style['border' + e.outer + 'Style'] = 'none';
+    }
+  });
+  touched.forEach(_writeSideBorders);
+}
+
+function applyBorders(op) {
+  const b = _borderTarget;
+  closeTableMenu();
+  if (!b || !b.table.isConnected || !_isEditableTable(b.table)) return;
+  const g = _tableGrid(b.table);
+  const spec = _tableBorderSpec(g);
+  if (BORDER_GROUPS.indexOf(op) >= 0) {
+    const edges = _borderEdges(g, b, op);
+    _setEdges(b.table, edges, !edges.every(_edgeShows), spec);
+  } else {
+    const groups = op === 'outside' ? ['top', 'bottom', 'left', 'right'] : BORDER_GROUPS;
+    groups.forEach(function(k) {
+      _setEdges(b.table, _borderEdges(g, b, k), op !== 'none', spec);
+    });
+  }
+  scheduleChange();
+}
+
+function _openBorderMenu(block, x, y) {
+  closeColorPopup();
+  closeAttachMenu();
+  closeTableMenu();
+  _borderTarget = block;
+  const g = _tableGrid(block.table);
+  borderMenu.innerHTML = '';
+  BORDER_ITEMS.forEach(function(item) {
+    if (!item) {
+      const sep = document.createElement('div');
+      sep.className = 'menu-sep';
+      borderMenu.appendChild(sep);
+      return;
+    }
+    const btn = document.createElement('button');
+    btn.className = 'border-item';
+    btn.setAttribute('role', 'menuitem');
+    let check = '';
+    if (BORDER_GROUPS.indexOf(item.op) >= 0) {
+      const edges = _borderEdges(g, block, item.op);
+      if (!edges.length) btn.disabled = true;
+      else if (edges.every(_edgeShows)) check = '&#x2713;';
+    }
+    btn.innerHTML = _borderIcon(item.icon) + '<span></span><span class="check">' +
+        check + '</span>';
+    btn.children[1].textContent = item.label;
+    btn.addEventListener('mousedown', function(e) {
+      e.preventDefault();
+      if (!btn.disabled) applyBorders(item.op);
+    });
+    borderMenu.appendChild(btn);
+  });
+  borderMenu.style.visibility = 'hidden';
+  borderMenu.style.display = 'block';
+  const w = borderMenu.offsetWidth, h = borderMenu.offsetHeight;
+  const left = Math.max(4, Math.min(x, window.innerWidth - w - 4));
+  const top = y + h + 4 > window.innerHeight ? Math.max(4, y - h) : y;
+  borderMenu.style.left = left + 'px';
+  borderMenu.style.top = top + 'px';
+  borderMenu.style.visibility = '';
+}
+
+function toggleBorderMenuFromToolbar() {
+  if (borderMenu.style.display === 'block') {
+    closeTableMenu();
+    return;
+  }
+  if (_readOnly) return;
+  const block = _selectedCellBlock();
+  if (!block) return;
+  const r = document.getElementById('btn-borders').getBoundingClientRect();
+  _openBorderMenu(block, r.left, r.bottom + 2);
+}
+
+// Borders… in the right-click menu: opens where that menu was.
+function openBorderMenuFromTableMenu() {
+  const x = parseFloat(tableMenu.style.left) || 0;
+  const y = parseFloat(tableMenu.style.top) || 0;
+  const block = _selectedCellBlock();
+  if (!block) { closeTableMenu(); return; }
+  _openBorderMenu(block, x, y);
+}
 
 // --- Column resizing ---------------------------------------------------------
 // Hovering within TABLE_RESIZE_ZONE of a border between two columns shows the
@@ -3035,6 +3327,12 @@ function updateToolbarState() {
 
   updateFontSizeSelect();
   updateFontFamilySelect();
+
+  // Cheap on purpose (one closest()): whether the caret is in *the user's*
+  // table is only settled when the menu opens.
+  const caret = _caretElement();
+  document.getElementById('btn-borders').classList.toggle('unavailable',
+      !(caret && caret.closest('td,th')));
 }
 function scheduleToolbarUpdate() {
   if (toolbarUpdateScheduled) return;

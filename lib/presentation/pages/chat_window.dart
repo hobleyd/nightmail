@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +22,7 @@ import '../blocs/theme/theme_state.dart';
 import '../widgets/chat/chat_window_target.dart';
 import '../widgets/chat/chat_conversation_row.dart';
 import '../widgets/chat/chat_conversation_view.dart';
+import '../widgets/chat/chat_pane_search.dart';
 import '../widgets/chat/chat_read_relay.dart';
 import '../widgets/chat/chat_source_picker.dart' show ChatUnreadDot;
 import '../widgets/chat/chat_unread_relay.dart';
@@ -30,8 +32,9 @@ import '../widgets/chat/chat_members_dialog.dart';
 import '../widgets/chat/chat_rename_dialog.dart';
 
 /// The chat window, opened by double-clicking the Chat button: every chat
-/// and channel on the left, grouped and newest first, the open one's history
-/// on the right, search across them all.
+/// and channel on the left, grouped and newest first, under the Chat pane's
+/// find field ([ChatPaneList]); the open one's history on the right, with
+/// message search across them all in its title bar.
 ///
 /// It opens on the active account's own chat (Teams, Google Chat, NightMail
 /// Server); connected Slack workspaces are further entries in its picker,
@@ -259,8 +262,21 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
   void _open(ChatConversation c) {
     final accountId = _accountId;
     if (accountId == null) return;
-    context.read<ChatListCubit>().select(c.key);
+    // Message search hits cover the history: what was opened shows instead.
+    context.read<ChatListCubit>()
+      ..clearSearch()
+      ..select(c.key);
     unawaited(context.read<ChatConversationCubit>().open(accountId, c));
+  }
+
+  /// Someone found by the find field: their one-on-one, or one to start.
+  void _openPerson(ChatPerson p) {
+    final accountId = _accountId;
+    if (accountId == null) return;
+    context.read<ChatListCubit>()
+      ..clearSearch()
+      ..select(null);
+    unawaited(context.read<ChatConversationCubit>().openPerson(accountId, p));
   }
 
   @override
@@ -273,6 +289,12 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
     final accounts = _chatAccounts(accountState);
     final entries = _entries(accountState);
     final slack = _slack?.where((w) => w.id == _accountId).firstOrNull;
+    // Whose address book the find field searches: the system's own
+    // account, or for a Slack workspace the active one.
+    final mailAccount = accounts.where((a) => a.id == _accountId).firstOrNull ??
+        (accountState is AccountsLoaded && accountState.accounts.isNotEmpty
+            ? accountState.activeAccount
+            : null);
 
     if (accountState is AccountsLoaded && _slack != null && entries.isEmpty) {
       return Scaffold(
@@ -304,8 +326,10 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
               child: _ConversationList(
                 accounts: entries,
                 accountId: _accountId,
+                mailAccount: mailAccount,
                 onAccountChanged: (id) => setState(() => _switchTo(id)),
                 onOpen: _open,
+                onPerson: _openPerson,
               ),
             ),
             MouseRegion(
@@ -327,6 +351,7 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
                 google: accounts
                     .any((a) => a.id == _accountId && a is GmailAccount),
                 slackWorkspace: slack?.label.replaceFirst('Slack · ', ''),
+                onOpen: _open,
               ),
             ),
           ],
@@ -340,21 +365,24 @@ class _ConversationList extends StatefulWidget {
   const _ConversationList({
     required this.accounts,
     required this.accountId,
+    required this.mailAccount,
     required this.onAccountChanged,
     required this.onOpen,
+    required this.onPerson,
   });
 
   final List<({String id, String label})> accounts;
   final String? accountId;
+  final Account? mailAccount;
   final ValueChanged<String> onAccountChanged;
   final ValueChanged<ChatConversation> onOpen;
+  final ValueChanged<ChatPerson> onPerson;
 
   @override
   State<_ConversationList> createState() => _ConversationListState();
 }
 
 class _ConversationListState extends State<_ConversationList> {
-  final _search = TextEditingController();
   final _collapsed = <String>{};
 
   /// Sections ('chats', 'spaces', 'teams') showing their quiet conversations.
@@ -363,56 +391,6 @@ class _ConversationListState extends State<_ConversationList> {
   /// Sections ('chats', 'spaces') showing every conversation; the rest show
   /// only the unread ones. Not remembered: each window starts on unread.
   final _showAll = <String>{};
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  Widget _searchField(BuildContext context) {
-    final c = context.colors;
-    return TextField(
-      controller: _search,
-      style: TextStyle(fontSize: 13, color: c.textPrimary),
-      textInputAction: TextInputAction.search,
-      onSubmitted: (q) => context.read<ChatListCubit>().search(q),
-      onChanged: (q) {
-        if (q.isEmpty) context.read<ChatListCubit>().clearSearch();
-        setState(() {});
-      },
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: 'Search messages',
-        hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-        prefixIcon: Icon(Icons.search, size: 16, color: c.textMuted),
-        prefixIconConstraints:
-            const BoxConstraints(minWidth: 32, minHeight: 32),
-        suffixIcon: _search.text.isEmpty
-            ? null
-            : IconButton(
-                icon: Icon(Icons.close, size: 14, color: c.textMuted),
-                tooltip: 'Clear search',
-                onPressed: () {
-                  _search.clear();
-                  context.read<ChatListCubit>().clearSearch();
-                  setState(() {});
-                },
-              ),
-        filled: true,
-        fillColor: c.surfacePanel,
-        contentPadding: const EdgeInsets.symmetric(vertical: 8),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: c.separator),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: c.separator),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -481,7 +459,6 @@ class _ConversationListState extends State<_ConversationList> {
                       ],
                       onChanged: (id) {
                         if (id != null && id != widget.accountId) {
-                          _search.clear();
                           widget.onAccountChanged(id);
                         }
                       },
@@ -490,73 +467,86 @@ class _ConversationListState extends State<_ConversationList> {
                 },
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 4, 6),
-            child: Row(
-              children: [
-                Expanded(child: _searchField(context)),
-                BlocSelector<ChatListCubit, ChatListState, bool>(
-                  selector: (s) => s.sortByName,
-                  builder: (context, byName) => PopupMenuButton<bool>(
-                    tooltip: byName ? 'Sorted by name' : 'Sorted by most recent',
-                    icon: Icon(
-                        byName
-                            ? Icons.sort_by_alpha_rounded
-                            : Icons.schedule_rounded,
-                        size: 17,
-                        color: c.textMuted),
-                    initialValue: byName,
-                    onSelected: context.read<ChatListCubit>().setSortByName,
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                          value: false, child: Text('Most recent first')),
-                      PopupMenuItem(value: true, child: Text('Name')),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
           Expanded(
             child: BlocBuilder<ChatListCubit, ChatListState>(
               builder: (context, state) {
                 if (state.access == ChatAccess.needsConsent) {
                   return const SizedBox.shrink();
                 }
-                if (state.loading && state.conversations.isEmpty) {
-                  return const Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: AppColors.accent),
-                    ),
-                  );
+                final accountId = widget.accountId;
+                final mailAccount = widget.mailAccount;
+                if (accountId == null || mailAccount == null) {
+                  return _list(context, state);
                 }
-                if (state.searching || state.results != null) {
-                  return _SearchResults(state: state, onOpen: widget.onOpen);
-                }
-                return _Grouped(
-                  state: state,
-                  collapsed: _collapsed,
-                  onToggle: (team) => setState(() {
-                    if (!_collapsed.remove(team)) _collapsed.add(team);
-                  }),
-                  showQuiet: _showQuiet,
-                  onToggleQuiet: (section) => setState(() {
-                    if (!_showQuiet.remove(section)) _showQuiet.add(section);
-                  }),
-                  showAll: _showAll,
-                  onToggleAll: (section) => setState(() {
-                    if (!_showAll.remove(section)) _showAll.add(section);
-                  }),
-                  onOpen: widget.onOpen,
+                return ChatPaneList(
+                  key: ValueKey(accountId),
+                  chatId: accountId,
+                  account: mailAccount,
+                  people: const [],
+                  chats: state.conversations,
+                  all: state.conversations,
+                  selected: state.selected,
+                  onChat: widget.onOpen,
+                  onPerson: widget.onPerson,
+                  fieldOnTop: true,
+                  trailing: _sortMenu(context),
+                  idle: (context) => _list(context, state),
                 );
               },
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _sortMenu(BuildContext context) {
+    final c = context.colors;
+    return BlocSelector<ChatListCubit, ChatListState, bool>(
+      selector: (s) => s.sortByName,
+      builder: (context, byName) => PopupMenuButton<bool>(
+        tooltip: byName ? 'Sorted by name' : 'Sorted by most recent',
+        icon: Icon(
+            byName ? Icons.sort_by_alpha_rounded : Icons.schedule_rounded,
+            size: 17,
+            color: c.textMuted),
+        initialValue: byName,
+        onSelected: context.read<ChatListCubit>().setSortByName,
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: false, child: Text('Most recent first')),
+          PopupMenuItem(value: true, child: Text('Name')),
+        ],
+      ),
+    );
+  }
+
+  /// Every chat and channel, grouped: the list while nothing is typed.
+  Widget _list(BuildContext context, ChatListState state) {
+    if (state.loading && state.conversations.isEmpty) {
+      return const Center(
+        child: SizedBox(
+          width: 20,
+          height: 20,
+          child:
+              CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent),
+        ),
+      );
+    }
+    return _Grouped(
+      state: state,
+      collapsed: _collapsed,
+      onToggle: (team) => setState(() {
+        if (!_collapsed.remove(team)) _collapsed.add(team);
+      }),
+      showQuiet: _showQuiet,
+      onToggleQuiet: (section) => setState(() {
+        if (!_showQuiet.remove(section)) _showQuiet.add(section);
+      }),
+      showAll: _showAll,
+      onToggleAll: (section) => setState(() {
+        if (!_showAll.remove(section)) _showAll.add(section);
+      }),
+      onOpen: widget.onOpen,
     );
   }
 }
@@ -931,12 +921,19 @@ class _SearchResults extends StatelessWidget {
 }
 
 class _ConversationPane extends StatelessWidget {
-  const _ConversationPane({required this.google, this.slackWorkspace});
+  const _ConversationPane({
+    required this.google,
+    this.slackWorkspace,
+    required this.onOpen,
+  });
 
   final bool google;
 
   /// The Slack workspace shown, by name; null for an account's own chat.
   final String? slackWorkspace;
+
+  /// A message search hit's conversation.
+  final ValueChanged<ChatConversation> onOpen;
 
   /// Who is in [conversation], to add or remove people.
   Future<void> _members(
@@ -996,19 +993,12 @@ class _ConversationPane extends StatelessWidget {
           );
         }
         final conversation = state.conversation;
-        if (conversation == null) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.forum_outlined, size: 40, color: c.stateIcon),
-                const SizedBox(height: 8),
-                Text('Select a chat or channel',
-                    style: TextStyle(fontSize: 13, color: c.textTertiary)),
-              ],
-            ),
-          );
-        }
+        final person = conversation == null ? state.person : null;
+        final String? title = conversation == null
+            ? person?.label
+            : conversation.isChannel && conversation.teamName != null
+                ? '${conversation.teamName} › ${conversation.title}'
+                : conversation.title;
         return Column(
           children: [
             SizedBox(
@@ -1017,75 +1007,216 @@ class _ConversationPane extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    Icon(
-                      conversation.isChannel ? Icons.tag : Icons.forum_outlined,
-                      size: 16,
-                      color: AppColors.accent,
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        conversation.isChannel && conversation.teamName != null
-                            ? '${conversation.teamName} › ${conversation.title}'
-                            : conversation.title,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (state.accountId case final sourceId?)
-                      ChatMuteButton(
-                        key: ValueKey('$sourceId|${conversation.key}'),
-                        sourceId: sourceId,
-                        conversationKey: conversation.key,
-                        compact: true,
-                      ),
-                    if (context
-                        .read<ChatConversationCubit>()
-                        .canManageMembers)
-                      IconButton(
-                        icon: Icon(Icons.group_add_outlined,
-                            size: 15, color: c.textMuted),
-                        tooltip: 'Add or remove people',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _members(context, conversation),
-                      ),
-                    if (context.read<ChatConversationCubit>().canRename)
-                      IconButton(
-                        icon: Icon(Icons.edit_outlined,
-                            size: 15, color: c.textMuted),
-                        tooltip: 'Rename',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _rename(context, conversation),
-                      ),
-                    if (conversation.members.length > 1)
-                      Tooltip(
-                        message: conversation.members
-                            .map((m) => m.displayName)
-                            .join('\n'),
-                        child: Row(
+                      child: LayoutBuilder(builder: (context, box) {
+                        // Right of the name: message search across every
+                        // chat and channel, its hits in place of the
+                        // history; up to 260 wide, the name gets the rest.
+                        // Keyed, so the name appearing beside it keeps its
+                        // query.
+                        final search = SizedBox(
+                          key: const ValueKey('message-search'),
+                          width: math.min(260.0,
+                              title == null ? box.maxWidth : box.maxWidth * 0.55),
+                          child: const _MessageSearchField(),
+                        );
+                        return Row(
                           children: [
-                            Icon(Icons.people_outline,
-                                size: 15, color: c.textMuted),
-                            const SizedBox(width: 3),
-                            Text('${conversation.members.length + 1}',
-                                style: TextStyle(
-                                    fontSize: 12, color: c.textMuted)),
+                            if (title != null) ...[
+                              Icon(
+                                conversation == null
+                                    ? Icons.person_outline
+                                    : conversation.isChannel
+                                        ? Icons.tag
+                                        : Icons.forum_outlined,
+                                size: 16,
+                                color: AppColors.accent,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  title,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                            ],
+                            search,
                           ],
-                        ),
-                      ),
+                        );
+                      }),
+                    ),
+                    if (conversation != null)
+                      ..._actions(context, state, conversation),
                   ],
                 ),
               ),
             ),
             Divider(height: 1, color: c.separatorStrong),
-            const Expanded(child: ChatConversationView(wideThreads: true)),
+            Expanded(
+              child: BlocBuilder<ChatListCubit, ChatListState>(
+                buildWhen: (a, b) =>
+                    a.searching != b.searching ||
+                    a.results != b.results ||
+                    a.query != b.query ||
+                    a.error != b.error,
+                builder: (context, list) {
+                  if (list.searching || list.results != null) {
+                    return _SearchResults(
+                      state: list,
+                      // Opening clears the hits so the history shows; the
+                      // query stays in the field, Enter brings them back.
+                      onOpen: onOpen,
+                    );
+                  }
+                  if (conversation == null && person == null) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.forum_outlined,
+                              size: 40, color: c.stateIcon),
+                          const SizedBox(height: 8),
+                          Text('Select a chat or channel',
+                              style: TextStyle(
+                                  fontSize: 13, color: c.textTertiary)),
+                        ],
+                      ),
+                    );
+                  }
+                  return const ChatConversationView(wideThreads: true);
+                },
+              ),
+            ),
           ],
         );
       },
+    );
+  }
+
+  /// The open conversation's buttons, at the title bar's right end.
+  List<Widget> _actions(BuildContext context, ChatConversationState state,
+      ChatConversation conversation) {
+    final c = context.colors;
+    return [
+      if (state.accountId case final sourceId?)
+        ChatMuteButton(
+          key: ValueKey('$sourceId|${conversation.key}'),
+          sourceId: sourceId,
+          conversationKey: conversation.key,
+          compact: true,
+        ),
+      if (context.read<ChatConversationCubit>().canManageMembers)
+        IconButton(
+          icon: Icon(Icons.group_add_outlined, size: 15, color: c.textMuted),
+          tooltip: 'Add or remove people',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _members(context, conversation),
+        ),
+      if (context.read<ChatConversationCubit>().canRename)
+        IconButton(
+          icon: Icon(Icons.edit_outlined, size: 15, color: c.textMuted),
+          tooltip: 'Rename',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _rename(context, conversation),
+        ),
+      if (conversation.members.length > 1)
+        Tooltip(
+          message: conversation.members.map((m) => m.displayName).join('\n'),
+          child: Row(
+            children: [
+              Icon(Icons.people_outline, size: 15, color: c.textMuted),
+              const SizedBox(width: 3),
+              Text('${conversation.members.length + 1}',
+                  style: TextStyle(fontSize: 12, color: c.textMuted)),
+            ],
+          ),
+        ),
+    ];
+  }
+}
+
+/// Message search, in the conversation's title bar: Enter searches every
+/// chat and channel ([ChatListCubit.search]); clearing it, or a different
+/// system, puts the history back.
+class _MessageSearchField extends StatefulWidget {
+  const _MessageSearchField();
+
+  @override
+  State<_MessageSearchField> createState() => _MessageSearchFieldState();
+}
+
+class _MessageSearchFieldState extends State<_MessageSearchField> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    _search.clear();
+    context.read<ChatListCubit>().clearSearch();
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return BlocListener<ChatListCubit, ChatListState>(
+      listenWhen: (a, b) => a.accountId != b.accountId,
+      listener: (_, _) => setState(_search.clear),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _clear,
+        },
+        child: TextField(
+          controller: _search,
+          style: TextStyle(fontSize: 13, color: c.textPrimary),
+          textInputAction: TextInputAction.search,
+          onSubmitted: (q) => context.read<ChatListCubit>().search(q),
+          onChanged: (q) {
+            if (q.trim().isEmpty) context.read<ChatListCubit>().clearSearch();
+            setState(() {});
+          },
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Search messages',
+            hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
+            prefixIcon: Icon(Icons.search, size: 16, color: c.textMuted),
+            prefixIconConstraints:
+                const BoxConstraints(minWidth: 30, minHeight: 28),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: Icon(Icons.close, size: 14, color: c.textMuted),
+                    tooltip: 'Clear search',
+                    onPressed: _clear,
+                  ),
+            suffixIconConstraints:
+                const BoxConstraints(minWidth: 28, minHeight: 28),
+            contentPadding: const EdgeInsets.symmetric(vertical: 7),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: BorderSide(color: c.separatorStrong),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: BorderSide(color: c.separatorStrong),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: const BorderSide(color: AppColors.accent),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

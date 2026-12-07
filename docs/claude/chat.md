@@ -6,8 +6,12 @@ with the selected email's sender, or anyone else on it the account can chat
 with, found by name in the pane's search. Double-clicking it
 opens the chat window (`'chat'` sub-window, `ChatWindowApp`): the unread
 chats and channels on the left (every one behind each section's arrow),
-grouped (Chats; Teams › channels) and newest first; the
-open one's history on the right, channel threads beside it; search on top.
+grouped (Chats; Teams › channels) and newest first, under the pane's own
+find field ("Find a person, chat or channel" — the same `ChatPaneList`,
+`fieldOnTop`, searching the window's listing); the open one's history on
+the right, channel threads beside it, with message search in its title bar
+right of the name (hits replace the history until one is opened or the
+field cleared; the query stays, Enter brings them back).
 
 A conversation with nothing new in a week (`ChatListState.quietAfter`,
 `isQuiet`), or never anything at all (`ChatConversation.noMessages`: Graph

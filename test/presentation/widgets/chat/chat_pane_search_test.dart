@@ -190,6 +190,46 @@ void main() {
         ['bob@contoso.com', 'bo@elsewhere.com', 'cid@contoso.com']);
     expect(repo.listed, 1);
   });
+
+  testWidgets('the chat window: field on top, its own list and listing',
+      (tester) async {
+    final picked = <ChatConversation>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          height: 400,
+          child: ChatPaneList(
+            chatId: 'acct',
+            account: account,
+            people: const [],
+            chats: const [],
+            all: const [
+              ChatConversation(id: 'w', kind: ChatKind.group, title: 'Wombats'),
+            ],
+            selected: null,
+            onPerson: (_) {},
+            onChat: picked.add,
+            fieldOnTop: true,
+            idle: (_) => const Text('every chat'),
+            trailing: const Icon(Icons.sort),
+          ),
+        ),
+      ),
+    ));
+    expect(find.text('every chat'), findsOneWidget);
+    expect(find.byIcon(Icons.sort), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(TextField)).dy,
+        lessThan(tester.getTopLeft(find.text('every chat')).dy));
+
+    await type(tester, 'womb');
+    expect(find.text('every chat'), findsNothing);
+    // The window's listing, not one loaded here.
+    expect(repo.listed, 0);
+    await tester.tap(find.text('Wombats'));
+    await tester.pumpAndSettle();
+    expect(picked.single.title, 'Wombats');
+    expect(find.text('every chat'), findsOneWidget);
+  });
 }
 
 class _Contacts extends Fake implements SearchContacts {

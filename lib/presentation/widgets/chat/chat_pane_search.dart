@@ -49,6 +49,9 @@ List<ChatConversation> matchChats(
 ///   the cache on disk at once, then one [ChatRepository.conversations], on
 ///   the first keystroke, never just for being shown. Someone with a
 ///   matching one-on-one is offered as that chat, not as a person.
+///
+/// The chat window uses the same field, on top ([fieldOnTop]) over its own
+/// grouped list ([idle]) and the listing it already holds ([all]).
 class ChatPaneList extends StatefulWidget {
   const ChatPaneList({
     super.key,
@@ -60,6 +63,10 @@ class ChatPaneList extends StatefulWidget {
     required this.onChat,
     required this.onPerson,
     this.onFound,
+    this.all,
+    this.fieldOnTop = false,
+    this.idle,
+    this.trailing,
   });
 
   /// The chat system: an account id or `slack:{team}`.
@@ -80,6 +87,19 @@ class ChatPaneList extends StatefulWidget {
   /// After [onChat] or [onPerson] for a row the search found: the user
   /// looked them up to write to.
   final VoidCallback? onFound;
+
+  /// Every chat and channel, when the caller already holds the listing:
+  /// searched instead of loading it here.
+  final List<ChatConversation>? all;
+
+  /// The field above the list (the chat window) rather than at its foot.
+  final bool fieldOnTop;
+
+  /// Shown in the list's place while nothing is typed, instead of [chats].
+  final WidgetBuilder? idle;
+
+  /// Beside the field: the window's sort menu.
+  final Widget? trailing;
 
   @override
   State<ChatPaneList> createState() => _ChatPaneListState();
@@ -140,7 +160,7 @@ class _ChatPaneListState extends State<ChatPaneList> {
   }
 
   Future<void> _load() async {
-    if (_loaded) return;
+    if (_loaded || widget.all != null) return;
     _loaded = true;
     setState(() => _loading = true);
     final repo = sl<ChatRepository>();
@@ -288,7 +308,7 @@ class _ChatPaneListState extends State<ChatPaneList> {
   /// on Slack or Google).
   List<ChatConversation> _chatsFor(String q) {
     final unread = {for (final u in widget.chats) if (u.unread) u.key};
-    final byActivity = [..._all]..sort((a, b) {
+    final byActivity = [...(widget.all ?? _all)]..sort((a, b) {
         final at = a.lastActivity, bt = b.lastActivity;
         if (at == null || bt == null) {
           return at == null ? (bt == null ? 0 : 1) : -1;
@@ -319,10 +339,13 @@ class _ChatPaneListState extends State<ChatPaneList> {
     final onEmail = r?.onEmail ?? const <ChatPerson>[];
     final found = r?.found ?? const <ChatPerson>[];
     final shown = r?.chats ?? widget.chats;
-    final pending = _loading || _foundFor != _query.text.trim();
+    final pending =
+        (widget.all == null && _loading) || _foundFor != _query.text.trim();
 
     final Widget list;
-    if (shown.isEmpty && onEmail.isEmpty && found.isEmpty) {
+    if (!searching && widget.idle != null) {
+      list = widget.idle!(context);
+    } else if (shown.isEmpty && onEmail.isEmpty && found.isEmpty) {
       list = Center(
         child: Text(
           !searching
@@ -357,57 +380,68 @@ class _ChatPaneListState extends State<ChatPaneList> {
       );
     }
 
-    return Column(
-      children: [
-        Expanded(child: list),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): () {
-                _clear();
-                _focus.unfocus();
+    final field = Padding(
+      padding: widget.fieldOnTop
+          ? const EdgeInsets.fromLTRB(10, 10, 4, 6)
+          : const EdgeInsets.fromLTRB(10, 4, 10, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () {
+                  _clear();
+                  _focus.unfocus();
+                },
               },
-            },
-            child: TextField(
-              controller: _query,
-              focusNode: _focus,
-              onChanged: _onChanged,
-              onSubmitted: (_) => _submit(q),
-              style: TextStyle(fontSize: 13, color: c.textPrimary),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'Find a person, chat or channel',
-                hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-                prefixIcon: Icon(Icons.search, size: 16, color: c.textMuted),
-                prefixIconConstraints:
-                    const BoxConstraints(minWidth: 30, minHeight: 28),
-                suffixIcon: searching
-                    ? IconButton(
-                        icon: Icon(Icons.close, size: 14, color: c.textMuted),
-                        tooltip: 'Clear',
-                        onPressed: _clear,
-                      )
-                    : null,
-                suffixIconConstraints:
-                    const BoxConstraints(minWidth: 28, minHeight: 28),
-                contentPadding: const EdgeInsets.symmetric(vertical: 7),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
-                  borderSide: BorderSide(color: c.separatorStrong),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
-                  borderSide: BorderSide(color: c.separatorStrong),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
-                  borderSide: const BorderSide(color: AppColors.accent),
+              child: TextField(
+                controller: _query,
+                focusNode: _focus,
+                onChanged: _onChanged,
+                onSubmitted: (_) => _submit(q),
+                style: TextStyle(fontSize: 13, color: c.textPrimary),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Find a person, chat or channel',
+                  hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
+                  prefixIcon: Icon(Icons.search, size: 16, color: c.textMuted),
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 30, minHeight: 28),
+                  suffixIcon: searching
+                      ? IconButton(
+                          icon: Icon(Icons.close, size: 14, color: c.textMuted),
+                          tooltip: 'Clear',
+                          onPressed: _clear,
+                        )
+                      : null,
+                  suffixIconConstraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 7),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: BorderSide(color: c.separatorStrong),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: BorderSide(color: c.separatorStrong),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: const BorderSide(color: AppColors.accent),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+          ?widget.trailing,
+        ],
+      ),
+    );
+    return Column(
+      children: [
+        if (widget.fieldOnTop) field,
+        Expanded(child: list),
+        if (!widget.fieldOnTop) field,
       ],
     );
   }

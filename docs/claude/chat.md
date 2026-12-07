@@ -241,7 +241,10 @@ Google: the newest message the unread check already reads, remembered in
   The window's own poll still runs (it refreshes previews) and decides only
   for a system main does not poll — an account that is not the active one.
   A row read in either window stays un-bold against a list main sent before
-  it had the read (`_readHere`, until a list leaves it out or 2 min).
+  it had the read (`_readHere`, until a list leaves it out or 2 min). The 2 min is checked
+  whenever the list is applied, and the window's own 60 s poll re-applies
+  it: main sends only a changed list, so a channel still unread by a Slack
+  thread reply after its mark stayed hidden until something else changed.
 - **Chats and Channels/Spaces show only unread** (and the open one, which
   `select` un-bolds under the click: `ChatListState.unreadOnly`) until the
   arrow beside the section's header shows everything, the "Show N older"

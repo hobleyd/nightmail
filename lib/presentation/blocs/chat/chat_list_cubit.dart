@@ -233,7 +233,14 @@ class ChatListCubit extends Cubit<ChatListState> {
     if (accountId == null) return;
     final unread = await _repo.unreadConversations(accountId);
     if (gen != _generation || isClosed) return;
-    if (_relayed.containsKey(accountId)) return;
+    // The main window sends only a changed list, so a read here held back
+    // from it ([_readHere]) is let go on this window's own poll — one still
+    // unread on the server (a Slack thread reply outlives the channel's
+    // mark) comes back without waiting for something else to change.
+    if (_relayed.containsKey(accountId)) {
+      _applyRelayed();
+      return;
+    }
     _unread = {for (final c in unread) c.key: c.readUpTo};
     emit(state.copyWith(
         conversations: _withUnread(state.conversations), unreadKnown: true));
@@ -255,9 +262,7 @@ class ChatListCubit extends Cubit<ChatListState> {
   /// Takes the main window's unread conversations for every system it
   /// polls (`ChatUnreadRelay`).
   void relayedUnread(Map<String, Map<String, DateTime?>> bySource) {
-    final now = _clock();
     _readHere.removeWhere((k, at) {
-      if (now.difference(at) >= _readHereFor) return true;
       final i = k.indexOf('|');
       final keys = bySource[k.substring(0, i)];
       return keys != null && !keys.containsKey(k.substring(i + 1));
@@ -272,6 +277,8 @@ class ChatListCubit extends Cubit<ChatListState> {
     final accountId = state.accountId;
     final relayed = _relayed[accountId];
     if (accountId == null || relayed == null || isClosed) return false;
+    final now = _clock();
+    _readHere.removeWhere((_, at) => now.difference(at) >= _readHereFor);
     _unread = {
       for (final e in relayed.entries)
         if (!_readHere.containsKey('$accountId|${e.key}')) e.key: e.value,

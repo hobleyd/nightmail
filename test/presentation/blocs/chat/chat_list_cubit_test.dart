@@ -236,6 +236,31 @@ void main() {
       expect(unread()['a'], isTrue);
     });
 
+    test('a read still unread on the server comes back once its hold '
+        'expires, though the main window sends nothing new', () async {
+      var now = DateTime.utc(2026, 12, 7, 11);
+      await cubit.close();
+      cubit = ChatListCubit(repository: repo, clock: () => now);
+      repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8)];
+      cubit.relayedUnread({
+        'slack:T1': {'a': null, 'b': null},
+      });
+      await cubit.load('slack:T1');
+      await pumpEventQueue();
+      cubit.select('a');
+      expect(unread()['a'], isFalse);
+      // The main window's list never changes again (a Slack thread reply
+      // keeps the channel unread after its mark), so nothing is pushed.
+      now = now.add(const Duration(minutes: 1));
+      await cubit.refresh();
+      await pumpEventQueue();
+      expect(unread()['a'], isFalse, reason: 'still within its hold');
+      now = now.add(const Duration(minutes: 2));
+      await cubit.refresh();
+      await pumpEventQueue();
+      expect(unread(), {'a': true, 'b': true});
+    });
+
     test('nothing unread is only known once someone has said', () async {
       repo.list = [chat('a', 'Ann', 9)];
       final loading = cubit.load('acct');

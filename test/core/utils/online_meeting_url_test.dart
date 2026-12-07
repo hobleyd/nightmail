@@ -13,6 +13,8 @@ void main() {
       'https://teams.live.com/meet/9312345',
       'https://acme.zoom.us/j/1234567890',
       'https://zoom.us/j/1234567890',
+      // Gong's redirect, standing in for a Teams/Zoom link it records.
+      'https://us-9513.join.gong.io/github/nick.bedoya/4539857616119397716',
     ];
     for (final url in urls) {
       test(url, () => expect(isOnlineMeetingUrl(url), isTrue));
@@ -138,6 +140,18 @@ void main() {
 
       expect(r.onlineMeetingUrl, isNull);
       expect(r.location, 'Level 3');
+    });
+
+    test('scrapes a Gong redirect from the description', () {
+      const gong =
+          'https://us-9513.join.gong.io/github/nick.bedoya/4539857616119397716';
+      final r = splitMeetingLocation(description: 'Join: $gong\nThanks');
+
+      expect(r.onlineMeetingUrl, gong);
+    });
+
+    test('a gong.io page that is not a join link is not a meeting', () {
+      expect(isOnlineMeetingUrl('https://app.gong.io/call?id=1'), isFalse);
     });
 
     test('nothing at all', () {

@@ -11,6 +11,10 @@
 /// able to pull them back apart — that is [splitMeetingLocation].
 library;
 
+// `*.join.gong.io/...` is Gong's redirect: an organiser who records with Gong
+// gets their Teams or Zoom join link swapped for one of these in the invite,
+// and it forwards to the real meeting. Nothing in the link says which
+// platform, so it is named only as an online meeting.
 final _joinUrlPattern = RegExp(
   r'^https://(?:'
   r'teams\.microsoft\.com/l/meetup-join'
@@ -18,6 +22,7 @@ final _joinUrlPattern = RegExp(
   r'|meet\.google\.com'
   r'|.*\.zoom\.us/j/'
   r'|zoom\.us/j/'
+  r'|(?:[\w-]+\.)?join\.gong\.io/'
   r')',
   caseSensitive: false,
 );
@@ -51,7 +56,8 @@ final _talkCallPath = RegExp(r'^https?://[^/]+(?:/[^/?#]+)*/call/[a-z0-9]+/?(?:[
 /// pastes the link into its body is still made joinable.
 final _embeddedJoinUrl = RegExp(
   r'https://(?:teams\.microsoft\.com/l/meetup-join|teams\.live\.com/meet'
-  r'|meet\.google\.com|[\w.-]*\.?zoom\.us/j/)[^\s<>"\)\]]*',
+  r'|meet\.google\.com|[\w.-]*\.?zoom\.us/j/'
+  r'|(?:[\w-]+\.)?join\.gong\.io/)[^\s<>"\)\]]*',
   caseSensitive: false,
 );
 

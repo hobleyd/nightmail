@@ -663,8 +663,13 @@ deleted or retyped goes as the text it now is.
   Google's reply stitching, the null delta) is untouched — flipping it would
   have redrawn every DM as cards.
 - **The link** is the channels' Reply / "N replies", always shown, under the
-  bubble; never on a tile inside the thread panel. The message whose thread
-  is open is highlighted. Opening a thread puts the caret in its own
+  bubble; never on a tile inside the thread panel. A click anywhere on a
+  message (or post) with replies opens its thread too — the tile's own
+  `GestureDetector`, under the links, chips, images and buttons that win
+  their own taps; a drag still selects text. The message whose thread is
+  open is marked in accent: a card's border, a chat row's 3 px left bar
+  (its padding gives the width back so the bubble stays put) — the faint
+  `selectionBg` tint alone was lost against the author's colour. Opening a thread puts the caret in its own
   composer ("Reply"), narrow or beside the list. A reply sent from the thread bumps its parent's
   count at once (`withOneMoreReply`) and stays out of the DM's list.
 - **Two composers, one target each.** `send(text, inThread:)`: only the

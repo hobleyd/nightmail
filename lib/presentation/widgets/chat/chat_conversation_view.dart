@@ -401,9 +401,30 @@ class _MessageTile extends StatelessWidget {
     // One muted line, without a sender — providers send a deleted message
     // without one, which read "Unknown" over "This message was deleted."
     // A channel post keeps its way into the replies it still has.
+    // A click anywhere on a message with replies opens its thread, not only
+    // on the "N replies" link. Links, chips, images and buttons inside the
+    // tile sit deeper and win their own taps; a drag still selects text.
+    final opensThread =
+        (isPost || threads) && !inThread && m.totalReplies > 0;
+    Widget tappable(Widget child) => !opensThread
+        ? child
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              final cubit = context.read<ChatConversationCubit>();
+              if (cubit.state.threadPostId != m.id) cubit.openThread(m.id);
+            },
+            child: child,
+          );
     if (m.isDeleted) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(50, 3, 12, 3),
+      return tappable(Container(
+        padding: EdgeInsets.fromLTRB(selected ? 47 : 50, 3, 12, 3),
+        decoration: selected
+            ? BoxDecoration(
+                color: c.selectionBg,
+                border: const Border(
+                    left: BorderSide(color: AppColors.accent, width: 3)))
+            : null,
         child: Row(
           children: [
             Icon(Icons.block, size: 12, color: c.textMuted),
@@ -429,7 +450,7 @@ class _MessageTile extends StatelessWidget {
             ],
           ],
         ),
-      );
+      ));
     }
     final body = ChatMessageBody(
       html: m.bodyHtml,
@@ -668,29 +689,46 @@ class _MessageTile extends StatelessWidget {
       ],
     );
 
-    return Container(
+    // The message whose thread is open is marked in accent — a card by its
+    // border, a chat row by a bar down its left edge (the padding gives the
+    // bar's width back, so the bubble does not move) — over the faint tint
+    // an edit in progress also wears.
+    const bar = 3.0;
+    return tappable(Container(
       margin: isPost
           ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
           : EdgeInsets.zero,
       padding: EdgeInsets.fromLTRB(
-          isPost ? 10 : 12, showHeader ? 8 : 2, 12, isPost ? 8 : 1),
+          isPost ? 10 : (selected ? 12 - bar : 12),
+          showHeader ? 8 : 2,
+          12,
+          isPost ? 8 : 1),
       decoration: isPost
           ? BoxDecoration(
               // A post wears its author's colour like a chat bubble does.
               color: selected || beingEdited ? c.selectionBg : person.bubble,
               border: Border.all(
-                  color: selected || beingEdited
-                      ? c.selectionBorder
-                      : c.separator),
+                  color: selected
+                      ? AppColors.accent
+                      : beingEdited
+                          ? c.selectionBorder
+                          : c.separator,
+                  width: selected ? 1.5 : 1),
               borderRadius: BorderRadius.circular(8),
             )
           : beingEdited || selected
-              ? BoxDecoration(color: c.selectionBg)
+              ? BoxDecoration(
+                  color: c.selectionBg,
+                  border: selected
+                      ? const Border(
+                          left: BorderSide(color: AppColors.accent, width: bar))
+                      : null,
+                )
               : null,
       child: (editable || reactable) && !isTouchPlatform
           ? _Hover(builder: row)
           : row(false),
-    );
+    ));
   }
 
   /// The reaction menu at [at]; the emoji picked goes on [m].

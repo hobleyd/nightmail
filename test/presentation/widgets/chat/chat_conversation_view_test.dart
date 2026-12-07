@@ -355,8 +355,11 @@ void main() {
         ChatConversation(id: 'D1', kind: ChatKind.oneOnOne, title: 'Ann Lee');
 
     Future<(_Repo, ChatConversationCubit)> pump(WidgetTester tester,
-        {required bool slack, bool wide = false}) async {
-      final repo = _Repo([msg('1', 'Ann Lee', 'u-ann', 1)], ownId: 'u-me')
+        {required bool slack,
+        bool wide = false,
+        List<ChatMessage>? messages}) async {
+      final repo = _Repo(messages ?? [msg('1', 'Ann Lee', 'u-ann', 1)],
+          ownId: 'u-me')
         ..threadsChats = slack;
       final cubit = ChatConversationCubit(repository: repo);
       await cubit.open('a', dm);
@@ -449,6 +452,45 @@ void main() {
         await cubit.close();
       });
     }
+
+    testWidgets('clicking a message with replies opens its thread, marked '
+        'in the list; one without replies opens nothing', (tester) async {
+      final answered = ChatMessage(
+        id: '1',
+        createdAt: DateTime(2026, 11, 25, 10, 1),
+        senderName: 'Ann Lee',
+        senderUserId: 'u-ann',
+        bodyHtml: '<p>message 1</p>',
+        replyCount: 2,
+      );
+      final (_, cubit) = await pump(tester,
+          slack: true,
+          wide: true,
+          // Newest first.
+          messages: [msg('2', 'Ann Lee', 'u-ann', 2), answered]);
+      Finder marked() => find.byWidgetPredicate((w) =>
+          w is Container &&
+          w.decoration is BoxDecoration &&
+          (w.decoration! as BoxDecoration).border is Border &&
+          ((w.decoration! as BoxDecoration).border! as Border).left.width ==
+              3);
+
+      await tester.tap(find.textContaining('message 2', findRichText: true));
+      await tester.pumpAndSettle();
+      expect(cubit.state.threadPostId, isNull);
+      expect(marked(), findsNothing);
+
+      await tester.tap(find.textContaining('message 1', findRichText: true));
+      await tester.pumpAndSettle();
+      expect(cubit.state.threadPostId, '1');
+      expect(find.text('Thread'), findsOneWidget);
+      expect(
+          find.ancestor(
+              of: find.text('2 replies'), matching: marked()),
+          findsOneWidget,
+          reason: 'the message the thread answers is marked');
+      await cubit.close();
+    });
 
     testWidgets('a Teams chat has no threads: no Reply', (tester) async {
       final (_, cubit) = await pump(tester, slack: false);

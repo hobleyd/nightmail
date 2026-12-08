@@ -1026,7 +1026,8 @@ class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
   // MARK: - Clipboard pictures (chat paste)
 
   /// `readImage`: the picture a paste would give, for the chat composer —
-  /// Flutter's `Clipboard` reads text only. Same channel and answer on
+  /// Flutter's `Clipboard` reads text only — and `readHtml`, the HTML a
+  /// copied list carries. Same channel and answer on
   /// Windows (`windows/runner/clipboard_image.cpp`) and Linux
   /// (`linux/runner/clipboard_image.cc`).
   private func registerClipboardChannel(messenger: FlutterBinaryMessenger) {
@@ -1037,6 +1038,10 @@ class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
     channel.setMethodCallHandler { call, result in
       if call.method == "readImage" {
         result(MainFlutterWindow.clipboardImage())
+      } else if call.method == "readHtml" {
+        // The HTML version of a copy (`readClipboardHtml`): a copied list
+        // pastes one line per item, where its plain text has blank lines.
+        result(NSPasteboard.general.string(forType: .html))
       } else {
         result(FlutterMethodNotImplemented)
       }

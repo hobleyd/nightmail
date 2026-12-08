@@ -8,10 +8,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/platform/touch_metrics.dart';
+import '../../../core/platform/clipboard_html.dart';
 import '../../../core/platform/clipboard_image.dart';
 import '../../../core/platform/dropped_file.dart';
 import '../../../core/text/emoji.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/html_list_paste.dart';
 import '../../../domain/entities/chat.dart';
 import '../../../domain/entities/local_attachment.dart';
 import '../../blocs/chat/chat_conversation_cubit.dart';
@@ -1441,9 +1443,27 @@ class _ComposerState extends State<_Composer> {
     if (mounted) _focus.requestFocus();
   }
 
-  /// Cmd+V with a picture on the clipboard stages it under the box, where
-  /// the conversation can take one; anything else pastes as text. An edit
-  /// is text only.
+  /// Cmd+V: a picture on the clipboard is staged under the box, where the
+  /// conversation can take one (an edit is text only); a copied list pastes
+  /// one line per item (`listPasteText`), in an edit too; anything else is
+  /// left to the field's own text paste (false).
+  Future<bool> _paste() async {
+    if (await _pasteImage()) return true;
+    if (!mounted) return false;
+    final html = await readClipboardHtml();
+    final text = html == null ? null : listPasteText(html);
+    if (text == null || !mounted) return false;
+    final value = _controller.value;
+    final sel = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    _controller.value = TextEditingValue(
+      text: value.text.replaceRange(sel.start, sel.end, text),
+      selection: TextSelection.collapsed(offset: sel.start + text.length),
+    );
+    return true;
+  }
+
   Future<bool> _pasteImage() async {
     final cubit = context.read<ChatConversationCubit>();
     if (_mine(cubit.state) || !cubit.canSendImage) return false;
@@ -1601,7 +1621,7 @@ class _ComposerState extends State<_Composer> {
                       setState(() => _image = null),
               },
               child: Actions(
-                actions: {PasteTextIntent: _ImagePasteAction(_pasteImage)},
+                actions: {PasteTextIntent: _ImagePasteAction(_paste)},
                 child: Focus(
                 onKeyEvent: _onKey,
                 child: TextField(
@@ -1779,8 +1799,8 @@ class _MentionList extends StatelessWidget {
   }
 }
 
-/// Cmd+V in the composer: asks [onPaste] for a picture first and, when it
-/// takes none, pastes text as the field always does. The field's own paste
+/// Cmd+V in the composer: asks [onPaste] for a picture or a list first and,
+/// when it takes neither, pastes text as the field always does. The field's own paste
 /// is overridable; it is only reachable while [invoke] runs, so it is taken
 /// before the clipboard is read.
 class _ImagePasteAction extends Action<PasteTextIntent> {

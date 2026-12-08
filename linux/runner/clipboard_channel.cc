@@ -24,7 +24,41 @@ void on_image(ClipboardImage* image, gpointer data) {
   fl_method_call_respond_success(call, map, nullptr);
 }
 
+// The clipboard's text/html for readClipboardHtml (a copied list pastes one
+// line per item). Firefox writes it as UTF-16 with a byte-order mark; Chrome
+// and GTK apps as UTF-8.
+void on_html(GtkClipboard*, GtkSelectionData* selection, gpointer data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
+  gint length = 0;
+  const guchar* bytes =
+      selection == nullptr ? nullptr
+                           : gtk_selection_data_get_data_with_length(selection,
+                                                                     &length);
+  g_autofree gchar* html = nullptr;
+  if (bytes != nullptr && length >= 2 &&
+      ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+       (bytes[0] == 0xFE && bytes[1] == 0xFF))) {
+    html = g_convert(reinterpret_cast<const gchar*>(bytes), length, "UTF-8",
+                     "UTF-16", nullptr, nullptr, nullptr);
+  } else if (bytes != nullptr && length > 0) {
+    html = g_utf8_make_valid(reinterpret_cast<const gchar*>(bytes), length);
+  }
+  if (html == nullptr || html[0] == '\0') {
+    fl_method_call_respond_success(call, nullptr, nullptr);
+    return;
+  }
+  g_autoptr(FlValue) value = fl_value_new_string(html);
+  fl_method_call_respond_success(call, value, nullptr);
+}
+
 void method_call_cb(FlMethodChannel*, FlMethodCall* call, gpointer) {
+  if (g_strcmp0(fl_method_call_get_name(call), "readHtml") == 0) {
+    // Answered when GTK has the data, as readImage is; on_html drops the ref.
+    gtk_clipboard_request_contents(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD),
+                                   gdk_atom_intern_static_string("text/html"),
+                                   on_html, g_object_ref(call));
+    return;
+  }
   if (g_strcmp0(fl_method_call_get_name(call), "readImage") != 0) {
     fl_method_call_respond_not_implemented(call, nullptr);
     return;

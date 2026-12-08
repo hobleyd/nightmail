@@ -749,6 +749,17 @@ before.
   field's own action is only reachable as `callingAction` while `invoke`
   runs, so it is taken before the clipboard is awaited. The right-click
   menu's Paste calls the field directly and stays text-only.
+- **A copied list pastes one line per item** (`_paste` →
+  `listPasteText`, `lib/core/utils/html_list_paste.dart`), in an edit too.
+  Browsers write `<li><p>…</p></li>` (Google Docs, most web pages) as plain
+  text with a blank line under every item and no numbers, which Slack
+  received verbatim (2.6.5). When no picture is taken, `readHtml` on the
+  same channel returns the copy's HTML (macOS `public.html`, Windows
+  `HTML Format`'s fragment, Linux `text/html`, UTF-16 from Firefox); if it
+  holds an `<li>`, the box gets `1. ` lines under an `<ol>` and `• ` under
+  a `<ul>` or no list at all — Chrome drops the `<ol>`/`<ul>` when the
+  selection lies inside the list, so that copy cannot be numbered. No
+  `<li>`: the field's own text paste, unchanged.
 - **Where it is offered** (`ChatConversationCubit.canSendImage`): an open
   conversation (a one-on-one not started yet begins with text), not while
   editing, and `ChatRemoteDatasource.canSendImage` — every provider but a

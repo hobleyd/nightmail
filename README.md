@@ -22,7 +22,8 @@ The app provides a desktop based three-pane layout (folders, message list, readi
 - Move messages between folders
 - Mark as read/unread
 - Report junk/spam
-- Report phishing, from the junk dropdown or the reading pane: Microsoft 365 submits it to the tenant's threat submissions (admin consent asked once); Gmail and IMAP file it as junk; with a Phishing Inbox set, every provider mails the report there instead
+- Report phishing, from the junk dropdown or the reading pane: Microsoft 365 submits it to the tenant's threat submissions (admin consent asked once); a NightMail Server takes it as a phishing report for its admins (no extra consent); Gmail and IMAP file it as junk; with a Phishing Inbox set, every provider mails the report there instead
+- A message a NightMail Server's spam filter judged phishing or malware opens with a warning above everything else
 - Full-text search within folders
 - Search operators on every provider: free text matches message bodies as well as headers, plus `from:`, `to:`, `cc:`, `subject:`, `body:`, `has:attachment` and "quoted phrases"
 - An AI assistant's email search shows in the message list from its result card ("Show N emails in list"), under a banner that closes back to the folder
@@ -39,7 +40,7 @@ The app provides a desktop based three-pane layout (folders, message list, readi
 - Compose editor: font-family dropdown, custom font-colour palette, and pasting/resizing images inline
 - Keyboard shortcuts for bold, italic, underline, strikethrough, lists, indent and link in the compose editor, under Cmd on macOS and Ctrl elsewhere; Tab and Shift+Tab nest and un-nest a list item
 - Markdown-style formatting as you type in the compose editor: "- " starts a bullet list and "1. " a numbered one, and a word wrapped in *asterisks*, _underscores_ or ~tildes~ becomes bold, italic or struck through when the closing marker is typed, with one undo giving back the literal text
-- Tables in the compose editor: insert from the toolbar, right-click a cell to insert or delete rows and columns, and drag a column border to resize; rows grow to fit their text
+- Tables in the compose editor: insert from the toolbar, right-click a cell to insert or delete rows and columns, and drag a column border to resize; rows grow to fit their text; Cmd/Ctrl+Z undoes row, column, border and resize edits
 - Tab and Shift-Tab move between compose table cells; Tab in the last cell moves out of the table
 - Select and copy message text (subject, sender, recipients, date, body) with standard platform shortcuts (Cmd/Ctrl+C)
 - URLs typed as plain text in a message become clickable links, with a hover preview and a copy-link button

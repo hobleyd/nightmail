@@ -655,6 +655,11 @@ void main() {
       ]), 'malware');
     });
 
+    test('a verdict the server did not file as junk warns of nothing', () {
+      expect(nightwareThreatVerdict(headers(['phishing; p=0.40; junk=no'])),
+          isNull);
+    });
+
     test('anything else, or no header at all, warns of nothing', () {
       expect(nightwareThreatVerdict(headers(['bulk_spam; p=0.9; junk=yes'])),
           isNull);
@@ -666,12 +671,12 @@ void main() {
     // deletes any the sender wrote; the last one is the server's.
     test('the last verdict wins, so a sender cannot clear the warning', () {
       expect(
-          nightwareThreatVerdict(
-              headers(['legitimate; p=0.99; junk=no', 'phishing; p=0.97'])),
+          nightwareThreatVerdict(headers(
+              ['legitimate; p=0.99; junk=no', 'phishing; p=0.97; junk=yes'])),
           'phishing');
       expect(
-          nightwareThreatVerdict(
-              headers(['phishing; p=0.97', 'legitimate; p=0.99; junk=no'])),
+          nightwareThreatVerdict(headers(
+              ['phishing; p=0.97; junk=yes', 'legitimate; p=0.99; junk=no'])),
           isNull);
     });
   });

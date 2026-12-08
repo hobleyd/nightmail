@@ -67,7 +67,7 @@ String linkedEventPath(String messageId, [String mailboxBase = '/me']) =>
 ///
 /// `phishing` or `malware` when a NightMail Server's spam filter said so on
 /// arrival, else null. The verdict is the **last** `X-Nightware-AI` header
-/// (`phishing; p=0.97; junk=yes`): the server's hook appends its own after the
+/// (`phishing; p=0.97; junk=yes`), and only with `junk=yes`: the server's hook appends its own after the
 /// message's headers and deletes any the sender wrote, so a sender cannot
 /// clear the warning by adding one. Other providers never send the header.
 ///
@@ -82,7 +82,12 @@ String? nightwareThreatVerdict(List<dynamic> internetMessageHeaders) {
     verdict = header['value'] as String? ?? '';
   }
   if (verdict == null) return null;
-  final category = verdict.split(';').first.trim().toLowerCase();
+  final parts = verdict.split(';').map((p) => p.trim().toLowerCase()).toList();
+  final category = parts.first;
+  // Only a verdict confident enough for the server to file it as junk: below
+  // that the server itself let the message through, and a warning on every
+  // low-confidence guess would teach people to ignore it.
+  if (!parts.contains('junk=yes')) return null;
   return category == 'phishing' || category == 'malware' ? category : null;
 }
 

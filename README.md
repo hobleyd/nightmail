@@ -54,6 +54,8 @@ The app provides a desktop based three-pane layout (folders, message list, readi
 - A markdown attachment or a `.md` document link renders as formatted text in the reading pane's preview, rather than showing its raw source
 - Word, Excel and PowerPoint attachments preview in the reading pane; with the ArtCraft `wordcraft-cli` / `deckcraft-cli` installed, Word and PowerPoint render as a full-fidelity PDF in a fraction of a second, falling back to LibreOffice and then a built-in viewer
 - The compose window reopens at the size and position it was last closed at
+- The Calendar, Tasks, Chat and Commitments windows left open when NightMail quits (or restarts for an update) reopen at launch where they were
+- A toolbar button in the rich-text editor adds or removes your signature above the quoted reply, leaving signatures in earlier messages of the thread alone
 - New-mail notifications on iOS/macOS carry Mark Read, Delete, and Dismiss actions that act without opening the app, and appear on a paired Apple Watch automatically
 - Cmd/Ctrl+A selects every message in the folder list, so delete, junk and drag act on the whole folder
 - Keyboard selection in the message list: Shift+Up/Down extends a range, Cmd/Ctrl+Up/Down moves without selecting and Space picks the row, Escape clears; the list scrolls to follow
@@ -195,6 +197,7 @@ Settings → Accounts.
 - The chat window finds people, chats and channels the same way, with message search in the conversation's title bar
 - Edit your own chat messages on Teams, NightMail Server, Google Chat and Slack
 - Open the chat window straight onto the conversation in the Chat pane
+- The chat window's system picker shows each system's unread dot and count; switching to another system and back keeps the channels you had listed and reopens the conversation you had open
 - React to anyone's chat message with an emoji on Teams (chats and channels), NightMail Server, Google Chat and Slack, or tap an existing reaction to add yours
 - Tap a reaction you gave to take it off
 - Hover over a reaction to see who gave it, on every chat provider

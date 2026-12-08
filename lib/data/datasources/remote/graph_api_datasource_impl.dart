@@ -2697,9 +2697,9 @@ class GraphApiDatasourceImpl
   /// Needs `ThreatSubmission.ReadWrite`, asked for incrementally; see
   /// `MicrosoftAuthService.threatSubmissionScope`.
   ///
-  /// This is Microsoft's; the instance posts to its own beta root
-  /// ([_threatSubmissionUrl]), though a NightMail Server account never gets
-  /// here — `EmailRepositoryImpl.reportPhishing` files it as junk instead.
+  /// The instance posts to its own beta root ([_threatSubmissionUrl]), so a
+  /// NightMail Server account reports to its server, which files the message
+  /// into Junk and keeps it on its phishing report list.
   @visibleForTesting
   static const threatSubmissionEndpoint =
       '${GraphEndpoints.microsoftGraphBetaBaseUrl}$_threatSubmissionPath';

@@ -2425,26 +2425,27 @@ void main() {
       )).called(1);
     });
 
-    test('a NightMail Server account is read through Graph but has no '
-        'threat submission: the report is the junk move alone', () async {
-      const nw = MicrosoftAccount(
-        id: 'nw-1',
-        displayName: 'Server',
-        emailAddress: 'me@example.com',
-        tenantId: MicrosoftAccount.nightmailServerTenantId,
-        server: GraphEndpoints(
-          graphBaseUrl: 'https://mail.example.com/graph/v1.0',
-          graphBetaBaseUrl: 'https://mail.example.com/graph/beta',
-          authorizationEndpoint: 'https://mail.example.com/oauth2/authorize',
-          tokenEndpoint: 'https://mail.example.com/oauth2/token',
-          clientId: 'nightmail',
-          scopes: ['openid'],
-          serverUrl: 'https://mail.example.com',
-        ),
-      );
+    const tNightware = MicrosoftAccount(
+      id: 'nw-1',
+      displayName: 'Server',
+      emailAddress: 'me@example.com',
+      tenantId: MicrosoftAccount.nightmailServerTenantId,
+      server: GraphEndpoints(
+        graphBaseUrl: 'https://mail.example.com/graph/v1.0',
+        graphBetaBaseUrl: 'https://mail.example.com/graph/beta',
+        authorizationEndpoint: 'https://mail.example.com/oauth2/authorize',
+        tokenEndpoint: 'https://mail.example.com/oauth2/token',
+        clientId: 'nightmail',
+        scopes: ['openid'],
+        serverUrl: 'https://mail.example.com',
+      ),
+    );
+
+    test('a NightMail Server account submits the report to its server without '
+        'asking for any scope, then files it as junk', () async {
       final ds = _FakePhishingCapableDatasource();
       when(mockAccountManager.emailDatasource).thenReturn(ds);
-      when(mockAccountManager.activeAccount).thenReturn(nw);
+      when(mockAccountManager.activeAccount).thenReturn(tNightware);
       when(mockLocalDatasource.deleteEmailFromCache(
         accountId: anyNamed('accountId'),
         emailId: anyNamed('emailId'),
@@ -2453,7 +2454,7 @@ void main() {
       final result = await repository.reportPhishing('email-1');
 
       expect(result.isRight(), isTrue);
-      expect(ds.submitted, isEmpty);
+      expect(ds.submitted, ['email-1']);
       verifyNever(mockAccountManager.hasThreatSubmissionAccess(any));
       verify(mockPendingOperations.enqueue(
         accountId: 'nw-1',
@@ -2462,6 +2463,50 @@ void main() {
         opType: PendingOperationType.junk,
         payload: anyNamed('payload'),
       )).called(1);
+    });
+
+    test('a NightMail Server too old to take reports (501) still gets the '
+        'junk move', () async {
+      final ds = _FakePhishingCapableDatasource()
+        ..submitError = const ServerException(
+            message: 'notImplemented', statusCode: 501);
+      when(mockAccountManager.emailDatasource).thenReturn(ds);
+      when(mockAccountManager.activeAccount).thenReturn(tNightware);
+      when(mockLocalDatasource.deleteEmailFromCache(
+        accountId: anyNamed('accountId'),
+        emailId: anyNamed('emailId'),
+      )).thenAnswer((_) async {});
+
+      final result = await repository.reportPhishing('email-1');
+
+      expect(result.isRight(), isTrue);
+      verify(mockPendingOperations.enqueue(
+        accountId: 'nw-1',
+        emailId: 'email-1',
+        folderId: anyNamed('folderId'),
+        opType: PendingOperationType.junk,
+        payload: anyNamed('payload'),
+      )).called(1);
+    });
+
+    test('any other refusal from a NightMail Server leaves the message where '
+        'it is', () async {
+      final ds = _FakePhishingCapableDatasource()
+        ..submitError =
+            const ServerException(message: 'Forbidden', statusCode: 403);
+      when(mockAccountManager.emailDatasource).thenReturn(ds);
+      when(mockAccountManager.activeAccount).thenReturn(tNightware);
+
+      final result = await repository.reportPhishing('email-1');
+
+      expect(result.getLeft().toNullable(), isA<ServerFailure>());
+      verifyNever(mockPendingOperations.enqueue(
+        accountId: anyNamed('accountId'),
+        emailId: anyNamed('emailId'),
+        folderId: anyNamed('folderId'),
+        opType: anyNamed('opType'),
+        payload: anyNamed('payload'),
+      ));
     });
 
     test('submits to the provider first, then files as junk through the outbox',

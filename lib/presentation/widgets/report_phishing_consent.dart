@@ -17,15 +17,17 @@ import 'adaptive_alert_dialog.dart';
 /// cloud-document and out-of-office consents, and a decline is an answer: the
 /// message is left where it is and nothing is reported.
 ///
-/// Gmail, IMAP and NightMail Server accounts have no report channel — reporting phishing there files the
-/// message as junk, which needs nothing extra — so they always go ahead. So
+/// Gmail and IMAP accounts have no report channel — reporting phishing there
+/// files the message as junk, which needs nothing extra — so they always go
+/// ahead. A NightMail Server takes the report with the account's own token,
+/// no extra scope, so it goes ahead too. So
 /// does an account with a Phishing Inbox set: the report is mailed there
 /// instead, and Microsoft's channel is never used.
 Future<bool> ensurePhishingReportAccess(BuildContext context) async {
   final accountManager = sl<AccountManager>();
   final account = accountManager.activeAccount;
   if (account is! MicrosoftAccount) return true;
-  // A NightMail Server has no report channel either — see
+  // A NightMail Server needs no extra scope — see
   // EmailRepositoryImpl.reportPhishing.
   if (account.isNightmailServer) return true;
   if (account.phishingInbox.trim().isNotEmpty) return true;

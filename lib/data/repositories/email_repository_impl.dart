@@ -855,15 +855,20 @@ class EmailRepositoryImpl implements EmailRepository {
       return reportJunk(id);
     }
     // A NightMail Server account is read through the Graph datasource too,
-    // but has no threat submission behind it: like Gmail and IMAP, its
-    // report is the junk move alone.
+    // and since server 1.98 takes the same threat submission: it files the
+    // message into Junk and marks it, so phishing reports stay apart from
+    // ordinary junk on the server's phishing report list. Its token never
+    // carries Microsoft's ThreatSubmission scope and needs none, so nothing is
+    // asked for. An older server answers 501; the report is then the junk move
+    // alone, as it was.
     final onNightmailServer = switch (_accountManager.activeAccount) {
       MicrosoftAccount(isNightmailServer: true) => true,
       _ => false,
     };
-    if (datasource is PhishingReportDatasource && !onNightmailServer) {
+    if (datasource is PhishingReportDatasource) {
       final account = _accountManager.activeAccount;
-      if (account != null &&
+      if (!onNightmailServer &&
+          account != null &&
           !await _accountManager.hasThreatSubmissionAccess(account.id)) {
         // The ordinary first-run answer, not a failed attempt: the caller
         // offers the grant and retries. Nothing has been moved.
@@ -885,7 +890,10 @@ class EmailRepositoryImpl implements EmailRepository {
         await capable.submitPhishingReport(id);
         return unit;
       });
-      if (reported.isLeft()) return reported;
+      final serverTooOld = onNightmailServer &&
+          reported.getLeft().toNullable() is ServerFailure &&
+          (reported.getLeft().toNullable()! as ServerFailure).statusCode == 501;
+      if (reported.isLeft() && !serverTooOld) return reported;
     }
     return reportJunk(id);
   }

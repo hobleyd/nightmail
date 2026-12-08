@@ -965,8 +965,8 @@ class AccountManager {
     // reads no token at all.
     final account = _credentialOwnerFor(accountById(accountId));
     if (account is! MicrosoftAccount) return false;
-    // Microsoft's channel only; a NightMail Server's report is a junk move,
-    // see EmailRepositoryImpl.reportPhishing.
+    // Microsoft's scope only; a NightMail Server takes the report without
+    // it, see EmailRepositoryImpl.reportPhishing.
     if (account.isNightmailServer) return false;
     final authService = _buildOAuthServiceForAccount(account);
     if (authService == null) return false;

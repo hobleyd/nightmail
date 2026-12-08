@@ -3,7 +3,8 @@
 ///
 /// Only Graph implements it, through the threat submission API — the same
 /// channel Outlook's own Report button feeds, so the report lands in the
-/// tenant's Submissions portal and in Microsoft's filters. Gmail has no API
+/// tenant's Submissions portal and in Microsoft's filters (on a NightMail
+/// Server, on the server's phishing report list). Gmail has no API
 /// for the "Report phishing" its web client offers (the Gmail API's only lever
 /// is the `SPAM` label) and IMAP has nothing at all, so for them reporting
 /// phishing is `EmailRemoteDatasource.reportJunk` under its honest name, and

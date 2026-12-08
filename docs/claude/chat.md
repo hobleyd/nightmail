@@ -1484,8 +1484,9 @@ than falling into an account lookup that answers null.
   Muted channels are bolded too: mute state is not in the Web API.
 - **A reply in a thread lights its channel** (before 1.64.1+297 it never
   did — `conversations.history` leaves replies out, so nothing passed
-  `last_read`). The poll reads the newest 15 posts (`_postsChecked`, same
-  one request); a post whose `latest_reply` is past the channel's
+  `last_read`). The poll reads the newest 50 posts (`_postsChecked`, same
+  one request — the page a conversation opens on; it was 15 until 2.9.1,
+  and a mention in a thread 17 posts back never lit the channel); a post whose `latest_reply` is past the channel's
   `last_read` is a candidate, and up to 2 per poll (`_threadsChecked`)
   are read with `conversations.replies` (`oldest` = the channel's
   `last_read`). Unread when a reply from someone else, of a counted
@@ -1499,7 +1500,7 @@ than falling into an account lookup that answers null.
   channel at the newest reply when that is newer than the newest post,
   falling back to the post if Slack refuses it — or the reply would light
   it again next poll. The pane marks such a channel even when its newest post
-  is the user's own (see "Marking read"). Limits: a reply to a post older than the newest 15
+  is the user's own (see "Marking read"). Limits: a reply to a post older than the newest 50
   goes unseen; a thread the user never followed, read only in Slack,
   stays lit until the channel is opened here; a DM Slack counts read
   (`unread_count_display` 0) is not checked for replies.

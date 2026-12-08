@@ -1023,6 +1023,26 @@ void main() {
       expect(chat.lastMessagePreview, 'Latest reply');
     });
 
+    test('under a post 17 back lights the channel (the poll read 15)',
+        () async {
+      parents = {'CNEW': parent('1700000200.000000')};
+      replies = {
+        'CNEW': [reply('1700000200.000000', 'UANN')],
+      };
+      // Sixteen read posts above the parent, all quiet; Slack honours limit.
+      routes['conversations.history'] = (o) {
+        final all = [
+          for (var i = 16; i >= 1; i--)
+            {'ts': '17000000${60 + i}.000000', 'user': 'UBOB'},
+          parents['CNEW'],
+        ];
+        final limit = int.parse(o.queryParameters['limit'] as String);
+        return {'ok': true, 'messages': all.take(limit).toList()};
+      };
+      final chat = (await datasource().listRecentChats()).single;
+      expect(chat.unread, isTrue);
+    });
+
     test('a reply newer than an unread post is what it says, read once',
         () async {
       parents = {

@@ -91,8 +91,11 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   /// How many of a conversation's newest posts the unread poll reads — one
   /// request whatever the count. Their `latest_reply` is how a reply in a
   /// thread is seen at all (`conversations.history` leaves replies out),
-  /// so a reply to an older post than these goes unseen.
-  static const _postsChecked = 15;
+  /// so a reply to an older post than these goes unseen. 50 is the page a
+  /// conversation opens on, so the thread `expandReply` opens is in it;
+  /// at 15 a mention in a week-old thread (the 17th post back) never lit
+  /// the channel. Slack's limits count calls, so the extra posts are free.
+  static const _postsChecked = 50;
 
   /// At most this many `conversations.replies` per conversation per poll,
   /// for threads whose newest reply is past the channel's `last_read`.

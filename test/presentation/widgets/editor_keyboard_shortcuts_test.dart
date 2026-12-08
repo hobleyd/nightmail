@@ -36,6 +36,7 @@ void main() {
       "!shift && key === 'u'": "fmt('underline')",
       "shift && key === 'x'": "fmt('strikeThrough')",
       "!shift && key === 's'": "fmt('strikeThrough')",
+      "shift && key === 's'": 'toggleSignature()',
       "shift && code === 'Digit8'": "fmt('insertUnorderedList')",
       "shift && code === 'Digit7'": "fmt('insertOrderedList')",
       "!shift && code === 'BracketRight'": "fmt('indent')",
@@ -125,6 +126,18 @@ void main() {
       expect(editor, contains('if (handled) e.preventDefault();'),
           reason: 'swallowing every Cmd- chord would break Cmd+A/C/V/Z');
     });
+  });
+
+  test('the signature button names its chord through every refresh', () {
+    // _refreshSignatureButton rewrites the title each time the body changes,
+    // so a hint appended once at load would be gone after the first keystroke.
+    expect(functionBody('_refreshSignatureButton'), contains('+ _sigShortcutHint'));
+    expect(code, contains("_sigShortcutHint = ' (' + SHIFT_MOD + 'S)';"));
+  });
+
+  test('the signature shortcut is a no-op where there is no signature', () {
+    expect(functionBody('toggleSignature'),
+        contains('if (_readOnly || !_sigKey(_sigText)) return;'));
   });
 
   group('Ctrl chords on Apple', () {

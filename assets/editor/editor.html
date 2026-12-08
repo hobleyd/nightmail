@@ -1341,6 +1341,11 @@ function _toggleableSignature() {
 // Lit while the signature is in the body. Called from the debounced change,
 // not from selectionchange: `_quoteBoundary` walks the body, and per-caret
 // work on a large quote is what once froze typing.
+// The chord, e.g. ' (⇧⌘S)', set by the shortcut-hint block further down. The
+// title is rewritten here on every refresh, so the static hint table cannot
+// carry it the way it does for the other buttons.
+let _sigShortcutHint = '';
+
 function _refreshSignatureButton() {
   const btn = document.getElementById('btn-signature');
   if (!btn || btn.style.display === 'none') return;
@@ -1350,7 +1355,7 @@ function _refreshSignatureButton() {
   btn.classList.toggle('unavailable', !!t.blocked);
   btn.title = t.blocked
       ? 'Signature — unavailable while the quoted message has no separator'
-      : present ? 'Remove signature' : 'Add signature';
+      : (present ? 'Remove signature' : 'Add signature') + _sigShortcutHint;
 }
 
 function toggleSignature() {
@@ -3585,6 +3590,7 @@ editor.addEventListener('keydown', function(e) {
 //   B  bold          I  italic        U  underline     Shift+X  strikethrough
 //   Shift+8  bullets Shift+7  numbers ]  indent        [  outdent
 //   K  insert link   \  remove formatting
+//   Shift+S  add/remove the signature
 //
 // Strikethrough also has S — Cmd+S on Apple, Ctrl+S elsewhere, and Ctrl+S on
 // Apple too (nothing in the editor saves, and macOS binds neither in a text
@@ -3649,6 +3655,8 @@ function _isShortcutModifier(e) {
     const btn = document.getElementById(id);
     if (btn) btn.title = btn.title + ' (' + HINTS[id] + ')';
   });
+  _sigShortcutHint = ' (' + SHIFT_MOD + 'S)';
+  _refreshSignatureButton();
 })();
 
 // The caret's visual line up to the caret, removed the way Cmd+Backspace
@@ -3683,6 +3691,9 @@ editor.addEventListener('keydown', function(e) {
   else if (!shift && key === 'u') fmt('underline');
   else if (shift && key === 'x') fmt('strikeThrough');
   else if (!shift && key === 's') fmt('strikeThrough');
+  // A no-op where there is no signature to toggle (the Settings and Out of
+  // Office signature editors, read-only, a textless signature).
+  else if (shift && key === 's') toggleSignature();
   else if (shift && code === 'Digit8') fmt('insertUnorderedList');
   else if (shift && code === 'Digit7') fmt('insertOrderedList');
   else if (!shift && code === 'BracketRight') fmt('indent');

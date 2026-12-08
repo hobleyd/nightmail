@@ -163,6 +163,22 @@ void main() {
       expect((await repo.exportState(accountId))['totalSpam'], 0);
     });
 
+    test('mail already in Junk is never flagged', () async {
+      final spammy = [
+        for (var i = 0; i < 8; i++)
+          copyIn(
+              _email('s$i', subject: 'Win a free prize now', body: 'claim offer'),
+              'INBOX.spam',
+              i),
+      ];
+      await repo.learnFromListing(accountId, spammy);
+      await repo.trainHam(accountId, hamEmails);
+      expect(await repo.classifyEmails(accountId, spammy), isEmpty);
+      final inInbox = copyIn(spammy.first, 'INBOX', 500);
+      expect(await repo.classifyEmails(accountId, [inInbox]),
+          contains('INBOX:500'));
+    });
+
     test('Trash teaches nothing', () async {
       await repo.learnFromListing(accountId, [
         copyIn(_email('z', subject: 'Old', body: 'whatever'), 'INBOX.Trash', 1),

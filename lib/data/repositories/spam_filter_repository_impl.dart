@@ -63,9 +63,13 @@ class SpamFilterRepositoryImpl implements SpamFilterRepository {
       String accountId, List<Email> emails) async {
     final filter = await _load(accountId);
     if (!filter.hasTrainingData) return const {};
+    // Mail already in Junk is not flagged: everything there is junk, and the
+    // row tint would only repeat the folder's name.
     return {
       for (final email in emails)
-        if (filter.isSpam(_textFor(email))) email.id,
+        if (folderKindOf(email) != ListingFolderKind.junk &&
+            filter.isSpam(_textFor(email)))
+          email.id,
     };
   }
 

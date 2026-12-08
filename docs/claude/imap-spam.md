@@ -32,7 +32,8 @@ flagged. The id set from before keys existed (`trainedIds`) is kept read-only
 now) is moved from ham to spam once, which repairs the old state as Junk is
 browsed.
 
-The pink row tint (`classifyEmails`, 0.85) is unchanged and only a hint.
+The pink row tint (`classifyEmails`, 0.85) is only a hint, and is never
+drawn on mail already in Junk, where it would only repeat the folder name.
 
 ## The Junk Screener moves new Inbox mail
 

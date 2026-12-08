@@ -451,6 +451,13 @@ body.table-col-resizing { user-select: none; }
   </div>
 </div>
 <div class="table-menu" id="border-menu" role="menu" style="display:none;"></div>
+<!-- Holds the undo markers for table edits (see "Undo for table edits"). It
+     has to be editable and focusable to take an execCommand, so it is moved
+     off-screen rather than hidden, and kept out of the accessibility tree
+     and away from a phone's keyboard. -->
+<div id="undo-anchor" contenteditable="true" tabindex="-1" inputmode="none"
+     spellcheck="false" aria-hidden="true"
+     style="position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;"></div>
 <div class="color-popup" id="color-popup" style="display:none;">
   <div class="color-grid" id="color-grid"></div>
   <button class="color-more" onmousedown="event.preventDefault()" onclick="openCustomColor()">Custom…</button>
@@ -992,6 +999,10 @@ function fireChange() {
 function setContent(html) {
   deselectImage();
   closeTableMenu();
+  // A recorded table edit points at nodes this replaces. Their markers stay
+  // in the engine's stack but match no step, so undo passes them by.
+  _tableUndoSteps = [];
+  _tableRedoSteps = [];
   const clean = _parseSanitizedBody(html);
   editor.innerHTML = '';
   Array.from(clean.childNodes).forEach(function(node) {
@@ -1944,11 +1955,26 @@ function tableCommand(op) {
   if (!cell || !cell.isConnected) return;
   const table = cell.closest('table');
   if (!_isEditableTable(table)) return;
-  if (op === 'deleteTable') {
+  const g0 = _tableGrid(table);
+  const p0 = g0.pos.get(cell);
+  // Deleting the whole table is the engine's own `delete`, already on its
+  // undo stack: recording it as well would undo it twice.
+  if (op === 'deleteTable' ||
+      (op === 'deleteRow' && p0.rs >= g0.rows.length) ||
+      (op === 'deleteCol' && p0.cs >= g0.width)) {
     _deleteTable(table);
     scheduleChange();
     return;
   }
+  if (['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'deleteRow', 'deleteCol']
+      .indexOf(op) < 0) return;
+  _recordTableEdit(function() { _tableStructureEdit(table, cell, op); });
+  scheduleChange();
+}
+
+// The row and column commands short of deleting the table, as direct DOM
+// edits recorded for undo by tableCommand.
+function _tableStructureEdit(table, cell, op) {
   let g = _tableGrid(table);
   const p = g.pos.get(cell);
   const widths = _columnWidths(g);
@@ -1965,33 +1991,190 @@ function tableCommand(op) {
         Math.max(1, widths.length));
     caretCell = _insertTableColumn(g, b) || cell;
   } else if (op === 'deleteRow') {
-    if (p.rs >= g.rows.length) {
-      _deleteTable(table);
-      scheduleChange();
-      return;
-    }
     for (let i = 0; i < p.rs; i++) _deleteTableRow(_tableGrid(table), p.r);
     g = _tableGrid(table);
     const r = Math.min(p.r, g.rows.length - 1);
     caretCell = g.grid[r][Math.min(p.c, g.grid[r].length - 1)];
-  } else if (op === 'deleteCol') {
-    if (p.cs >= g.width) {
-      _deleteTable(table);
-      scheduleChange();
-      return;
-    }
+  } else {
     for (let i = 0; i < p.cs; i++) _deleteTableColumn(_tableGrid(table), p.c);
     widths.splice(p.c, p.cs);
     g = _tableGrid(table);
     const r = Math.min(p.r, g.rows.length - 1);
     caretCell = g.grid[r][Math.min(p.c, g.grid[r].length - 1)];
-  } else {
-    return;
   }
   _applyColumnWidths(table, widths);
   _placeCaretIn(caretCell);
-  scheduleChange();
 }
+
+// --- Undo for table edits ----------------------------------------------------
+// Row, column, border and column-width changes are direct DOM edits, which the
+// engine's undo stack never sees. Each is recorded as the MutationRecords it
+// produced, and a marker — a text token like `[7]` — is typed through
+// `execCommand` into #undo-anchor, a hidden contenteditable outside the body.
+// The engine keeps one undo stack per document, so the marker's step sits in
+// it exactly where the table edit happened, between whatever typing came
+// before and after. Cmd+Z / Ctrl+Z (or Edit > Undo) reaching it removes the
+// token, #undo-anchor gets a `historyUndo` input event, and the recorded
+// mutations are reverted; redo puts the token back and they are replayed.
+//
+// Reverting re-inserts the *same* nodes rather than restoring HTML: the
+// engine's own undo steps for text typed into a cell point at those nodes.
+// Which steps to revert or replay is read from the tokens present, not
+// counted from the events, so a stale marker from before setContent, or two
+// steps an engine coalesced, cannot pop the wrong one. Measured in WKWebView
+// (real key events through the app's run loop) and Chrome. See "Tables in the
+// Compose Editor" in docs/claude/webviews.md.
+const undoAnchor = document.getElementById('undo-anchor');
+let _tableUndoSteps = [];   // applied, oldest first
+let _tableRedoSteps = [];   // undone, the next to redo last
+let _tableUndoSeq = 0;
+// True while focus hops through #undo-anchor and back, so the editor's focus
+// handler does not tell a phone host the user has just tapped into the body.
+let _undoHop = false;
+
+function _caretPoint() {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return null;
+  const r = sel.getRangeAt(0);
+  return _rangeInEditor(r) ? {node: r.startContainer, offset: r.startOffset} : null;
+}
+
+function _beginTableEdit() {
+  const before = _caretPoint();
+  const obs = new MutationObserver(function() {});
+  obs.observe(editor, {subtree: true, childList: true, attributes: true,
+      attributeOldValue: true, characterData: true, characterDataOldValue: true});
+  return {end: function() {
+    const records = obs.takeRecords().map(function(m) {
+      return {type: m.type, target: m.target, name: m.attributeName,
+          oldValue: m.oldValue, newValue: null,
+          added: Array.from(m.addedNodes), removed: Array.from(m.removedNodes),
+          prev: m.previousSibling, next: m.nextSibling};
+    });
+    obs.disconnect();
+    if (records.length) {
+      _pushTableUndoStep({records: records, before: before, after: _caretPoint()});
+    }
+  }};
+}
+
+function _recordTableEdit(fn) {
+  const edit = _beginTableEdit();
+  try { fn(); } finally { edit.end(); }
+}
+
+function _pushTableUndoStep(step) {
+  step.token = '[' + (++_tableUndoSeq) + ']';
+  const sel = window.getSelection();
+  const saved = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+  _undoHop = true;
+  try {
+    undoAnchor.focus({preventScroll: true});
+    const r = document.createRange();
+    r.selectNodeContents(undoAnchor);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    // insertHTML, not insertText: consecutive insertText would coalesce
+    // into one typing step, and two quick border toggles into one undo.
+    document.execCommand('insertHTML', false, step.token);
+    editor.focus({preventScroll: true});
+    sel.removeAllRanges();
+    if (saved) sel.addRange(saved);
+  } finally {
+    _undoHop = false;
+  }
+  _tableUndoSteps.push(step);
+  _tableRedoSteps = [];
+}
+
+function _setAttr(el, name, value) {
+  if (value === null) el.removeAttribute(name);
+  else el.setAttribute(name, value);
+}
+
+// Where a childList record's nodes went: before its next sibling, else after
+// its previous one. Taken once, so several nodes keep their order.
+function _recordRef(m) {
+  if (m.next && m.next.parentNode === m.target) return m.next;
+  if (m.prev && m.prev.parentNode === m.target) return m.prev.nextSibling;
+  return m.prev ? null : m.target.firstChild;
+}
+
+function _revertRecords(records) {
+  for (let i = records.length - 1; i >= 0; i--) {
+    const m = records[i];
+    if (m.type === 'attributes') {
+      m.newValue = m.target.getAttribute(m.name);
+      _setAttr(m.target, m.name, m.oldValue);
+    } else if (m.type === 'characterData') {
+      m.newValue = m.target.data;
+      m.target.data = m.oldValue;
+    } else {
+      m.added.forEach(function(n) {
+        if (n.parentNode === m.target) m.target.removeChild(n);
+      });
+      const ref = _recordRef(m);
+      m.removed.forEach(function(n) { m.target.insertBefore(n, ref); });
+    }
+  }
+}
+
+function _reapplyRecords(records) {
+  records.forEach(function(m) {
+    if (m.type === 'attributes') {
+      _setAttr(m.target, m.name, m.newValue);
+    } else if (m.type === 'characterData') {
+      m.target.data = m.newValue;
+    } else {
+      m.removed.forEach(function(n) {
+        if (n.parentNode === m.target) m.target.removeChild(n);
+      });
+      const ref = _recordRef(m);
+      m.added.forEach(function(n) { m.target.insertBefore(n, ref); });
+    }
+  });
+}
+
+undoAnchor.addEventListener('input', function(e) {
+  if (e.inputType !== 'historyUndo' && e.inputType !== 'historyRedo') return;
+  const text = undoAnchor.textContent;
+  let caret = null;
+  for (let i = _tableUndoSteps.length - 1; i >= 0; i--) {
+    const step = _tableUndoSteps[i];
+    if (text.indexOf(step.token) >= 0) continue;
+    _tableUndoSteps.splice(i, 1);
+    _revertRecords(step.records);
+    _tableRedoSteps.push(step);
+    caret = step.before;
+  }
+  for (let i = _tableRedoSteps.length - 1; i >= 0; i--) {
+    const step = _tableRedoSteps[i];
+    if (text.indexOf(step.token) < 0) continue;
+    _tableRedoSteps.splice(i, 1);
+    _reapplyRecords(step.records);
+    _tableUndoSteps.push(step);
+    caret = step.after;
+  }
+  closeTableMenu();
+  _undoHop = true;
+  try {
+    editor.focus({preventScroll: true});
+  } finally {
+    _undoHop = false;
+  }
+  if (caret && editor.contains(caret.node)) {
+    const len = caret.node.nodeType === Node.TEXT_NODE
+        ? caret.node.length : caret.node.childNodes.length;
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    const r = document.createRange();
+    r.setStart(caret.node, Math.min(caret.offset, len));
+    r.collapse(true);
+    sel.addRange(r);
+  }
+  scheduleChange();
+});
 
 function insertTable(rows, cols) {
   closeTableMenu();
@@ -2281,15 +2464,17 @@ function applyBorders(op) {
   if (!b || !b.table.isConnected || !_isEditableTable(b.table)) return;
   const g = _tableGrid(b.table);
   const spec = _tableBorderSpec(g);
-  if (BORDER_GROUPS.indexOf(op) >= 0) {
-    const edges = _borderEdges(g, b, op);
-    _setEdges(b.table, edges, !edges.every(_edgeShows), spec);
-  } else {
-    const groups = op === 'outside' ? ['top', 'bottom', 'left', 'right'] : BORDER_GROUPS;
-    groups.forEach(function(k) {
-      _setEdges(b.table, _borderEdges(g, b, k), op !== 'none', spec);
-    });
-  }
+  _recordTableEdit(function() {
+    if (BORDER_GROUPS.indexOf(op) >= 0) {
+      const edges = _borderEdges(g, b, op);
+      _setEdges(b.table, edges, !edges.every(_edgeShows), spec);
+    } else {
+      const groups = op === 'outside' ? ['top', 'bottom', 'left', 'right'] : BORDER_GROUPS;
+      groups.forEach(function(k) {
+        _setEdges(b.table, _borderEdges(g, b, k), op !== 'none', spec);
+      });
+    }
+  });
   scheduleChange();
 }
 
@@ -2402,6 +2587,8 @@ editor.addEventListener('mousedown', function(e) {
     b: hit.b,
     startX: e.clientX,
     widths: _columnWidths(hit.g),
+    // The whole drag is one undo step.
+    edit: _beginTableEdit(),
   };
   document.body.classList.add('table-col-resizing');
   document.addEventListener('mousemove', _onColumnResizeMove);
@@ -2425,6 +2612,7 @@ function _onColumnResizeEnd() {
   document.removeEventListener('mouseup', _onColumnResizeEnd);
   document.body.classList.remove('table-col-resizing');
   if (_colResize) {
+    _colResize.edit.end();
     _colResize = null;
     scheduleChange();
   }
@@ -2737,7 +2925,7 @@ editor.addEventListener('input', _scheduleCaretReveal);
 // overlay's `onClickFocus` is raised natively). The host collapses the
 // header fields and scrolls the editor into view on this.
 editor.addEventListener('focus', function() {
-  if (_scrollHandoffEnabled) _flutterNotify('onEditorFocus', '');
+  if (_scrollHandoffEnabled && !_undoHop) _flutterNotify('onEditorFocus', '');
 });
 
 // --- Caret-tracked insertion (used for streaming AI drafts) ----------------

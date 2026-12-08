@@ -125,6 +125,30 @@ void main() {
           contains('_isEditableTable('), contains('scheduleChange()')));
     });
 
+    test('table edits are undoable, in order with typing', () {
+      final anchor = editor.indexOf('id="undo-anchor"');
+      expect(anchor, isNot(-1));
+      expect(anchor, lessThan(editor.indexOf('\n<script>')),
+          reason: 'the anchor must exist before the script looks it up');
+      expect(anchor, lessThan(editor.indexOf('id="editor"')),
+          reason: 'outside #editor, or the markers would be sent');
+      final push = functionBody('_pushTableUndoStep');
+      expect(push, contains("execCommand('insertHTML', false, step.token)"),
+          reason: 'insertText coalesces consecutive markers into one undo');
+      expect(functionBody('_revertRecords'), contains('insertBefore(n, ref)'),
+          reason: 'the same nodes go back: native steps for typing point at them');
+      final command = functionBody('tableCommand');
+      expect(command, contains('_recordTableEdit('));
+      expect(command.indexOf('_deleteTable(table)'),
+          lessThan(command.indexOf('_recordTableEdit(')),
+          reason: 'deleting the table is native; recording it undoes it twice');
+      expect(functionBody('applyBorders'), contains('_recordTableEdit('));
+      expect(functionBody('_onColumnResizeEnd'), contains('_colResize.edit.end()'));
+      expect(functionBody('setContent'), contains('_tableUndoSteps = []'));
+      expect(editor, contains("_scrollHandoffEnabled && !_undoHop"),
+          reason: 'the focus hop must not tell a phone host the body was tapped');
+    });
+
     test('every structural change reports the new body', () {
       expect(functionBody('tableCommand'), contains('scheduleChange()'));
       expect(functionBody('_onColumnResizeEnd'), contains('scheduleChange()'));

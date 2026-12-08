@@ -519,16 +519,44 @@ it is under "Tables" in `assets/editor/editor.html`.
   inside a table still gets the engine's menu. On Windows a prevented
   `contextmenu` also stops WebView2's `ContextMenuRequested`
   (`webview2_view.cpp`), so the two menus never both appear.
-- **Undo covers inserting and deleting a whole table, and nothing else.**
-  Insert is one `insertHTML` and Delete Table is an `execCommand('delete')`
-  over the selected table. Row and column changes and resizing are direct DOM
-  edits, as image resizing already is, so Cmd+Z does not reverse them.
-  Measured in Chrome with real keystrokes: undo after delete-column plus
-  typing undoes the typing and leaves the structure intact, with no
-  corruption. Replacing the whole table through `insertHTML` to make
-  structural changes undoable was tried. Blink wrapped the result in the
-  caret's `<div>`, and Cmd+Z did not restore the old table, so it was not
-  used.
+- **Undo covers every table edit, in order with typing.** Insert is one
+  `insertHTML` and Delete Table an `execCommand('delete')`, so those are the
+  engine's own steps. Rows, columns, borders and a column-resize drag are
+  direct DOM edits the engine never sees, so each is recorded as the
+  MutationRecords it produced (`_beginTableEdit` / `_recordTableEdit`) and
+  a marker token (`[7]`) is put through `execCommand('insertHTML')` into
+  `#undo-anchor`, a hidden contenteditable outside the body. Both engines
+  keep **one undo stack per document**, so the marker's step lands exactly
+  where the edit happened. Cmd+Z / Ctrl+Z / Edit > Undo reaching it fires
+  `historyUndo` on the anchor and the records are reverted; redo replays them.
+  - Reverting re-inserts the **same nodes** and restores attributes from
+    `oldValue`, never HTML: the engine's own steps for text typed into a cell
+    point at those nodes. Restoring an HTML snapshot (or replacing the table
+    through `insertHTML`, tried earlier: Blink wrapped it in the caret's
+    `<div>` and Cmd+Z did not restore the old table) breaks them.
+  - Which steps to revert or replay is read from the tokens left in the
+    anchor, not counted from events. WebKit flattens inserted markup to text,
+    hence text tokens. `setContent` clears the step lists, so a marker left in
+    the stack from the previous body matches nothing.
+  - `insertHTML`, not `insertText`: consecutive `insertText` would coalesce
+    into one typing step. Two border toggles in a row stayed two undos in both
+    engines.
+  - A path that ends in `_deleteTable` is not recorded, or it would be undone
+    twice. The Tab-out blank line and image resizing are still unrecorded,
+    which is harmless: replay only touches the recorded nodes.
+  - Focus hops through the anchor and back. `_undoHop` keeps the editor's
+    `focus` handler from sending `onEditorFocus` to a phone host. The anchor
+    has `inputmode="none"` so a phone keyboard does not change.
+  Measured with real input in Chrome and in a bare WKWebView whose events go
+  through the app's run loop (a harness that calls `keyDown` directly puts
+  everything in one NSUndoManager group). Cases checked: insert a row, type,
+  undo twice, redo twice; delete a column holding typed text, undo it, then
+  undo the typing; two border toggles, undo each; undo, type, redo does
+  nothing; `setContent` then Cmd+Z leaves the new body intact. In WebKit a
+  right-click on a cell after a redo added two empty native undo steps (no
+  DOM change, before the table edit's marker), so one Cmd+Z there seemed to
+  do nothing. Not chased further. WebView2, WebKitGTK and the real app are
+  unverified.
 - **Resizing is mouse-only.** On a touchscreen the same drag is a scroll.
 - **A new row or column copies its neighbour's cell attributes**, not just
   `style` (`_newTableCell`). A pasted or quoted table whose cells carry no

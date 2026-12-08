@@ -74,6 +74,8 @@ import '../../infrastructure/accounts/account.dart';
 import '../../infrastructure/accounts/account_manager.dart';
 import '../../injection_container.dart';
 import '../blocs/calendar/calendar_bloc.dart';
+import '../blocs/chat/chat_unread_cubit.dart';
+import 'chat/share_email_to_chat_dialog.dart';
 import '../blocs/calendar/calendar_event.dart';
 import '../blocs/email_detail/email_detail_bloc.dart';
 import '../blocs/email_detail/email_detail_event.dart';
@@ -1173,6 +1175,32 @@ class _ReadingPaneToolbar extends StatelessWidget {
     );
   }
 
+  /// Whether the active account has a chat system to share to — its own
+  /// chat or a connected Slack workspace ([ChatUnreadState.sources]).
+  static bool _canShareToChat(BuildContext context) =>
+      context.select<ChatUnreadCubit, bool>((c) => c.state.sources.isNotEmpty);
+
+  /// Sends this message's newest part, edited first if the user likes, to
+  /// chats, channels or people on one of the account's chat systems — see
+  /// [showShareEmailToChatDialog].
+  Future<void> _shareToChat(BuildContext context) async {
+    final account = sl<AccountManager>().activeAccount;
+    final chat = context.read<ChatUnreadCubit>().state;
+    if (account == null || chat.sources.isEmpty) return;
+    final sent = await showShareEmailToChatDialog(
+      context,
+      email: email,
+      account: account,
+      sources: chat.sources,
+      initial: chat.chosen,
+    );
+    if (sent == null || sent.isEmpty || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Sent to ${sent.join(', ')}.'),
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
   /// Puts this message on the commitments ledger by hand — the fallback for
   /// a request the model did not pick up. The user chooses the kind and a
   /// due reading; `TrackCommitment` reads the rest off the message.
@@ -1277,8 +1305,8 @@ class _ReadingPaneToolbar extends StatelessWidget {
         ));
   }
 
-  /// The phone's row: Back, the three compose actions and Delete stay as
-  /// icons, and everything else folds into a waffle menu at the right edge —
+  /// The phone's row: Back, the three compose actions, Share to chat and
+  /// Delete stay as icons, and everything else folds into a waffle menu at the right edge —
   /// nine touch-sized targets do not fit a phone's width. Only the phone's
   /// stacked layout passes [onBack], so its presence is what picks this row;
   /// an iPad keeps the desktop one.
@@ -1312,6 +1340,13 @@ class _ReadingPaneToolbar extends StatelessWidget {
           color: c.textMuted,
           onPressed: () => _openComposeWindow(context, ComposeMode.forward),
         ),
+        if (_canShareToChat(context))
+          _ToolbarButton(
+            icon: Icons.add_comment_outlined,
+            tooltip: 'Share to chat',
+            color: c.textMuted,
+            onPressed: () => _shareToChat(context),
+          ),
         const Spacer(),
         _ToolbarButton(
           icon: Icons.delete_outline_rounded,
@@ -1415,6 +1450,13 @@ class _ReadingPaneToolbar extends StatelessWidget {
             color: c.textMuted,
             onPressed: () => _openComposeWindow(context, ComposeMode.forward),
           ),
+          if (_canShareToChat(context))
+            _ToolbarButton(
+              icon: Icons.add_comment_outlined,
+              tooltip: 'Share to chat',
+              color: c.textMuted,
+              onPressed: () => _shareToChat(context),
+            ),
           _ToolbarButton(
             icon: Icons.event_outlined,
             tooltip: 'New meeting from this email',

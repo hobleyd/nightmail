@@ -1595,6 +1595,10 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     ));
   }
 
+  /// A chat failure as the user reads it — also the reading pane's "Share
+  /// to chat" dialog's wording.
+  static String messageOf(Failure f) => _messageOf(f);
+
   static String _messageOf(Failure f) => switch (f) {
         AuthFailure() => 'Sign in again to use chat (Settings > Accounts).',
         NetworkFailure() => 'Offline — chat will load when you reconnect.',

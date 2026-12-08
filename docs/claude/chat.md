@@ -933,6 +933,40 @@ success nor failure goes to the open conversation's banner.
   (`ChatConversationCubit.forward`); anywhere else it is seen when that
   conversation is next read.
 
+## Sharing an email to chat
+
+"Share to chat" (`Icons.add_comment_outlined`, right of Forward in the
+reading pane's toolbar — the phone's row too) opens
+`showShareEmailToChatDialog`: the email's newest message as plain text
+(`latestReplyText` — the quoted history under it cut off, the same cut
+"New meeting from this email" uses) in an editable Message field, a "To"
+field that collects chips, and, with more than one chat system, a Chat
+dropdown starting on the one the pane shows (`ChatUnreadState.chosen`).
+The button only shows while the account has a chat system
+(`ChatUnreadState.sources` non-empty).
+
+- **Who can be picked** follows the pane's search (`ChatPaneList`): with
+  nothing typed, the email's people (sender, To, Cc, less the account's
+  own addresses) that `reachable` allows; typing adds the listed chats
+  and channels (`matchChats`, cache then `conversations`) and the address
+  book (`SearchContacts`, debounced, through `reachable`). A person whose
+  one-on-one is among the chats shown is offered as that chat.
+- **Picks belong to one system**: switching the dropdown clears them.
+  Once a person or their one-on-one is picked, the other is not offered
+  (they would get the message twice).
+- **Sent by `ShareToChat`** (`domain/usecases/share_to_chat.dart`): the
+  same text, trimmed, as one message to each pick in turn — never a new
+  group chat. A person goes to their one-on-one (`findOneOnOne`), or
+  `startOneOnOne` when there is none, as the pane's first message to
+  someone new does. Plain text, so nothing is tagged.
+- **One refusal does not stop the rest.** All sent: the dialog closes and
+  a snackbar names who. Otherwise only the refused stay picked, with
+  each one's reason (`ChatConversationCubit.messageOf`) under the message,
+  for another try.
+- A Microsoft 365 account without chat consent shows "Allow chat"
+  (`requestAccess`); a Slack workspace needing reconnecting points to the
+  pane's Reconnect.
+
 ## Renaming a chat or channel
 
 The pencil beside the open conversation's title (the chat window's header,

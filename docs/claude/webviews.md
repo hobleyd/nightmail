@@ -737,6 +737,15 @@ of Office signature editors never call it, so the button stays hidden there.
   signature leaves `\n` between blocks, and counting one as a non-blank line
   added a blank line on every press. A caret inside the signature moves to
   the end of the line above.
+- **Image-only lines above the signature's text belong to it.** A logo has
+  no text, so the text match started at the first line of text and every
+  removal left the logo behind, with each add bringing another (an HTW Google
+  signature, 2026-12-08). `_signatureLeadStart` walks back over the
+  signature's own leading textless lines (`_sigLead`, taken in
+  `setSignature`), one for one, images compared by `src` — a picture the
+  user pasted just above stays. This also keeps the logo out of the AI
+  pane's composition. Images in the middle or at the end were always inside
+  the span.
 - **Neither half is on the engine's undo stack**; pressing the button again
   is the undo (the `replaceComposition` precedent).
 - **Known gaps:** an edited signature no longer reads as the signature, so the
@@ -754,5 +763,5 @@ built (with and without text above, caret inside the signature), held-back
 internal reply, forward, new message, Gmail-nested and Outlook drafts, quote
 deleted, quote unmarked with its text present, inline/table/image-only
 signatures, pretty-printed and Outlook-style (`<p>`, table, image, link)
-signatures, an edited signature, and quotes that carry the same signature.
+signatures, logo-first signatures (with a pasted image just above), an edited signature, and quotes that carry the same signature.
 WebView2, WebKitGTK and Blink are unverified.

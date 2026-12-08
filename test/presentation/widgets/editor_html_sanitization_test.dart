@@ -52,6 +52,14 @@ void main() {
       expect(functionBody('insertSignature'), contains('_quoteBoundary()'));
     });
 
+    test('the signature span takes the image lines above its text', () {
+      // A logo above the first line of text has no text to match: left out,
+      // every press left one behind and the next add brought another.
+      expect(functionBody('_signatureSpan'), contains('_signatureLeadStart('));
+      // Matched by src, so a picture the user pasted above it stays.
+      expect(functionBody('_textlessShape'), contains("getAttribute('src')"));
+    });
+
     test('setContent parses inert and adopts nodes', () {
       final body = functionBody('setContent');
       expect(body, contains('_parseSanitizedBody('),

@@ -1133,11 +1133,39 @@ function _signatureSpan(boundary, sigText) {
   let acc = '';
   while (node) {
     acc = _sigKey(node.textContent) + acc;
-    if (acc === target) return {start: node, end: end};
+    if (acc === target) return {start: _signatureLeadStart(node), end: end};
     if (acc.length > target.length) return null;
     node = node.previousSibling;
   }
   return null;
+}
+
+// What a node with no text holds, for matching the signature's lines above
+// its first text: the `src` of every image in it, '' for a blank line, null
+// when it has text and so is not one of those lines.
+function _textlessShape(node) {
+  if (_sigKey(node.textContent)) return null;
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  const imgs = node.tagName === 'IMG'
+      ? [node] : Array.from(node.querySelectorAll('img'));
+  return imgs.map(function(i) { return i.getAttribute('src') || ''; })
+      .join('\n');
+}
+
+// The signature's own lines above its first text — a logo, typically —
+// have no text for _signatureSpan to match, so they were left behind on
+// every removal and a fresh copy came in with each add. [start] is the
+// first node with signature text; this walks back over the nodes before it
+// for as long as they match those lines one for one, images by `src`, so a
+// picture the user pasted above the signature is not taken with it.
+function _signatureLeadStart(start) {
+  let node = start;
+  for (let i = _sigLead.length - 1; i >= 0; i--) {
+    const prev = _skipBlankText(node.previousSibling);
+    if (!prev || _textlessShape(prev) !== _sigLead[i]) break;
+    node = prev;
+  }
+  return node;
 }
 
 // Where the signature starts, if it is there unedited; see _signatureSpan.
@@ -1261,12 +1289,25 @@ let _sigText = '';
 // the body, the end of the body is somebody else's mail, and its signature
 // is not ours to take out.
 let _sigQuoteProbe = '';
+// _textlessShape of each of the signature's top-level nodes above its first
+// text, in order (whitespace-only text skipped); see _signatureLeadStart.
+let _sigLead = [];
 
 function setSignature(html, quoteProbe) {
   _sigHtml = String(html || '');
   _sigQuoteProbe = _sigKey(quoteProbe || '');
   // Text as the body will carry it — through the same sanitiser it goes in by.
-  _sigText = _sigHtml ? _parseSanitizedBody(_sigHtml).textContent : '';
+  const parsed = _sigHtml ? _parseSanitizedBody(_sigHtml) : null;
+  _sigText = parsed ? parsed.textContent : '';
+  _sigLead = [];
+  if (parsed) {
+    for (let n = parsed.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === Node.TEXT_NODE && !n.data.trim()) continue;
+      const shape = _textlessShape(n);
+      if (shape === null) break;
+      _sigLead.push(shape);
+    }
+  }
   // A signature with no text (a lone image) cannot be recognised once it is
   // in the body, so it cannot be toggled either.
   document.getElementById('btn-signature').style.display =

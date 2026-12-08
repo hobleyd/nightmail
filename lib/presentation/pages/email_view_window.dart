@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../widgets/app_text_shortcuts.dart';
 import '../../core/theme/app_colors.dart';
 import '../../domain/entities/email.dart';
 import '../../domain/entities/email_address.dart';
@@ -41,6 +42,7 @@ class EmailViewWindowApp extends StatelessWidget {
       child: BlocBuilder<ThemeCubit, ThemeState>(
         builder: (context, themeState) {
           return MaterialApp(
+            shortcuts: appShortcuts,
             debugShowCheckedModeBanner: false,
             theme: _lightTheme,
             darkTheme: _darkTheme,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../widgets/app_text_shortcuts.dart';
 import '../../core/platform/window_utils.dart';
 import '../../core/settings/window_bounds_service.dart';
 import '../../domain/entities/commitment.dart';
@@ -56,6 +57,7 @@ class CommitmentsWindowApp extends StatelessWidget {
       child: BlocBuilder<ThemeCubit, ThemeState>(
         builder: (context, themeState) {
           return MaterialApp(
+            shortcuts: appShortcuts,
             title: 'Commitments',
             debugShowCheckedModeBanner: false,
             theme: _lightTheme,

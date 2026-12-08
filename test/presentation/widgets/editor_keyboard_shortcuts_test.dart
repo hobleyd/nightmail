@@ -35,6 +35,7 @@ void main() {
       "!shift && key === 'i'": "fmt('italic')",
       "!shift && key === 'u'": "fmt('underline')",
       "shift && key === 'x'": "fmt('strikeThrough')",
+      "!shift && key === 's'": "fmt('strikeThrough')",
       "shift && code === 'Digit8'": "fmt('insertUnorderedList')",
       "shift && code === 'Digit7'": "fmt('insertOrderedList')",
       "!shift && code === 'BracketRight'": "fmt('indent')",
@@ -123,6 +124,25 @@ void main() {
     test('an unrecognised combination is left to the engine', () {
       expect(editor, contains('if (handled) e.preventDefault();'),
           reason: 'swallowing every Cmd- chord would break Cmd+A/C/V/Z');
+    });
+  });
+
+  group('Ctrl chords on Apple', () {
+    // Ctrl is not the shortcut modifier on Apple, so these are matched ahead
+    // of _isShortcutModifier — which still rejects Ctrl there, keeping Ctrl+B
+    // and the rest of the emacs set for the engine.
+    test('Ctrl+U deletes to the start of the line, Ctrl+S strikes through', () {
+      expect(code, contains("if (k === 'u') { e.preventDefault(); deleteToLineStart(); return; }"));
+      expect(code, contains("if (k === 's') { e.preventDefault(); fmt('strikeThrough'); return; }"));
+      expect(code, contains('if (IS_APPLE && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey)'),
+          reason: 'elsewhere Ctrl+U is underline and must stay that');
+    });
+
+    test('the line kill is an undoable delete of the visual line', () {
+      final body = functionBody('deleteToLineStart');
+      expect(body, contains("sel.modify('extend', 'backward', 'lineboundary')"));
+      expect(body, contains("document.execCommand('delete', false, null)"),
+          reason: 'a Range.deleteContents() would not be on the undo stack');
     });
   });
 

@@ -3586,6 +3586,16 @@ editor.addEventListener('keydown', function(e) {
 //   Shift+8  bullets Shift+7  numbers ]  indent        [  outdent
 //   K  insert link   \  remove formatting
 //
+// Strikethrough also has S — Cmd+S on Apple, Ctrl+S elsewhere, and Ctrl+S on
+// Apple too (nothing in the editor saves, and macOS binds neither in a text
+// view). Shift+X stays for the Gmail/Docs hands.
+//
+// **Ctrl+U deletes back to the start of the line**, as in a shell and in the
+// app's own text fields (`appShortcuts`). On Apple that is Ctrl, which
+// underline (Cmd+U) does not use; elsewhere Ctrl+U *is* underline, the
+// consensus binding, and it stays that — so the line kill is Apple-only here.
+// The deletion goes through execCommand so Cmd+Z puts it back.
+//
 // Colour, font, size, the format painter and attach stay mouse-only: no two
 // mail clients agree on a key for those, so inventing one is worse than
 // leaving them off.
@@ -3627,7 +3637,7 @@ function _isShortcutModifier(e) {
     'btn-bold': MOD + 'B',
     'btn-italic': MOD + 'I',
     'btn-underline': MOD + 'U',
-    'btn-strike': SHIFT_MOD + 'X',
+    'btn-strike': MOD + 'S',
     'btn-ul': SHIFT_MOD + '8',
     'btn-ol': SHIFT_MOD + '7',
     'btn-indent': MOD + ']',
@@ -3641,7 +3651,27 @@ function _isShortcutModifier(e) {
   });
 })();
 
+// The caret's visual line up to the caret, removed the way Cmd+Backspace
+// removes it. A selection is simply deleted. At the start of a line there is
+// nothing to its left on that line, so nothing happens — the shell's Ctrl+U
+// doesn't join lines either.
+function deleteToLineStart() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  if (sel.isCollapsed) {
+    sel.modify('extend', 'backward', 'lineboundary');
+    if (sel.isCollapsed) return;
+  }
+  document.execCommand('delete', false, null);
+}
+
 editor.addEventListener('keydown', function(e) {
+  // Ctrl-only chords on Apple, which _isShortcutModifier deliberately rejects.
+  if (IS_APPLE && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+    const k = (e.key || '').toLowerCase();
+    if (k === 'u') { e.preventDefault(); deleteToLineStart(); return; }
+    if (k === 's') { e.preventDefault(); fmt('strikeThrough'); return; }
+  }
   if (!_isShortcutModifier(e)) return;
   const key = (e.key || '').toLowerCase();
   const code = e.code || '';
@@ -3652,6 +3682,7 @@ editor.addEventListener('keydown', function(e) {
   else if (!shift && key === 'i') fmt('italic');
   else if (!shift && key === 'u') fmt('underline');
   else if (shift && key === 'x') fmt('strikeThrough');
+  else if (!shift && key === 's') fmt('strikeThrough');
   else if (shift && code === 'Digit8') fmt('insertUnorderedList');
   else if (shift && code === 'Digit7') fmt('insertOrderedList');
   else if (!shift && code === 'BracketRight') fmt('indent');

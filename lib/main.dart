@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'presentation/widgets/app_text_shortcuts.dart';
 import 'core/diagnostics/diagnostic_log.dart';
 import 'core/platform/macos_app_data_migration.dart';
 import 'core/platform/window_utils.dart';
@@ -603,6 +604,7 @@ class _NightMailAppState extends State<NightMailApp> with WindowListener {
           return BlocProvider<AccountCubit>(
             create: (_) => sl<AccountCubit>()..initialize(),
             child: MaterialApp(
+              shortcuts: appShortcuts,
               title: 'NightMail',
               debugShowCheckedModeBanner: false,
               theme: lightTheme,

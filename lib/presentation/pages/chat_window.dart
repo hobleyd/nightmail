@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../widgets/app_text_shortcuts.dart';
 import '../../core/platform/touch_metrics.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/consumer_email_domain.dart';
@@ -75,6 +76,7 @@ class ChatWindowApp extends StatelessWidget {
       child: BlocBuilder<ThemeCubit, ThemeState>(
         builder: (context, themeState) {
           return MaterialApp(
+            shortcuts: appShortcuts,
             title: 'Chat',
             debugShowCheckedModeBanner: false,
             theme: _lightTheme,

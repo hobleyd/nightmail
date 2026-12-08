@@ -28,6 +28,7 @@ String? listPasteText(String html) {
   var itemDepth = 0; // open <li>s
   var lineStarted = false; // text written on the current line
   var pendingBreak = 0; // 0 none, 1 new line, 2 blank line
+  var preDepth = 0; // inside <pre>: whitespace kept
   String? pendingPrefix;
 
   void requestBreak(int level) {
@@ -57,9 +58,16 @@ String? listPasteText(String html) {
   for (final m in token.allMatches(body)) {
     final rawText = m.group(4);
     if (rawText != null) {
-      var text = decodeHtmlEntities(rawText)
-          .replaceAll(' ', ' ')
-          .replaceAll(RegExp(r'\s+'), ' ');
+      var text =
+          decodeHtmlEntities(rawText).replaceAll(String.fromCharCode(0xa0), ' ');
+      if (preDepth > 0) {
+        text = text.replaceAll('\r\n', '\n');
+        if (text.isEmpty) continue;
+        write(text);
+        lineStarted = !text.endsWith('\n');
+        continue;
+      }
+      text = text.replaceAll(RegExp(r'\s+'), ' ');
       if (!lineStarted || pendingBreak > 0) text = text.trimLeft();
       if (text.isEmpty) continue;
       write(text);
@@ -70,9 +78,11 @@ String? listPasteText(String html) {
     final inItem = itemDepth > 0;
     switch (tag) {
       case 'ol' || 'ul':
+        // Google Docs nests a list beside its parent item
+        // (`<ol><li>a</li><ol>…</ol>`), not inside it.
         if (closing) {
           if (lists.isNotEmpty) lists.removeLast();
-          requestBreak(itemDepth > 0 ? 1 : 2);
+          requestBreak(itemDepth > 0 || lists.isNotEmpty ? 1 : 2);
         } else {
           final start = RegExp(r'''start\s*=\s*["']?(-?\d+)''',
                   caseSensitive: false)
@@ -80,7 +90,7 @@ String? listPasteText(String html) {
           lists.add(_List(
               ordered: tag == 'ol',
               next: start == null ? 1 : int.parse(start.group(1)!)));
-          requestBreak(inItem ? 1 : 2);
+          requestBreak(inItem || lists.length > 1 ? 1 : 2);
         }
       case 'li':
         if (closing) {
@@ -104,6 +114,11 @@ String? listPasteText(String html) {
           out.write('\n');
           lineStarted = false;
         }
+      case 'td' || 'th':
+        if (!closing && lineStarted && pendingBreak == 0) out.write('  ');
+      case 'pre':
+        preDepth = closing ? (preDepth - 1).clamp(0, 99) : preDepth + 1;
+        requestBreak(inItem ? 1 : 2);
       case 'p' ||
             'div' ||
             'h1' ||
@@ -113,7 +128,6 @@ String? listPasteText(String html) {
             'h5' ||
             'h6' ||
             'blockquote' ||
-            'pre' ||
             'table' ||
             'tr':
         requestBreak(inItem ? 1 : 2);

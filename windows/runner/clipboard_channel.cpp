@@ -29,13 +29,13 @@ std::vector<std::unique_ptr<Channel>> g_channels;
 std::string ReadClipboardHtml() {
   static const UINT html_format = RegisterClipboardFormatW(L"HTML Format");
   if (html_format == 0 || !IsClipboardFormatAvailable(html_format)) return {};
-  bool open = false;
+  bool opened = false;
   // Another process may hold it for a moment after writing.
-  for (int i = 0; i < 5 && !open; ++i) {
-    open = OpenClipboard(nullptr) != FALSE;
-    if (!open) Sleep(10);
+  for (int i = 0; i < 5 && !opened; ++i) {
+    opened = OpenClipboard(nullptr) != FALSE;
+    if (!opened) Sleep(10);
   }
-  if (!open) return {};
+  if (!opened) return {};
   std::string data;
   if (HANDLE h = GetClipboardData(html_format)) {
     if (const char* p = static_cast<const char*>(GlobalLock(h))) {

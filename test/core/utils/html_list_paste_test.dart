@@ -59,6 +59,28 @@ void main() {
       );
     });
 
+    test('Google Docs nesting, the list beside its item: no blank lines', () {
+      expect(
+        listPasteText('<ol><li>a</li><ol><li>x</li></ol><li>b</li></ol>'),
+        '1. a\n  1. x\n2. b',
+      );
+    });
+
+    test('table cells beside a list stay apart', () {
+      expect(
+        listPasteText('<table><tr><td>Name</td><td>Value</td></tr></table>'
+            '<ul><li>a</li></ul>'),
+        'Name  Value\n\n• a',
+      );
+    });
+
+    test('a <pre> beside a list keeps its line breaks', () {
+      expect(
+        listPasteText('<pre>x = 1\ny = 2</pre><ul><li>a</li></ul>'),
+        'x = 1\ny = 2\n\n• a',
+      );
+    });
+
     test('no list: null, so the plain text pastes as usual', () {
       expect(listPasteText('<p>Hello</p><p>World</p>'), isNull);
       expect(listPasteText(''), isNull);

@@ -845,14 +845,20 @@ void main() {
     ]);
     late Map<String, Object?>? onClipboard;
     late String? clipboardText;
+    late String? clipboardHtml;
 
     setUp(() {
       onClipboard = null;
       clipboardText = null;
+      clipboardHtml = null;
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async =>
-          call.method == 'readImage' ? onClipboard : null);
+          switch (call.method) {
+            'readImage' => onClipboard,
+            'readHtml' => clipboardHtml,
+            _ => null,
+          });
       messenger.setMockMethodCallHandler(SystemChannels.platform,
           (call) async => switch (call.method) {
                 'Clipboard.getData' => clipboardText == null
@@ -959,6 +965,86 @@ void main() {
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
           'hello');
       expect(find.bySemanticsLabel('Pasted picture'), findsNothing);
+      await cubit.close();
+    }, variant: desktops);
+
+    // What Chrome copies from inside a numbered list: its plain text has a
+    // blank line under every item, which Slack received as it was.
+    const copiedList = '<li><p>Frequency of deployments</p></li>'
+        '<li><p>How frequently deployments fail</p></li>';
+
+    testWidgets('a copied list pastes one line per item, over the selection',
+        (tester) async {
+      clipboardText = 'Frequency of deployments\n\nHow frequently deployments '
+          'fail\n\n';
+      clipboardHtml = copiedList;
+      final (repo, cubit) = await pump(tester);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      field.controller!.value = const TextEditingValue(
+        text: 'See: XX done',
+        selection: TextSelection(baseOffset: 5, extentOffset: 7),
+      );
+      await tester.pump();
+      await paste(tester);
+      const list = '• Frequency of deployments\n• How frequently deployments '
+          'fail';
+      expect(field.controller!.text, 'See: $list done');
+      expect(field.controller!.selection,
+          const TextSelection.collapsed(offset: 5 + list.length));
+      await cubit.close();
+    }, variant: desktops);
+
+    testWidgets('HTML without a list leaves the paste to the plain text',
+        (tester) async {
+      clipboardText = 'plain';
+      clipboardHtml = '<p>plain</p>';
+      final (repo, cubit) = await pump(tester);
+      await paste(tester);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'plain');
+      await cubit.close();
+    }, variant: desktops);
+
+    testWidgets('a copied list pastes the same way into an edit',
+        (tester) async {
+      clipboardHtml = copiedList;
+      final repo = _Repo([
+        ChatMessage(
+          id: '1',
+          createdAt: DateTime(2026, 11, 25, 10, 1),
+          senderName: 'Me',
+          senderUserId: 'u-me',
+          bodyHtml: 'metrics:',
+          editableText: 'metrics:',
+        ),
+      ], ownId: 'u-me');
+      final cubit = ChatConversationCubit(repository: repo);
+      await cubit.open('a', const ChatConversation(
+          id: 'c', kind: ChatKind.group, title: 'G'));
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: cubit,
+            child: const ChatConversationView(),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(cubit.state.editing?.id, '1');
+      final controller =
+          tester.widget<TextField>(find.byType(TextField)).controller!;
+      controller.selection =
+          TextSelection.collapsed(offset: controller.text.length);
+      await paste(tester);
+      expect(controller.text,
+          startsWith('metrics:'));
+      expect(controller.text,
+          endsWith('• Frequency of deployments\n• How frequently deployments '
+              'fail'));
       await cubit.close();
     }, variant: desktops);
 

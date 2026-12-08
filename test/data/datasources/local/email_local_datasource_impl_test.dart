@@ -1195,6 +1195,38 @@ void main() {
       expect(invite.isAllDay, isFalse);
     });
 
+    test("round-trips the spam filter's threat verdict", () async {
+      final email = emailWithInvite('email-9');
+      await datasource.cacheEmails(
+        accountId: 'acct-1',
+        folderId: 'folder-1',
+        emails: [
+          EmailModel.fromEntity(Email(
+            id: email.id,
+            subject: email.subject,
+            from: email.from,
+            toRecipients: email.toRecipients,
+            ccRecipients: email.ccRecipients,
+            bodyPreview: email.bodyPreview,
+            body: email.body,
+            bodyType: email.bodyType,
+            isRead: email.isRead,
+            receivedDateTime: email.receivedDateTime,
+            importance: email.importance,
+            parentFolderId: email.parentFolderId,
+            threatVerdict: 'phishing',
+          )),
+        ],
+      );
+
+      final cached = await datasource.getCachedEmailById(
+        accountId: 'acct-1',
+        emailId: 'email-9',
+      );
+
+      expect(cached!.threatVerdict, 'phishing');
+    });
+
     test("round-trips a series invitation's recurrence", () async {
       await datasource.cacheEmails(
         accountId: 'acct-1',

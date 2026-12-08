@@ -641,6 +641,41 @@ void main() {
     });
   });
 
+  group('nightwareThreatVerdict', () {
+    List<dynamic> headers(List<String> verdicts) => [
+          {'name': 'Received', 'value': 'from mail.example.com'},
+          for (final v in verdicts) {'name': 'X-Nightware-AI', 'value': v},
+        ];
+
+    test('reads phishing and malware, case-insensitively', () {
+      expect(nightwareThreatVerdict(headers([' Phishing; p=0.97; junk=yes'])),
+          'phishing');
+      expect(nightwareThreatVerdict([
+        {'name': 'x-nightware-ai', 'value': 'malware; junk=yes'}
+      ]), 'malware');
+    });
+
+    test('anything else, or no header at all, warns of nothing', () {
+      expect(nightwareThreatVerdict(headers(['bulk_spam; p=0.9; junk=yes'])),
+          isNull);
+      expect(nightwareThreatVerdict(headers(['legitimate; p=0.99'])), isNull);
+      expect(nightwareThreatVerdict(headers([])), isNull);
+    });
+
+    // The server appends its verdict after the message's own headers and
+    // deletes any the sender wrote; the last one is the server's.
+    test('the last verdict wins, so a sender cannot clear the warning', () {
+      expect(
+          nightwareThreatVerdict(
+              headers(['legitimate; p=0.99; junk=no', 'phishing; p=0.97'])),
+          'phishing');
+      expect(
+          nightwareThreatVerdict(
+              headers(['phishing; p=0.97', 'legitimate; p=0.99; junk=no'])),
+          isNull);
+    });
+  });
+
   group('getEmail — body type', () {
     Map<String, dynamic> fullMessage(String html) => {
           'id': 'msg1',
@@ -750,6 +785,32 @@ void main() {
 
       expect(email.bodyType, EmailBodyType.html);
       expect(email.body, html);
+    });
+
+    test('carries a NightMail Server phishing verdict onto the message',
+        () async {
+      const html = '<html><body><div>Pay now</div></body></html>';
+      stubMessage(
+        html: html,
+        probeResponse: {
+          'internetMessageHeaders': [
+            {'name': 'Content-Type', 'value': 'text/html'},
+            {'name': 'X-Nightware-AI', 'value': 'phishing; p=0.97; junk=yes'},
+          ],
+          'body': {'contentType': 'text', 'content': 'Pay now'},
+        },
+      );
+
+      final email = await datasource.getEmail('msg1');
+
+      expect(email.threatVerdict, 'phishing');
+      expect(email.bodyType, EmailBodyType.html);
+    });
+
+    test('a failed probe leaves the message without a verdict', () async {
+      stubMessage(html: '<p>x</p>', probeThrows: true);
+
+      expect((await datasource.getEmail('msg1')).threatVerdict, isNull);
     });
 
     test('asks Graph for the text rendition rather than converting the HTML',

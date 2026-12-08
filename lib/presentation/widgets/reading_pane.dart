@@ -21,6 +21,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'html_body_view.dart';
 import 'plain_text_body_view.dart';
 import 'add_to_calendar_banner.dart';
+import 'threat_warning_banner.dart';
 import 'body_link_opener.dart';
 import 'contact_hover_card.dart';
 import 'forward_meeting_dialog.dart';
@@ -910,6 +911,10 @@ class _EmailViewState extends State<_EmailView> {
         Divider(height: 1, color: c.border),
         _buildHeader(constraints),
         Divider(height: 1, color: c.border),
+        // Above any meeting banner: a phishing "invitation" must not lead with
+        // an Accept button.
+        if (ThreatWarningBanner.messageFor(widget.email.threatVerdict) != null)
+          ThreatWarningBanner(email: widget.email),
         if (calendarAvailable && meetingType == MeetingEmailType.invitation) ...[
           _MeetingInviteBanner(email: widget.email),
           Divider(height: 1, color: c.border),

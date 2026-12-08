@@ -65,6 +65,27 @@ String linkedEventPath(String messageId, [String mailboxBase = '/me']) =>
 /// HTML in the other direction. Either way the answer echoes the request. The
 /// message's own `Content-Type` header is the only thing that still remembers.
 ///
+/// `phishing` or `malware` when a NightMail Server's spam filter said so on
+/// arrival, else null. The verdict is the **last** `X-Nightware-AI` header
+/// (`phishing; p=0.97; junk=yes`): the server's hook appends its own after the
+/// message's headers and deletes any the sender wrote, so a sender cannot
+/// clear the warning by adding one. Other providers never send the header.
+///
+/// Visible for testing.
+String? nightwareThreatVerdict(List<dynamic> internetMessageHeaders) {
+  String? verdict;
+  for (final header in internetMessageHeaders) {
+    if (header is! Map) continue;
+    if ((header['name'] as String?)?.trim().toLowerCase() != 'x-nightware-ai') {
+      continue;
+    }
+    verdict = header['value'] as String? ?? '';
+  }
+  if (verdict == null) return null;
+  final category = verdict.split(';').first.trim().toLowerCase();
+  return category == 'phishing' || category == 'malware' ? category : null;
+}
+
 /// Visible for testing.
 bool declaresPlainTextBody(List<dynamic> internetMessageHeaders) {
   for (final header in internetMessageHeaders) {
@@ -533,7 +554,7 @@ class GraphApiDatasourceImpl
     try {
       // Started before the message itself and awaited after, so the extra round
       // trip overlaps the one that matters instead of adding to it.
-      final plainTextFuture = _fetchPlainTextBody(id);
+      final headerFactsFuture = _fetchHeaderFacts(id);
 
       // Undecoded: the message body and every inline image arrive as one JSON
       // document, so the jsonDecode is a large share of the cost and belongs in
@@ -602,10 +623,14 @@ class GraphApiDatasourceImpl
         if (invite != null) email = _rebuild(email, meetingInvite: invite);
       }
 
-      final plainText = await plainTextFuture;
+      final facts = await headerFactsFuture;
+      final plainText = facts.plainText;
       if (plainText != null) {
         email =
             _rebuild(email, body: plainText, bodyType: EmailBodyType.text);
+      }
+      if (facts.threatVerdict != null) {
+        email = _rebuild(email, threatVerdict: facts.threatVerdict);
       }
       return email;
     } on DioException catch (e) {
@@ -647,18 +672,21 @@ class GraphApiDatasourceImpl
     }
   }
 
-  /// Graph's own plain-text rendition of a message, when the message's MIME
-  /// headers say the sender wrote plain text. Null means "keep the HTML".
+  /// What the message's own headers tell: Graph's plain-text rendition when
+  /// they say the sender wrote plain text (null means "keep the HTML"), and a
+  /// NightMail Server's spam verdict ([nightwareThreatVerdict]).
   ///
   /// Taking Graph's rendition rather than converting its HTML back to text
   /// keeps the round trip honest: the HTML is Exchange's own lossy transcription
   /// of the text, and undoing it here would be a second guess at the first.
   ///
-  /// Everything failing lands on null — no headers (Exchange does not always
+  /// Everything failing lands on nulls — no headers (Exchange does not always
   /// keep them for internal mail), a throttled request, a malformed body — and
   /// null is exactly what the app did before this existed, so a message renders
-  /// as it always has rather than not at all.
-  Future<String?> _fetchPlainTextBody(String id) async {
+  /// as it always has rather than not at all (without a warning it could not
+  /// read).
+  Future<({String? plainText, String? threatVerdict})> _fetchHeaderFacts(
+      String id) async {
     try {
       final response = await _dio.get<String>(
         '$_base/messages/$id',
@@ -669,7 +697,9 @@ class GraphApiDatasourceImpl
         ),
       );
       final raw = response.data;
-      if (raw == null || raw.isEmpty) return null;
+      if (raw == null || raw.isEmpty) {
+        return (plainText: null, threatVerdict: null);
+      }
 
       // Decoded here rather than in an isolate, unlike every other message
       // fetch: $select holds this down to headers plus a text body, with no
@@ -678,11 +708,18 @@ class GraphApiDatasourceImpl
       final json = jsonDecode(raw) as Map<String, dynamic>;
       final headers =
           json['internetMessageHeaders'] as List<dynamic>? ?? const [];
-      if (!declaresPlainTextBody(headers)) return null;
-      return (json['body'] as Map<String, dynamic>?)?['content'] as String? ??
-          '';
+      final verdict = nightwareThreatVerdict(headers);
+      if (!declaresPlainTextBody(headers)) {
+        return (plainText: null, threatVerdict: verdict);
+      }
+      return (
+        plainText: (json['body'] as Map<String, dynamic>?)?['content']
+                as String? ??
+            '',
+        threatVerdict: verdict,
+      );
     } catch (_) {
-      return null;
+      return (plainText: null, threatVerdict: null);
     }
   }
 
@@ -696,6 +733,7 @@ class GraphApiDatasourceImpl
     EmailBodyType? bodyType,
     List<InlineAttachment>? inlineAttachments,
     MeetingInvite? meetingInvite,
+    String? threatVerdict,
   }) {
     return EmailModel(
       id: email.id,
@@ -722,6 +760,7 @@ class GraphApiDatasourceImpl
       parentFolderId: email.parentFolderId,
       folderIds: email.folderIds,
       meetingInvite: meetingInvite ?? email.meetingInvite,
+      threatVerdict: threatVerdict ?? email.threatVerdict,
     );
   }
 

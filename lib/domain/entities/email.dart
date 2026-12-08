@@ -37,6 +37,7 @@ class Email extends Equatable {
     this.parentFolderId,
     this.folderIds = const [],
     this.meetingInvite,
+    this.threatVerdict,
   });
 
   final String id;
@@ -80,6 +81,11 @@ class Email extends Equatable {
   final List<String> folderIds;
 
   final MeetingInvite? meetingInvite;
+
+  /// `phishing` or `malware` when a NightMail Server's spam filter judged the
+  /// message so on arrival (its `X-Nightware-AI` header), else null. Read when
+  /// the message is opened; drives the reading pane's warning.
+  final String? threatVerdict;
 
   /// Whether this message physically lives in [folderId].
   ///
@@ -156,6 +162,7 @@ class Email extends Equatable {
       parentFolderId: parentFolderId,
       folderIds: folderIds,
       meetingInvite: meetingInvite,
+      threatVerdict: threatVerdict,
     );
   }
 
@@ -180,5 +187,6 @@ class Email extends Equatable {
         attachments,
         parentFolderId,
         folderIds,
+        threatVerdict,
       ];
 }

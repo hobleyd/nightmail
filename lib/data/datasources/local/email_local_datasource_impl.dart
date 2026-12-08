@@ -1218,6 +1218,8 @@ class EmailLocalDatasourceImpl implements EmailLocalDatasource {
       // it: a list/poll fetch has no ICS, and losing it takes the
       // Accept/Decline banner with it.
       'meetingInvite': _meetingInviteToJson(email.meetingInvite),
+      // Beside the body for the same reason: only a full fetch reads it.
+      if (email.threatVerdict != null) 'threatVerdict': email.threatVerdict,
     };
   }
 
@@ -1372,6 +1374,7 @@ class EmailLocalDatasourceImpl implements EmailLocalDatasource {
       folderIds: (j['folderIds'] as List<dynamic>? ?? const []).cast<String>(),
       meetingInvite:
           _meetingInviteFromJson(d['meetingInvite'] as Map<String, dynamic>?),
+      threatVerdict: d['threatVerdict'] as String?,
     );
   }
 

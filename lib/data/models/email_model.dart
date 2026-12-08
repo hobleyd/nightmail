@@ -32,6 +32,7 @@ class EmailModel extends Email {
     super.parentFolderId,
     super.folderIds,
     super.meetingInvite,
+    super.threatVerdict,
   });
 
   factory EmailModel.fromJson(Map<String, dynamic> json) {
@@ -286,6 +287,7 @@ class EmailModel extends Email {
       parentFolderId: entity.parentFolderId,
       folderIds: entity.folderIds,
       meetingInvite: entity.meetingInvite,
+      threatVerdict: entity.threatVerdict,
     );
   }
 }

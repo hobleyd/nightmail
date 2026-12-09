@@ -702,13 +702,19 @@ deleted or retyped goes as the text it now is.
   (its padding gives the width back so the bubble stays put) — the faint
   `selectionBg` tint alone was lost against the author's colour. Opening a thread puts the caret in its own
   composer ("Reply"), narrow or beside the list — except on a phone
-  (`ChatPanel.useBackNavigation` → `focusOpenedThread: false`), where the
-  keyboard it raised covered most of the thread just opened; there the box
-  waits for a tap. While the keyboard is up for the conversation (focus
-  inside it, not the list's search), the phone pane's unread/channel list
-  and its split handle go `Offstage` (state kept) so the messages get the
-  height. The keyboard is read from `View.of(context).viewInsets`: the
-  Scaffold strips it from `MediaQuery` in its body. A reply sent from the thread bumps its parent's
+  (`_ChatPanelBodyState._phone`: the back-navigation shell *and* a touch
+  platform, so a narrow desktop window keeps it), where the keyboard it
+  raised covered most of the thread just opened; there the box waits for a
+  tap. A search pick doesn't raise `composerFocus` there either.
+- **The phone pane makes room for the keyboard** (`ChatPaneColumn`): while
+  the keyboard is up for the conversation (focus inside it, not the list's
+  search), the unread/channel list and its split handle go `Offstage`
+  (state kept) and the messages get the height. A drag of the messages
+  (scroll *or* overscroll — at the newest message it is the latter) lets
+  go of the box, since a touch outside a TextField doesn't on mobile and
+  the iPhone keyboard has no dismiss key; the list comes back with it. The
+  keyboard is read from `View.of(context).viewInsets` on `didChangeMetrics`:
+  the Scaffold strips the bottom inset from its body's `MediaQuery`. A reply sent from the thread bumps its parent's
   count at once (`withOneMoreReply`) and stays out of the DM's list.
 - **Two composers, one target each.** `send(text, inThread:)`: only the
   thread's composer answers in the thread. Before this, the wide view's list

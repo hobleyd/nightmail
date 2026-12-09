@@ -133,9 +133,11 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
   /// focus when it opens ([ChatConversationCubit.composerFocus]).
   bool _focusPick = false;
 
-  /// The caret is in the conversation (a composer), not the list's search.
-  /// On a phone the list gives way while the keyboard is up for it.
-  bool _composing = false;
+  /// The phone shell on a touch screen — not a narrow desktop window, which
+  /// has a hardware keyboard and no on-screen one to make room for. Nothing
+  /// opened here takes the caret (the keyboard it raises would cover what
+  /// was just opened); the box waits for a tap.
+  bool get _phone => widget.useBackNavigation && isTouchPlatform;
 
   /// The unread list's share of the pane under the header, dragged at the
   /// divider; [AppSettings.loadChatPaneSplit] across launches, and held here
@@ -476,8 +478,7 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
             : null,
       );
     } else if (chat != null || picked != null) {
-      body = ChatConversationView(
-          focusOpenedThread: !widget.useBackNavigation);
+      body = ChatConversationView(focusOpenedThread: !_phone);
     } else if (everyone.isNotEmpty && colleagues == null) {
       body = const Center(
         child: SizedBox(
@@ -497,8 +498,7 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
                   : 'Nobody on this email is in your organisation or has '
                       'chatted with you.');
     } else {
-      body = ChatConversationView(
-          focusOpenedThread: !widget.useBackNavigation);
+      body = ChatConversationView(focusOpenedThread: !_phone);
     }
 
     final hasChat =
@@ -567,21 +567,9 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
                           _minUnread, box.maxHeight - _minConversation);
                       final top =
                           (box.maxHeight * _split).clamp(_minUnread, hi);
-                      // A phone writing in the conversation: the keyboard
-                      // leaves too little height to share, so the list
-                      // steps aside (kept, with its scroll and search) and
-                      // the messages get it all. The keyboard is read off
-                      // the view: the Scaffold this sits in strips it from
-                      // MediaQuery, and shrinks the body for it — so this
-                      // builder runs again as it comes and goes.
-                      final listAside = widget.useBackNavigation &&
-                          _composing &&
-                          View.of(context).viewInsets.bottom > 0;
-                      return Column(
-                      children: [
-                        Offstage(
-                          offstage: listAside,
-                          child: SizedBox(
+                      return ChatPaneColumn(
+                        phone: _phone,
+                        list: SizedBox(
                           height: top,
                           child: ChatPaneList(
                             key: ValueKey(chatId),
@@ -609,35 +597,21 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
                               _chatEmailId = email?.id;
                               _chatSourceId = chatId;
                             }),
-                            onFound: () => _focusPick = true,
+                            onFound: _phone
+                                ? null
+                                : () => _focusPick = true,
                           ),
                         ),
+                        handle: _SplitHandle(
+                          onDrag: (dy) => setState(() => _split =
+                              ((top + dy).clamp(_minUnread, hi)) /
+                                  box.maxHeight),
+                          onEnd: _saveSplit,
                         ),
-                        Offstage(
-                          offstage: listAside,
-                          child: _SplitHandle(
-                            onDrag: (dy) => setState(() => _split =
-                                ((top + dy).clamp(_minUnread, hi)) /
-                                    box.maxHeight),
-                            onEnd: _saveSplit,
-                          ),
-                        ),
-                        _conversationBar(c: c, person: person, chat: chat),
-                        Divider(height: 1, color: c.separator),
-                        Expanded(
-                          child: Focus(
-                            canRequestFocus: false,
-                            skipTraversal: true,
-                            onFocusChange: (has) {
-                              if (has != _composing) {
-                                setState(() => _composing = has);
-                              }
-                            },
-                            child: body,
-                          ),
-                        ),
-                      ],
-                    );
+                        bar: _conversationBar(c: c, person: person, chat: chat),
+                        separator: Divider(height: 1, color: c.separator),
+                        conversation: body,
+                      );
                     },
                   ),
           ),
@@ -724,6 +698,114 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
 }
 
 const double _minUnread = 100;
+
+/// The pane under its header: the unread/channel [list], its drag [handle],
+/// then the open [conversation] under its [bar].
+///
+/// On a [phone], while the keyboard is up for the conversation (the caret in
+/// a composer, not the list's search), the keyboard leaves too little height
+/// to share: the list and handle step aside — offstage, so the list keeps
+/// its scroll and search — and the messages get it all. A touch outside the
+/// box does not let go of it on a phone, nor has the iPhone's keyboard a key
+/// to put it away, so dragging the messages does, and the list comes back.
+@visibleForTesting
+class ChatPaneColumn extends StatefulWidget {
+  const ChatPaneColumn({
+    super.key,
+    required this.phone,
+    required this.list,
+    required this.handle,
+    required this.bar,
+    required this.separator,
+    required this.conversation,
+  });
+
+  final bool phone;
+  final Widget list;
+  final Widget handle;
+  final Widget bar;
+  final Widget separator;
+  final Widget conversation;
+
+  @override
+  State<ChatPaneColumn> createState() => _ChatPaneColumnState();
+}
+
+class _ChatPaneColumnState extends State<ChatPaneColumn>
+    with WidgetsBindingObserver {
+  bool _composing = false;
+  bool _keyboard = false;
+
+  /// Read off the view, not MediaQuery: the Scaffold this sits in strips the
+  /// bottom inset from its body's MediaQuery.
+  bool _keyboardUp() => View.of(context).viewInsets.bottom > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _keyboard = _keyboardUp();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final up = _keyboardUp();
+    if (up != _keyboard) setState(() => _keyboard = up);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final aside = widget.phone && _composing && _keyboard;
+    return Column(
+      children: [
+        Offstage(offstage: aside, child: widget.list),
+        Offstage(offstage: aside, child: widget.handle),
+        widget.bar,
+        widget.separator,
+        Expanded(
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: (has) {
+              if (has != _composing) setState(() => _composing = has);
+            },
+            child: !widget.phone
+                ? widget.conversation
+                // A drag at either end of the messages overscrolls rather
+                // than scrolls; it counts the same.
+                : NotificationListener<ScrollNotification>(
+                    onNotification: (n) {
+                      final dragged = switch (n) {
+                        ScrollUpdateNotification(:final dragDetails) ||
+                        OverscrollNotification(:final dragDetails) =>
+                          dragDetails != null,
+                        _ => false,
+                      };
+                      if (dragged && _composing) {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                      }
+                      return false;
+                    },
+                    child: widget.conversation,
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
 const double _minConversation = 180;
 
 /// The divider between the unread list and the conversation: drag it up or

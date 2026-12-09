@@ -418,6 +418,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # flutter-action's setup.sh unzips the SDK with `unzip`, which the
+      # windows-latest image dropped from Git Bash in 20261207.
+      - name: Ensure unzip
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --no-progress -y
+            echo 'C:\ProgramData\chocolatey\bin' >> "$GITHUB_PATH"
+          fi
+
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'

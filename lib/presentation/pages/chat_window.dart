@@ -201,7 +201,9 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
         for (final a in _chatAccounts(s))
           (
             id: a.id,
-            label: a.emailAddress.isNotEmpty ? a.emailAddress : a.displayName,
+            label: a.displayName.trim().isNotEmpty
+                ? a.displayName
+                : a.emailAddress,
           ),
         for (final w in _slack ?? const <ChatSource>[])
           (

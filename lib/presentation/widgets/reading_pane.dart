@@ -1180,6 +1180,10 @@ class _ReadingPaneToolbar extends StatelessWidget {
     );
   }
 
+  /// [Icons.add_comment_outlined]'s ink centre sits 6% of its size above
+  /// the box's, measured against the reply, forward and calendar glyphs.
+  static const _shareToChatNudge = 0.06;
+
   /// Whether the active account has a chat system to share to — its own
   /// chat or a connected Slack workspace ([ChatUnreadState.sources]).
   static bool _canShareToChat(BuildContext context) =>
@@ -1349,6 +1353,7 @@ class _ReadingPaneToolbar extends StatelessWidget {
           _ToolbarButton(
             icon: Icons.add_comment_outlined,
             tooltip: 'Share to chat',
+            nudgeDown: _shareToChatNudge,
             color: c.textMuted,
             onPressed: () => _shareToChat(context),
           ),
@@ -1459,6 +1464,7 @@ class _ReadingPaneToolbar extends StatelessWidget {
             _ToolbarButton(
               icon: Icons.add_comment_outlined,
               tooltip: 'Share to chat',
+              nudgeDown: _shareToChatNudge,
               color: c.textMuted,
               onPressed: () => _shareToChat(context),
             ),
@@ -2807,6 +2813,7 @@ class _ToolbarButton extends StatelessWidget {
     required this.color,
     required this.onPressed,
     this.iconSize = 18,
+    this.nudgeDown = 0,
   });
 
   final IconData icon;
@@ -2815,10 +2822,20 @@ class _ToolbarButton extends StatelessWidget {
   final VoidCallback onPressed;
   final double iconSize;
 
+  /// Moves the glyph down by this fraction of its size, for one whose ink
+  /// sits off its box's centre — a speech bubble's tail hangs below its
+  /// body, so the body reads high beside the reply and forward arrows.
+  final double nudgeDown;
+
   @override
   Widget build(BuildContext context) {
+    final size = touchIcon(iconSize);
+    final glyph = Icon(icon, size: size, color: color);
     return IconButton(
-      icon: Icon(icon, size: touchIcon(iconSize), color: color),
+      icon: nudgeDown == 0
+          ? glyph
+          : Transform.translate(
+              offset: Offset(0, size * nudgeDown), child: glyph),
       tooltip: tooltip,
       padding: EdgeInsets.zero,
       constraints: BoxConstraints(

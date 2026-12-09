@@ -1127,6 +1127,12 @@ fetches anything itself, and without a loader an image reads "[image]".
   The URL is built whole (`baseUrl/media/…`): a resource name is base64 and
   can hold `//`, which Dio folds to `/` in a relative path. A GIF from Chat's
   own GIF search is `attachedGifs[].uri`, public https, fetched without it.
+  Any other upload (a PDF, a document) is a `ChatFile` with the same
+  `gchat-media:` src, which `file` downloads the same way. A Drive
+  attachment (`driveDataRef.driveFileId`) is a link in the body to
+  `drive.google.com/open?id=…`: its content needs a Drive scope the Chat
+  token lacks, and Drive's page opens and downloads it. Both were once
+  grey, inert names (`messageRendering` 4 re-fetches cached ones).
 - **Slack** uploads are `files[]`: a picture shows Slack's own thumbnail
   (a GIF a rendition that moves) and carries the original as
   `data-full-src` with its `original_w`/`_h`, which the tap-to-open viewer
@@ -1140,8 +1146,8 @@ fetches anything itself, and without a loader an image reads "[image]".
   a phone) saves it. Until 2.4.13 such a file was only a grey, inert
   paperclip-and-name row, so a PDF could not be opened at all. A file
   without a name or such a URL (a `check_file_info` stub), and every Teams
-  or Google attachment, is still that row (`attachmentNames`); their
-  datasources answer `file` with null. `messageRendering` went to 3 with
+  attachment, is still that row (`attachmentNames`); Graph answers `file`
+  with null. Google uploads are `ChatFile`s too (above). `messageRendering` went to 3 with
   this, so cached Slack messages are re-fetched with their files.
 - `fetchImageBytes` (`chat_images.dart`) asks with `Accept: image/*` (not
   the API client's JSON) and returns null for anything that is neither an
@@ -1174,7 +1180,7 @@ Google. A YouTube-style link in the text is just a link.
 - **Google:** an uploaded `video/*` attachment is `gchat-media:{resourceName}`,
   downloaded from `media/…?alt=media` with the token, as pictures are. No
   poster (Chat's `thumbnailUri` needs a browser session) and no page to open.
-  A Drive video stays a named attachment.
+  A Drive video is a link to Drive, as any Drive file is.
 - **Teams:** a `reference` attachment whose name ends `.mp4/.mov/.m4v/.webm`.
   `src` and `data-href` are both its SharePoint/OneDrive URL. `video()` asks
   `/shares/{u!…}/driveItem/content` with `followRedirects: false`, and the

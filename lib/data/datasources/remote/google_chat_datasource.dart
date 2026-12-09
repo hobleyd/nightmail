@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../../../core/error/exceptions.dart';
 import '../../../domain/entities/chat.dart';
@@ -783,6 +783,7 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
       bodyHtml: chatTextToHtml(raw['text'] as String? ?? '') +
           _imagesHtml(raw['attachment']) +
           _videosHtml(raw['attachment']) +
+          _driveLinksHtml(raw['attachment']) +
           _gifsHtml(raw['attachedGifs']),
       editedAt: _date(raw['lastUpdateTime']),
       isDeleted: raw['deleteTime'] != null,
@@ -801,10 +802,62 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
         for (final a in _list(raw['attachment']))
           if ((a['contentName'] as String?)?.isNotEmpty == true &&
               _mediaRef(a) == null &&
-              _mediaRef(a, kind: 'video/') == null)
+              _mediaRef(a, kind: 'video/') == null &&
+              _fileRef(a) == null &&
+              _driveId(a) == null)
             a['contentName'] as String,
       ],
+      files: [
+        for (final a in _list(raw['attachment']))
+          if (_fileRef(a) case final String ref)
+            ChatFile(
+              name: (a['contentName'] as String?)?.isNotEmpty == true
+                  ? a['contentName'] as String
+                  : 'file',
+              src: '$mediaScheme:${Uri.encodeComponent(ref)}',
+              mimeType: a['contentType'] as String?,
+            ),
+      ],
     );
+  }
+
+  /// Any other uploaded file (a PDF, a document): its resource name, which
+  /// [file] downloads as [image] does. Null for a picture or video (drawn in
+  /// the body) and for a Drive file (a link, [_driveLinksHtml]).
+  static String? _fileRef(Map<String, dynamic> a) {
+    final type = a['contentType'] as String? ?? '';
+    if (type.startsWith('image/') || type.startsWith('video/')) return null;
+    return _mediaRef(a, kind: '');
+  }
+
+  /// A Drive file's id, when it is one Drive could name in a URL.
+  static String? _driveId(Map<String, dynamic> a) {
+    final ref = a['driveDataRef'];
+    final id = ref is Map ? ref['driveFileId'] : null;
+    return id is String && RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id)
+        ? id
+        : null;
+  }
+
+  /// Drive attachments, after the text, as links to the file in Drive:
+  /// reading its content needs a Drive scope the Chat token does not carry,
+  /// and Drive's own page shows (and downloads) it for whoever may see it.
+  static String _driveLinksHtml(Object? attachments) {
+    final out = StringBuffer();
+    for (final a in _list(attachments)) {
+      final id = _driveId(a);
+      if (id == null) continue;
+      final name = (a['contentName'] as String?)?.isNotEmpty == true
+          ? a['contentName'] as String
+          : 'Drive file';
+      final label = name
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;');
+      out.write('<p><a href="https://drive.google.com/open?id=$id">'
+          '$label</a></p>');
+    }
+    return out.toString();
   }
 
   /// The scheme of an `<img src>` this datasource writes for an uploaded
@@ -887,9 +940,48 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
         replies: replies,
       );
 
-  /// Attachments here stay named rows ([ChatMessage.attachmentNames]).
+  /// The largest file [file] fetches into memory to open or save.
+  static const maxFileBytes = 200 * 1024 * 1024;
+
+  /// An uploaded file ([ChatMessage.files]): `gchat-media:{resourceName}`,
+  /// from `media/{resourceName}?alt=media` with the token, as [image] does.
+  /// Such a file was once only a grey name that could not be opened or
+  /// saved. An HTML answer is an error page, not the file.
   @override
-  Future<Uint8List?> file(String src) async => null;
+  Future<Uint8List?> file(String src) async {
+    if (!src.startsWith('$mediaScheme:')) return null;
+    final ref = Uri.decodeComponent(src.substring(mediaScheme.length + 1));
+    final Response<List<int>> r;
+    try {
+      // A whole URL, as in [image]: a resource name can hold `//`.
+      r = await _dio.get<List<int>>('${_dio.options.baseUrl}/media/$ref',
+          queryParameters: {'alt': 'media'},
+          options: Options(
+            responseType: ResponseType.bytes,
+            receiveTimeout: const Duration(minutes: 2),
+            headers: {'Accept': '*/*'},
+          ));
+    } on DioException catch (e) {
+      debugPrint('[GoogleChat] file ${e.response?.statusCode ?? e.type.name}');
+      final mapped = _map(e);
+      if (mapped is AuthException || mapped is NetworkException) throw mapped;
+      throw ServerException(
+          message: 'Google Chat would not send the file',
+          statusCode: e.response?.statusCode);
+    }
+    final type = r.headers.value(Headers.contentTypeHeader) ?? '';
+    final data = r.data;
+    if (data == null || type.startsWith('text/html')) {
+      debugPrint('[GoogleChat] file ${r.statusCode} "$type": not the file');
+      throw ServerException(
+          message: 'Google Chat would not send the file',
+          statusCode: r.statusCode);
+    }
+    if (data.length > maxFileBytes) {
+      throw ServerException(message: 'The file is too large to open here');
+    }
+    return data is Uint8List ? data : Uint8List.fromList(data);
+  }
 
   @override
   Future<Uint8List?> image(String src) async {

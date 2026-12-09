@@ -499,7 +499,7 @@ void main() {
     setUp(() => dir = Directory.systemTemp.createTempSync('gchat_video'));
     tearDown(() => dir.deleteSync(recursive: true));
 
-    test('an uploaded video is a <video> tile; a Drive one stays a name',
+    test('an uploaded video is a <video> tile; a Drive one links to Drive',
         () async {
       routes['/spaces/g/messages'] = (_) => {
             'messages': [
@@ -525,9 +525,11 @@ void main() {
       final page = await datasource().messages(const ChatConversation(
           id: 'spaces/g', kind: ChatKind.group, title: 'G'));
       final m = page.messages.single;
-      expect(m.bodyHtml,
-          '<p><video src="gchat-media:R%2F1%2B%3D" title="clip.mp4"></video></p>');
-      expect(m.attachmentNames, ['drive.mp4']);
+      expect(
+          m.bodyHtml,
+          '<p><video src="gchat-media:R%2F1%2B%3D" title="clip.mp4"></video></p>'
+          '<p><a href="https://drive.google.com/open?id=D1">drive.mp4</a></p>');
+      expect(m.attachmentNames, isEmpty);
     });
 
     test('a video downloads from media with alt=media, named by its type',
@@ -560,6 +562,81 @@ void main() {
       expect(
           await datasource().video('https://x.test/a.mp4', dir: dir.path),
           isNull);
+      expect(requests, isEmpty);
+    });
+  });
+
+  group('files', () {
+    test('an uploaded file is a ChatFile; a Drive file a link; neither a name',
+        () async {
+      routes['/spaces/g/messages'] = (_) => {
+            'messages': [
+              {
+                'name': 'spaces/g/messages/1',
+                'createTime': '2026-12-09T00:00:00Z',
+                'sender': {'name': 'users/1', 'displayName': 'Sophie'},
+                'attachment': [
+                  {
+                    'contentName': 'Report.pdf',
+                    'contentType': 'application/pdf',
+                    'source': 'UPLOADED_CONTENT',
+                    'attachmentDataRef': {'resourceName': 'R/2+='},
+                  },
+                  {
+                    'contentName': 'Plan <v2>.docx',
+                    'contentType': 'application/vnd.google-apps.document',
+                    'source': 'DRIVE_FILE',
+                    'driveDataRef': {'driveFileId': 'Dx_9-a'},
+                  },
+                  {
+                    'contentName': 'odd.bin',
+                    'driveDataRef': {'driveFileId': 'bad"id'},
+                  },
+                ],
+              },
+            ],
+          };
+      final page = await datasource().messages(const ChatConversation(
+          id: 'spaces/g', kind: ChatKind.group, title: 'G'));
+      final m = page.messages.single;
+      expect(m.files, [
+        const ChatFile(
+            name: 'Report.pdf',
+            src: 'gchat-media:R%2F2%2B%3D',
+            mimeType: 'application/pdf'),
+      ]);
+      expect(m.bodyHtml,
+          '<p><a href="https://drive.google.com/open?id=Dx_9-a">'
+          'Plan &lt;v2&gt;.docx</a></p>');
+      expect(m.attachmentNames, ['odd.bin']);
+    });
+
+    test('a file downloads from media with alt=media', () async {
+      routes['/media/R/2'] = (o) {
+        expect(o.queryParameters['alt'], 'media');
+        return ResponseBody.fromBytes([37, 80, 68, 70], 200, headers: {
+          Headers.contentTypeHeader: ['application/pdf'],
+        });
+      };
+      final bytes = await datasource()
+          .file('gchat-media:${Uri.encodeComponent('R/2')}');
+      expect(bytes, [37, 80, 68, 70]);
+    });
+
+    test('an error page or a refusal is not the file', () async {
+      routes['/media/H'] = (_) => ResponseBody.fromString('<html>', 200,
+          headers: {
+            Headers.contentTypeHeader: ['text/html'],
+          });
+      routes['/media/F'] = (_) => 403;
+      await expectLater(datasource().file('gchat-media:H'),
+          throwsA(isA<ServerException>()));
+      await expectLater(datasource().file('gchat-media:F'),
+          throwsA(isA<ServerException>()));
+    });
+
+    test('only its own references', () async {
+      expect(await datasource().file('https://x.test/a.pdf'), isNull);
       expect(requests, isEmpty);
     });
   });

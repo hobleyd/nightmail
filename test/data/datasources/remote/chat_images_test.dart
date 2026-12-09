@@ -112,7 +112,9 @@ void main() {
       final page = await ds().messages(const ChatConversation(
           id: 'spaces/s', kind: ChatKind.group, title: 'S'));
       final m = page.messages.single;
-      expect(m.attachmentNames, ['plan.docx']);
+      // A Drive file is a link to Drive (google_chat_datasource_test).
+      expect(m.attachmentNames, isEmpty);
+      expect(m.bodyHtml, contains('drive.google.com/open?id=d'));
       final src = RegExp(r'src="([^"]+)"').firstMatch(m.bodyHtml)!.group(1)!;
       expect(src, startsWith('${GoogleChatDatasource.mediaScheme}:'));
 

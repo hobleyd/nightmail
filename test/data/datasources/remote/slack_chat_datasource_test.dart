@@ -647,6 +647,11 @@ void main() {
       expect(html(':woman-raising-hand::skin-tone-3:'),
           '\u{1F64B}\u{1F3FC}\u{200D}\u{2640}\u{FE0F}',
           reason: 'in a joined emoji the tone follows the person');
+      expect(html(':distorted_face: :face_with_bags_under_eyes:'),
+          '\u{1FAEA} \u{1FAE9}',
+          reason: 'Emoji 16/17, newer than emoji-data 15.1');
+      expect(html(':dancers::skin-tone-2:'), '\u{1F46F}\u{1F3FB}',
+          reason: 'a tone Unicode 17 added, under Slack\'s name');
       expect(html(':partyparrot:'), ':partyparrot:',
           reason: 'a workspace\'s own emoji is not a character');
     });

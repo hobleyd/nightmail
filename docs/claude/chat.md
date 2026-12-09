@@ -1570,7 +1570,9 @@ than falling into an account lookup that answers null.
   `:shortcodes:` become emoji from the full standard table
   (`lib/core/text/emoji_shortcodes.dart`, generated from iamcal/emoji-data —
   Slack's own names — by `tool/generate_emoji_shortcodes.py`; never edit by
-  hand), skin tones joined (`:wave::skin-tone-3:`, a reaction's
+  hand; emoji-data trails Unicode, so the script also reads Unicode's
+  `emoji-test.txt` and adds what emoji-data lacks under its CLDR name, which
+  is what Slack calls it: `:distorted_face:` is Emoji 17.0), skin tones joined (`:wave::skin-tone-3:`, a reaction's
   `thumbsup::skin-tone-2`). Not inside code, and not glued to a word or
   digit (`a:b:c`, `10:30:00`), which is what keeps one-letter names like
   `:a:`/`:b:` from eating text. One exception, because Slack shows it as

@@ -133,6 +133,10 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
   /// focus when it opens ([ChatConversationCubit.composerFocus]).
   bool _focusPick = false;
 
+  /// The caret is in the conversation (a composer), not the list's search.
+  /// On a phone the list gives way while the keyboard is up for it.
+  bool _composing = false;
+
   /// The unread list's share of the pane under the header, dragged at the
   /// divider; [AppSettings.loadChatPaneSplit] across launches, and held here
   /// so a pane reopened this session needs no read.
@@ -472,7 +476,8 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
             : null,
       );
     } else if (chat != null || picked != null) {
-      body = const ChatConversationView();
+      body = ChatConversationView(
+          focusOpenedThread: !widget.useBackNavigation);
     } else if (everyone.isNotEmpty && colleagues == null) {
       body = const Center(
         child: SizedBox(
@@ -492,7 +497,8 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
                   : 'Nobody on this email is in your organisation or has '
                       'chatted with you.');
     } else {
-      body = const ChatConversationView();
+      body = ChatConversationView(
+          focusOpenedThread: !widget.useBackNavigation);
     }
 
     final hasChat =
@@ -561,9 +567,21 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
                           _minUnread, box.maxHeight - _minConversation);
                       final top =
                           (box.maxHeight * _split).clamp(_minUnread, hi);
+                      // A phone writing in the conversation: the keyboard
+                      // leaves too little height to share, so the list
+                      // steps aside (kept, with its scroll and search) and
+                      // the messages get it all. The keyboard is read off
+                      // the view: the Scaffold this sits in strips it from
+                      // MediaQuery, and shrinks the body for it — so this
+                      // builder runs again as it comes and goes.
+                      final listAside = widget.useBackNavigation &&
+                          _composing &&
+                          View.of(context).viewInsets.bottom > 0;
                       return Column(
                       children: [
-                        SizedBox(
+                        Offstage(
+                          offstage: listAside,
+                          child: SizedBox(
                           height: top,
                           child: ChatPaneList(
                             key: ValueKey(chatId),
@@ -594,15 +612,30 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
                             onFound: () => _focusPick = true,
                           ),
                         ),
-                        _SplitHandle(
-                          onDrag: (dy) => setState(() => _split =
-                              ((top + dy).clamp(_minUnread, hi)) /
-                                  box.maxHeight),
-                          onEnd: _saveSplit,
+                        ),
+                        Offstage(
+                          offstage: listAside,
+                          child: _SplitHandle(
+                            onDrag: (dy) => setState(() => _split =
+                                ((top + dy).clamp(_minUnread, hi)) /
+                                    box.maxHeight),
+                            onEnd: _saveSplit,
+                          ),
                         ),
                         _conversationBar(c: c, person: person, chat: chat),
                         Divider(height: 1, color: c.separator),
-                        Expanded(child: body),
+                        Expanded(
+                          child: Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onFocusChange: (has) {
+                              if (has != _composing) {
+                                setState(() => _composing = has);
+                              }
+                            },
+                            child: body,
+                          ),
+                        ),
                       ],
                     );
                     },

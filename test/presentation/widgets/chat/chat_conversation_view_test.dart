@@ -357,6 +357,7 @@ void main() {
     Future<(_Repo, ChatConversationCubit)> pump(WidgetTester tester,
         {required bool slack,
         bool wide = false,
+        bool focusThread = true,
         List<ChatMessage>? messages}) async {
       final repo = _Repo(messages ?? [msg('1', 'Ann Lee', 'u-ann', 1)],
           ownId: 'u-me')
@@ -369,7 +370,8 @@ void main() {
         home: Scaffold(
           body: BlocProvider.value(
             value: cubit,
-            child: ChatConversationView(wideThreads: wide),
+            child: ChatConversationView(
+                wideThreads: wide, focusOpenedThread: focusThread),
           ),
         ),
       ));
@@ -452,6 +454,20 @@ void main() {
         await cubit.close();
       });
     }
+
+    testWidgets('on a phone Reply leaves the thread\'s box for a tap, so no '
+        'keyboard covers the thread', (tester) async {
+      final (_, cubit) = await pump(tester, slack: true, focusThread: false);
+      await tester.tap(find.text('Reply'));
+      await tester.pumpAndSettle();
+      final box = find.byType(TextField).last;
+      expect(tester.widget<TextField>(box).decoration!.hintText, 'Reply');
+      expect(tester.widget<TextField>(box).focusNode!.hasFocus, isFalse);
+      await tester.tap(box);
+      await tester.pump();
+      expect(tester.widget<TextField>(box).focusNode!.hasFocus, isTrue);
+      await cubit.close();
+    });
 
     testWidgets('clicking a message with replies opens its thread, marked '
         'in the list; one without replies opens nothing', (tester) async {

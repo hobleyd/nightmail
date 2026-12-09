@@ -30,9 +30,18 @@ import 'chat_person_style.dart';
 /// thread; with [wideThreads] the thread sits beside the posts, otherwise it
 /// covers them with a back arrow.
 class ChatConversationView extends StatelessWidget {
-  const ChatConversationView({super.key, this.wideThreads = false});
+  const ChatConversationView({
+    super.key,
+    this.wideThreads = false,
+    this.focusOpenedThread = true,
+  });
 
   final bool wideThreads;
+
+  /// Opening a thread puts the caret in its composer. Off on a phone: the
+  /// keyboard it raises covers most of the thread just opened, so the box
+  /// waits to be tapped.
+  final bool focusOpenedThread;
 
   @override
   Widget build(BuildContext context) {
@@ -134,6 +143,7 @@ class ChatConversationView extends StatelessWidget {
             sending: state.sending,
             showBack: !wideThreads,
             backLabel: isChannel ? 'Back to posts' : 'Back to messages',
+            focusOnOpen: focusOpenedThread,
           ),
         );
         if (!wideThreads) return colored(thread);
@@ -990,9 +1000,11 @@ class _ThreadPanel extends StatelessWidget {
     required this.sending,
     required this.showBack,
     required this.backLabel,
+    required this.focusOnOpen,
   });
 
   final String backLabel;
+  final bool focusOnOpen;
   final ChatMessage? post;
   final List<ChatMessage> replies;
   final bool loading;
@@ -1085,7 +1097,12 @@ class _ThreadPanel extends StatelessWidget {
             ),
           ),
         ),
-        _Composer(hint: 'Reply', sending: sending, inThread: true),
+        _Composer(
+          hint: 'Reply',
+          sending: sending,
+          inThread: true,
+          focusOnOpen: focusOnOpen,
+        ),
       ],
     );
   }
@@ -1096,10 +1113,15 @@ class _Composer extends StatefulWidget {
     required this.hint,
     required this.sending,
     this.inThread = false,
+    this.focusOnOpen = true,
   });
 
   final String hint;
   final bool sending;
+
+  /// The thread's composer takes the caret when the thread opens
+  /// ([ChatConversationView.focusOpenedThread]).
+  final bool focusOnOpen;
 
   /// The open thread's composer: it edits the thread's replies, the other
   /// one everything else.
@@ -1129,9 +1151,10 @@ class _ComposerState extends State<_Composer> {
     // Reply opens the thread with its box ready to type in. Beside the
     // list the thread composer already exists, so a newly opened thread
     // (the listener below) focuses it too; on a narrow screen it is built
-    // as the thread opens.
+    // as the thread opens. Not on a phone (focusOnOpen): the box waits to
+    // be tapped.
     if (widget.inThread) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.focusOnOpen) WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
       });
     } else {
@@ -1527,7 +1550,7 @@ class _ComposerState extends State<_Composer> {
               a.editingInThread != b.editingInThread,
           listener: _onEditing,
         ),
-        if (widget.inThread)
+        if (widget.inThread && widget.focusOnOpen)
           BlocListener<ChatConversationCubit, ChatConversationState>(
             listenWhen: (a, b) =>
                 b.threadPostId != null && a.threadPostId != b.threadPostId,

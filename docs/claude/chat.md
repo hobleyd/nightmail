@@ -701,7 +701,14 @@ deleted or retyped goes as the text it now is.
   open is marked in accent: a card's border, a chat row's 3 px left bar
   (its padding gives the width back so the bubble stays put) — the faint
   `selectionBg` tint alone was lost against the author's colour. Opening a thread puts the caret in its own
-  composer ("Reply"), narrow or beside the list. A reply sent from the thread bumps its parent's
+  composer ("Reply"), narrow or beside the list — except on a phone
+  (`ChatPanel.useBackNavigation` → `focusOpenedThread: false`), where the
+  keyboard it raised covered most of the thread just opened; there the box
+  waits for a tap. While the keyboard is up for the conversation (focus
+  inside it, not the list's search), the phone pane's unread/channel list
+  and its split handle go `Offstage` (state kept) so the messages get the
+  height. The keyboard is read from `View.of(context).viewInsets`: the
+  Scaffold strips it from `MediaQuery` in its body. A reply sent from the thread bumps its parent's
   count at once (`withOneMoreReply`) and stays out of the DM's list.
 - **Two composers, one target each.** `send(text, inThread:)`: only the
   thread's composer answers in the thread. Before this, the wide view's list

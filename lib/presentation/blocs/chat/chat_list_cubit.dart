@@ -65,19 +65,27 @@ class ChatListState extends Equatable {
 
   /// What a section collapsed to its unread conversations shows: those
   /// unread, the open one, and any read here since the system loaded
-  /// ([keptKeys]) — in [list]'s order.
+  /// ([keptKeys]) — in [list]'s order, which has the unread ones first.
   List<ChatConversation> unreadOnly(List<ChatConversation> list) => [
         for (final c in list)
           if (c.unread || c.key == selectedKey || keptKeys.contains(c.key)) c,
       ];
 
+  /// Whether [c] sits in a list's unread group: unread, or the open one —
+  /// opening an unread conversation reads it, and it should not jump away
+  /// from under the click. It drops back once another is opened.
+  bool _ranksUnread(ChatConversation c) => c.unread || c.key == selectedKey;
+
+  /// [list] in the chosen order (by name, or the activity order it already
+  /// has), with the unread ones first — each group keeping that order.
   List<ChatConversation> _sorted(Iterable<ChatConversation> list) {
     final out = list.toList();
     if (sortByName) {
       out.sort((a, b) =>
           a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     }
-    return out;
+    // A partition, not sort(): List.sort is not stable.
+    return [...out.where(_ranksUnread), ...out.where((c) => !_ranksUnread(c))];
   }
 
   /// One-on-ones, group and meeting chats.
@@ -90,7 +98,7 @@ class ChatListState extends Equatable {
 
   /// Each team's channels, teams ordered by their busiest channel and
   /// channels by activity — the order [conversations] already has — or both
-  /// by name.
+  /// by name — unread channels, and the teams that have one, first.
   List<(String teamName, List<ChatConversation> channels)> get teams =>
       teamsOf(conversations);
 
@@ -109,7 +117,9 @@ class ChatListState extends Equatable {
     if (sortByName) {
       out.sort((a, b) => a.$1.toLowerCase().compareTo(b.$1.toLowerCase()));
     }
-    return out;
+    // Teams with an unread channel first, as each team's channels are.
+    bool live((String, List<ChatConversation>) t) => t.$2.any(_ranksUnread);
+    return [...out.where(live), ...out.where((t) => !live(t))];
   }
 
   /// How long a conversation may sit without anything new before the chat

@@ -275,7 +275,10 @@ Google: the newest message the unread check already reads, remembered in
   and wrong. **Teams is always whole**: Graph has no read state on channel
   messages, so unread-only would leave it permanently empty. The sort — most recent first or by name — is a menu
   beside search (`ChatListState.sortByName`), remembered in
-  `AppSettings.chat_sort_by_name`.
+  `AppSettings.chat_sort_by_name`. Either way every list puts its unread
+  conversations first (`ChatListState._sorted`, a stable partition), the
+  open one counted with them so reading it does not move it from under
+  the click; teams with an unread channel lead the Teams section.
 - **The pane's unread list** is the top of the pane — 30% to start; drag
   the divider below it (`_SplitHandle`) to resize, kept as a fraction in
   `AppSettings.chat_pane_split`, clamped so a row of the list and room for

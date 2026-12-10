@@ -331,6 +331,55 @@ void main() {
     );
     expect(state.unreadOnly(state.chats).map((c) => c.id), ['u', 'open']);
   });
+
+  group('unread first', () {
+    final list = [
+      chat('a', 'Alpha', 9),
+      chat('b', 'Bravo', 8, unread: true),
+      chat('c', 'Charlie', 7),
+      chat('d', 'Delta', 6, unread: true),
+    ];
+
+    test('newest first within the unread, then the read', () {
+      final state = ChatListState(conversations: list);
+      expect(state.chats.map((c) => c.id), ['b', 'd', 'a', 'c']);
+    });
+
+    test('by name within each group', () {
+      final state = ChatListState(conversations: [
+        chat('z', 'Zulu', 9, unread: true),
+        ...list,
+      ], sortByName: true);
+      expect(state.chats.map((c) => c.id), ['b', 'd', 'z', 'a', 'c']);
+    });
+
+    test('the open one stays with the unread once read', () {
+      final state = ChatListState(conversations: list, selectedKey: 'c');
+      expect(state.chats.map((c) => c.id), ['b', 'c', 'd', 'a']);
+    });
+
+    test('channels unread first, and teams with an unread channel first', () {
+      ChatConversation channel(String id, String team, int day,
+              {bool unread = false}) =>
+          ChatConversation(
+            id: id,
+            kind: ChatKind.channel,
+            title: id,
+            teamId: team,
+            teamName: team,
+            lastActivity: DateTime.utc(2026, 11, day),
+            unread: unread,
+          );
+      final state = ChatListState(conversations: [
+        channel('x1', 'X', 9),
+        channel('y1', 'Y', 8),
+        channel('y2', 'Y', 7, unread: true),
+      ]);
+      expect(
+          state.teams.map((t) => '${t.$1}: ${t.$2.map((c) => c.id).join(',')}'),
+          ['Y: y2,y1', 'X: x1']);
+    });
+  });
 }
 
 class _Repo implements ChatRepository {

@@ -633,6 +633,16 @@ void main() {
       expect(html('```a *b*\nc```'), contains('<pre>'));
     });
 
+    test('a run closes mid-word, as Slack does; it never opens mid-word', () {
+      expect(
+          html('*HAWK 3 in production: weekly report*\n'
+              '_E_very group has moved'),
+          '<b>HAWK 3 in production: weekly report</b><br>'
+          '<i>E</i>very group has moved');
+      expect(html('*N*ote and ~x~y'), '<b>N</b>ote and <s>x</s>y');
+      expect(html('snake_case_name and a*b*c'), 'snake_case_name and a*b*c');
+    });
+
     test('channels, broadcasts and bare links', () {
       expect(html('<#C1|general> <!here>'), '<b>#general</b> <b>@here</b>');
       expect(html('<mailto:a@b.test|a@b.test>'),

@@ -27,9 +27,26 @@ class MemoryChatLocalDatasource implements ChatLocalDatasource {
       messageLists['$accountId|$conversationKey'] =
           messages.take(ChatLocalDatasource.maxMessages).toList();
 
+  /// Per account; [unreadUnreadable] makes [unreadChats] throw, as a locked
+  /// Keychain does.
+  final unreadLists = <String, List<ChatConversation>>{};
+  bool unreadUnreadable = false;
+
+  @override
+  Future<List<ChatConversation>> unreadChats(String accountId) async {
+    if (unreadUnreadable) throw StateError('Keychain locked');
+    return unreadLists[accountId] ?? const [];
+  }
+
+  @override
+  Future<void> saveUnreadChats(
+          String accountId, List<ChatConversation> unread) async =>
+      unreadLists[accountId] = unread;
+
   @override
   Future<void> clear(String accountId) async {
     lists.remove(accountId);
+    unreadLists.remove(accountId);
     messageLists.removeWhere((k, _) => k.startsWith('$accountId|'));
   }
 }

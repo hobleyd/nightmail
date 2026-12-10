@@ -184,4 +184,48 @@ void main() {
     expect(await ds.conversations('acct'), isEmpty);
     expect(await ds.messages('slack:T1', 'C1'), [post]);
   });
+
+  group('a Slack workspace\'s remembered unread', () {
+    final channel = ChatConversation(
+      id: 'C1',
+      kind: ChatKind.space,
+      title: '#general',
+      threaded: true,
+      unread: true,
+      lastActivity: DateTime.utc(2026, 12, 11, 7, 30, 0, 0, 123),
+      lastMessagePreview: 'standup moved',
+      readUpTo: DateTime.utc(2026, 12, 10, 18),
+    );
+
+    test('comes back as it went in, its read marker too (the "New" line)',
+        () async {
+      expect(await ds.unreadChats('slack:T1'), isEmpty);
+      await ds.saveUnreadChats('slack:T1', [channel]);
+      final back = (await ds.unreadChats('slack:T1')).single;
+      expect(back.id, 'C1');
+      expect(back.unread, isTrue);
+      expect(back.lastActivity, channel.lastActivity);
+      expect(back.readUpTo, channel.readUpTo);
+      expect(await ds.conversations('slack:T1'), isEmpty,
+          reason: 'kept apart from the list');
+    });
+
+    test('one that will not decrypt throws: a locked Keychain is not '
+        '"nothing was unread"', () async {
+      await db.into(db.cachedChatLists).insert(CachedChatListsCompanion.insert(
+            accountId: ChatLocalDatasource.unreadKey('slack:T1'),
+            updatedAtMs: 0,
+            encryptedData: 'from another key',
+          ));
+      expect(ds.unreadChats('slack:T1'), throwsA(anything));
+    });
+
+    test('goes when the workspace is cleared', () async {
+      await ds.saveUnreadChats('slack:T1', [channel]);
+      await ds.saveUnreadChats('slack:T2', [channel]);
+      await ds.clear('slack:T1');
+      expect(await ds.unreadChats('slack:T1'), isEmpty);
+      expect(await ds.unreadChats('slack:T2'), hasLength(1));
+    });
+  });
 }

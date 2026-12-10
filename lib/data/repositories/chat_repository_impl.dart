@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show Dio;
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:fpdart/fpdart.dart';
 
@@ -26,6 +27,8 @@ class ChatRepositoryImpl implements ChatRepository {
     required ContactCacheRepository contacts,
     required this._slack,
     required this._local,
+    @visibleForTesting this._slackDio,
+    this._remembersUnread = true,
   })  : _accounts = accountManager,
         _contacts = contacts;
 
@@ -34,12 +37,22 @@ class ChatRepositoryImpl implements ChatRepository {
   final SlackWorkspaces _slack;
   final ChatLocalDatasource _local;
 
+  /// Slack's HTTP client in tests; the datasource's shared one otherwise.
+  final Dio? _slackDio;
+
+  /// Whether this isolate writes Slack's unread answer to disk — the main
+  /// window's only. Each window has its own rotation, so the chat window's
+  /// set lags main's by up to a lap; writing it would drop the newest of
+  /// main's finds from disk. Every window still seeds from it.
+  final bool _remembersUnread;
+
   /// The datasource behind a chat id: a Slack workspace for `slack:{team}`,
   /// otherwise the email account's own chat (null where it has none).
   ChatRemoteDatasource? _ds(String accountId) {
     final team = SlackWorkspace.teamIdOf(accountId);
     if (team != null) {
-      return SlackChatDatasource(workspaces: _slack, teamId: team);
+      return SlackChatDatasource(
+          workspaces: _slack, teamId: team, dio: _slackDio);
     }
     return _accounts.chatDatasourceForAccount(accountId);
   }
@@ -369,7 +382,15 @@ class ChatRepositoryImpl implements ChatRepository {
     if (access != ChatAccess.chatsOnly && access != ChatAccess.full) {
       return const [];
     }
+    final team = SlackWorkspace.teamIdOf(accountId);
+    final seedFailed = team != null && !await _seedUnread(accountId, team);
     final recent = await _guard(accountId, (ds) => ds.listRecentChats());
+    if (team != null && recent.isRight()) {
+      // The poll ran, so the Keychain answers: a stored list that still
+      // will not read is a bad blob, and this poll's answer replaces it.
+      if (seedFailed) SlackChatDatasource.seedUnread(team, const []);
+      await _rememberUnread(accountId, team);
+    }
     final unread = recent.match((f) {
       debugPrint('[Chat] unread check failed: ${f.message}');
       return const <ChatConversation>[];
@@ -410,6 +431,51 @@ class ChatRepositoryImpl implements ChatRepository {
           c,
     ];
   }
+
+  /// Restores what the last run counted unread in a Slack workspace into this
+  /// isolate's poll, once. False when the stored list could not be read (a
+  /// locked Keychain), to try again on the next poll — never as "nothing was
+  /// unread", which the next save would make true on disk.
+  Future<bool> _seedUnread(String accountId, String team) async {
+    if (SlackChatDatasource.seededUnread(team)) return true;
+    try {
+      final stored = await _local.unreadChats(accountId);
+      SlackChatDatasource.seedUnread(team, stored);
+      _savedUnread[accountId] = _unreadSignature(stored);
+      return true;
+    } catch (e) {
+      debugPrint('[Chat] $accountId: remembered unread unreadable: $e');
+      return false;
+    }
+  }
+
+  /// The Slack poll's answer as last written to disk, per account, so an
+  /// unchanged one is not encrypted and written every minute.
+  final _savedUnread = <String, String>{};
+
+  /// Keeps a Slack workspace's unread answer for the next run. Only after a
+  /// poll that ran, in an isolate whose seed was read: an answer built from
+  /// nothing — a failed poll, a locked Keychain — would wipe what was there.
+  /// Only the main window writes ([_remembersUnread]).
+  Future<void> _rememberUnread(String accountId, String team) async {
+    if (!_remembersUnread || !SlackChatDatasource.seededUnread(team)) return;
+    final unread = SlackChatDatasource.rememberedUnread(team);
+    final signature = _unreadSignature(unread);
+    if (_savedUnread[accountId] == signature) return;
+    try {
+      await _local.saveUnreadChats(accountId, unread);
+      _savedUnread[accountId] = signature;
+    } catch (e) {
+      debugPrint('[Chat] $accountId: could not remember unread: $e');
+    }
+  }
+
+  static String _unreadSignature(List<ChatConversation> unread) => ([
+        for (final c in unread)
+          '${c.id}@${c.lastActivity?.toIso8601String()}'
+              '/${c.readUpTo?.toIso8601String()}',
+      ]..sort())
+          .join(',');
 
   /// Conversations the unread poll saw something newer in than the list
   /// shows (Slack), or as new where the list has no preview (Google). One
@@ -664,6 +730,7 @@ class ChatRepositoryImpl implements ChatRepository {
     _conversations.remove(accountId);
     _listedAt.remove(accountId);
     _diskList.remove(accountId);
+    _savedUnread.remove(accountId);
     _noDelta.remove(accountId);
     _channelActivity.removeWhere((k, _) => k.startsWith('$accountId|'));
     try {

@@ -1194,6 +1194,133 @@ void main() {
         reason: 'one last found unread is asked about first');
   });
 
+  group('a fresh isolate', () {
+    // 30 channels; the ones in `unreadIds` have a message past last_read.
+    late Set<String> unreadIds;
+    late Set<String> members;
+    late List<String> asked;
+
+    setUp(() {
+      unreadIds = {};
+      members = {for (var i = 0; i < 30; i++) 'C$i'};
+      asked = [];
+      routes['users.conversations'] = (_) => {
+            'ok': true,
+            'channels': [
+              for (final id in members)
+                {'id': id, 'is_channel': true, 'name': id.toLowerCase()},
+            ],
+          };
+      routes['conversations.info'] = (o) {
+        final id = o.queryParameters['channel'] as String;
+        asked.add(id);
+        return {
+          'ok': true,
+          'channel': {
+            'id': id,
+            'is_channel': true,
+            'last_read': unreadIds.contains(id) ? '1.0' : '99.0',
+          },
+        };
+      };
+      routes['conversations.history'] = (o) => {
+            'ok': true,
+            'messages': [
+              {'ts': '2.${o.queryParameters['channel']!.substring(1)}',
+                'user': 'UANN'},
+            ],
+          };
+    });
+
+    ChatConversation seeded(String id) => ChatConversation(
+        id: id, kind: ChatKind.space, title: '#${id.toLowerCase()}',
+        threaded: true, unread: true);
+
+    Future<Set<String>> unread(SlackChatDatasource ds) async => {
+          for (final c in await ds.listRecentChats())
+            if (c.unread) c.id,
+        };
+
+    test('asks what the last run found unread before anything else, and '
+        'shows it at once', () async {
+      unreadIds = {'C29'};
+      SlackChatDatasource.seedUnread('T1', [seeded('C29'), seeded('C28')]);
+      expect(await unread(datasource()), {'C29'},
+          reason: 'C28 was read in Slack while NightMail was closed');
+      expect(asked.take(2).toSet(), {'C28', 'C29'},
+          reason: 'restored ones first, not when the rotation reaches them');
+    });
+
+    test('a restored one Slack cannot be asked about yet stays unread',
+        () async {
+      final info = routes['conversations.info']!;
+      routes['conversations.info'] = (o) => o.queryParameters['channel'] ==
+              'C29'
+          ? {'ok': false, 'error': 'ratelimited'}
+          : info(o);
+      SlackChatDatasource.seedUnread('T1', [seeded('C29')]);
+      final ds = datasource();
+      expect(await unread(ds), {'C29'});
+      expect(SlackChatDatasource.rememberedUnread('T1').map((c) => c.id),
+          ['C29']);
+    });
+
+    test('more restored than half the slots take all of them until each is '
+        'asked', () async {
+      final ids = [for (var i = 10; i < 22; i++) 'C$i'];
+      SlackChatDatasource.seedUnread('T1', [for (final id in ids) seeded(id)]);
+      final ds = datasource();
+      await ds.listRecentChats();
+      expect(asked, hasLength(8));
+      expect(ids, containsAll(asked));
+      asked.clear();
+      await ds.listRecentChats();
+      expect(asked, containsAll(ids.where((id) => !ids.take(8).contains(id))));
+      expect(await unread(ds), isEmpty, reason: 'every one was read');
+    });
+
+    test('a restored channel the user has left drops out', () async {
+      members.remove('C29');
+      SlackChatDatasource.seedUnread('T1', [seeded('C29')]);
+      expect(await unread(datasource()), isEmpty);
+      expect(asked, isNot(contains('C29')));
+    });
+
+    test('goes round every channel before re-asking the ones it just '
+        'checked', () async {
+      final ds = datasource();
+      await ds.listRecentChats();
+      await ds.listRecentChats();
+      expect(asked.toSet(), hasLength(16),
+          reason: 'the first lap is all rotation: twice the reach a poll');
+    });
+
+    test('after the first lap, every poll asks the busiest again', () async {
+      const busiest = {'C5', 'C12', 'C20', 'C27'};
+      routes['conversations.history'] = (o) => {
+            'ok': true,
+            'messages': [
+              {
+                'ts': busiest.contains(o.queryParameters['channel'])
+                    ? '3.0'
+                    : '1.5',
+                'user': 'UANN',
+              },
+            ],
+          };
+      final ds = datasource();
+      for (var poll = 0; poll < 4; poll++) {
+        await ds.listRecentChats();
+      }
+      expect(asked.toSet(), hasLength(30), reason: 'one lap');
+      for (var poll = 0; poll < 6; poll++) {
+        asked.clear();
+        await ds.listRecentChats();
+        expect(asked, containsAll(busiest), reason: 'poll ${poll + 5}');
+      }
+    });
+  });
+
   group('marking a channel read', () {
     const channel =
         ChatConversation(id: 'C1', kind: ChatKind.space, title: '#g');

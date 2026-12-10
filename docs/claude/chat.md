@@ -1593,6 +1593,35 @@ than falling into an account lookup that answers null.
   dropdown said 2 while Slack said 5. Those last found unread take the
   "newest" half of the slots first, so one read in Slack clears within a
   poll; the rotating half is never given up to them.
+- **…and survives a restart** (after 2.11.0). `_wasUnread` lived only in memory,
+  so a new run (an in-app update relaunches) started blind and lit each
+  unread channel only when the rotation reached it: 4 slots a minute,
+  20 minutes for 80 channels, while Slack bolded them all. The repository
+  now keeps the poll's answer in the encrypted chat cache
+  (`ChatLocalDatasource.unreadChats`, row `slack:{team}#unread`, with
+  `readUpTo` for the "New" line) and seeds a fresh isolate's poll before
+  its first ask (`SlackChatDatasource.seedUnread`). Restored entries count
+  unread until asked, and are asked first, taking every slot they need
+  (`_unconfirmed`), so one read in Slack while NightMail was closed clears
+  in a poll or two. Rules that keep the disk honest: write only after a
+  poll that *ran* (`unreadConversations` answers `[]` for a failed poll
+  too) and only in an isolate whose seed was read; a blob that will not
+  decrypt **throws** rather than reading empty, because a locked Keychain
+  (-25308 overnight) refuses the cache key as well as the token, and
+  "nothing was unread" would be saved over the real list. If the poll
+  succeeds and the blob still will not read, it is bad, and the poll's
+  answer replaces it. Only the main window writes (`remembersUnread`, from
+  `AppWindow.isMain`): the chat window's rotation lags main's by up to a
+  lap, and its write would drop main's newest finds. Every window seeds.
+- **A new isolate's first lap is all rotation.** Until `_rotation` has
+  gone round once, the "most recently active" half would only re-ask
+  channels this isolate checked a minute ago, so those slots go to the
+  rotation, doubling the reach for what arrived while NightMail was closed
+  or blind (persistence cannot cover that). The lap is counted apart
+  (`_firstLap`, then `_lapped` for good): `_rotation` wraps, and a check
+  against it fell cold again after every lap, so the busiest channels were
+  re-asked about one poll in eleven and a new message in them waited for
+  the rotation.
 - **Slack channels light the dot**, as they dot Slack's own dock icon (1.58.1
   left them out; the user expected the dot when the dropdown offered them).
   Muted channels count too — mute state is not in the Web API.

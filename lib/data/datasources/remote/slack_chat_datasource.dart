@@ -73,6 +73,14 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   /// count whenever the rotation passed it by.
   static final _wasUnread = <String, ChatConversation>{};
 
+  /// Workspaces whose last run's [_wasUnread] has been restored into this
+  /// isolate ([seedUnread]), and the restored conversations not asked about
+  /// since, per `team|id`. Those are asked first, ahead of the rest of the
+  /// poll, so one read in Slack while NightMail was closed clears within a
+  /// poll or two rather than when the rotation reaches it.
+  static final _seeded = <String>{};
+  static final _unconfirmed = <String>{};
+
   /// Direct messages by the other person's user id, per team, and when they
   /// were listed: [findOneOnOne] never opens one, so it looks here.
   static final _ims = <String, Map<String, String>>{};
@@ -81,6 +89,12 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   /// Where the unread poll's round-robin has got to, per `team|dm` and
   /// `team|channel`.
   static final _rotation = <String, int>{};
+
+  /// How many slots the rotation has spent per `team|dm` and `team|channel`
+  /// since this isolate started, until it has gone round once — then the
+  /// key is in [_lapped] for good. [_rotation] wraps, so it cannot say.
+  static final _firstLap = <String, int>{};
+  static final _lapped = <String>{};
 
   /// How many direct and group messages, and how many channels, one unread
   /// poll asks about: `conversations.info` is Tier 3 (50+ a minute), and
@@ -134,10 +148,39 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     _replyPreview.clear();
     _replyLatest.clear();
     _wasUnread.clear();
+    _seeded.clear();
+    _unconfirmed.clear();
     _ims.clear();
     _imsListedAt.clear();
     _rotation.clear();
+    _firstLap.clear();
+    _lapped.clear();
   }
+
+  /// Whether [seedUnread] has run for [teamId] in this isolate.
+  static bool seededUnread(String teamId) => _seeded.contains(teamId);
+
+  /// Gives a fresh isolate what the last run found unread in [teamId] (the
+  /// repository keeps it on disk). Every one stays unread until the poll
+  /// asks about it, which it does first. Without this a restart started
+  /// blind: 4 rotating channel slots a minute meant 80 channels took 20
+  /// minutes to light again, while Slack showed them unread all along.
+  static void seedUnread(String teamId, List<ChatConversation> unread) {
+    _seeded.add(teamId);
+    for (final c in unread) {
+      final key = '$teamId|${c.id}';
+      if (_wasUnread.containsKey(key)) continue;
+      _wasUnread[key] = c.unread ? c : c.copyWith(unread: true);
+      _unconfirmed.add(key);
+    }
+  }
+
+  /// What this isolate counts unread in [teamId] — the last answer for each
+  /// conversation, seeded ones included: what to keep across a restart.
+  static List<ChatConversation> rememberedUnread(String teamId) => [
+        for (final e in _wasUnread.entries)
+          if (e.key.startsWith('$teamId|')) e.value,
+      ];
 
   @override
   bool get searchesOnServer => true;
@@ -226,6 +269,7 @@ class SlackChatDatasource implements ChatRemoteDatasource {
             readUpTo: _ts(channel['last_read'] as String?),
           );
           final key = '$teamId|${checked.id}';
+          _unconfirmed.remove(key);
           if (checked.unread) {
             _wasUnread[key] = checked;
           } else {
@@ -252,26 +296,51 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   /// clears soon) and then the most recently active, the rest in turn — in
   /// Slack's listing order, which holds still between polls where activity
   /// does not, so every one is reached within `all / (n / 2)` polls.
+  ///
+  /// Two exceptions while an isolate is new. Ones [seedUnread] restored and
+  /// not yet asked about take every slot they need, first. And until the
+  /// rotation has gone round once, the "most recently active" are only the
+  /// ones this isolate itself checked a minute ago — the rotation gets their
+  /// slots instead, so what arrived while NightMail was closed (or the Mac
+  /// locked: the Keychain refuses the token) is found twice as fast.
   List<Map<String, dynamic>> _pick(
       List<Map<String, dynamic>> all, int n, String kind) {
     if (all.length <= n) return all;
     String? latestOf(Map<String, dynamic> c) => _latest['$teamId|${c['id']}'];
     bool wasUnread(Map<String, dynamic> c) =>
         _wasUnread.containsKey('$teamId|${c['id']}');
-    final known = all.where((c) => latestOf(c) != null).toList()
-      ..sort((a, b) => latestOf(b)!.compareTo(latestOf(a)!));
-    final picked = [
-      ...all.where(wasUnread),
-      ...known.where((c) => !wasUnread(c)),
-    ].take(n ~/ 2).toList();
-    final rest = all.where((c) => !picked.contains(c)).toList();
     final key = '$teamId|$kind';
+    final lapped = _lapped.contains(key);
+    final known = lapped
+        ? (all.where((c) => latestOf(c) != null).toList()
+          ..sort((a, b) => latestOf(b)!.compareTo(latestOf(a)!)))
+        : const <Map<String, dynamic>>[];
+    final unconfirmed = all
+        .where((c) => _unconfirmed.contains('$teamId|${c['id']}'))
+        .take(n)
+        .toList();
+    final first = unconfirmed.toSet();
+    final picked = [
+      ...unconfirmed,
+      ...[
+        ...all.where(wasUnread),
+        ...known.where((c) => !wasUnread(c)),
+      ]
+          .where((c) => !first.contains(c))
+          .take((n ~/ 2 - unconfirmed.length).clamp(0, n)),
+    ];
+    final rest = all.where((c) => !picked.contains(c)).toList();
     final start = (_rotation[key] ?? 0) % rest.length;
     final room = n - picked.length;
     for (var i = 0; i < room; i++) {
       picked.add(rest[(start + i) % rest.length]);
     }
     _rotation[key] = start + room;
+    if (!lapped &&
+        (_firstLap[key] = (_firstLap[key] ?? 0) + room) >= all.length) {
+      _lapped.add(key);
+      _firstLap.remove(key);
+    }
     return picked;
   }
 
@@ -467,6 +536,7 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   @override
   Future<void> markRead(ChatConversation chat) async {
     _wasUnread.remove('$teamId|${chat.id}');
+    _unconfirmed.remove('$teamId|${chat.id}');
     if (chat.kind == ChatKind.space) {
       final scopes = (await _workspaces.byTeam(teamId))?.scopes;
       if (scopes == null ||

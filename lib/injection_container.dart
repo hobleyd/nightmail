@@ -217,6 +217,7 @@ import 'presentation/blocs/tasks/tasks_bloc.dart';
 import 'presentation/blocs/theme/theme_cubit.dart';
 import 'presentation/blocs/update/update_cubit.dart';
 import 'core/platform/platform.dart';
+import 'core/platform/window_utils.dart' show AppWindow;
 
 final sl = GetIt.instance;
 
@@ -504,6 +505,8 @@ Future<void> configureDependencies() async {
         database: sl<AppDatabase>(),
         encryption: sl<CacheEncryptionService>(),
       ),
+      // Slack's unread answer is kept for the next run by main alone.
+      remembersUnread: AppWindow.isMain,
     ),
   );
   sl.registerLazySingleton<SpamFilterRepository>(

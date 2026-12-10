@@ -45,9 +45,23 @@ abstract interface class ChatLocalDatasource {
   Future<void> saveMessages(
       String accountId, String conversationKey, List<ChatMessage> messages);
 
+  /// What a Slack workspace's unread poll last counted unread, so a restart
+  /// shows it at once instead of waiting for the poll's rotation to come
+  /// round. Kept beside the list as its own blob (`{accountId}#unread`).
+  /// Empty when nothing is stored; unlike [conversations], a blob that does
+  /// not decrypt **throws**: a locked Keychain must not read as "nothing was
+  /// unread", or the next save would wipe what was.
+  Future<List<ChatConversation>> unreadChats(String accountId);
+
+  Future<void> saveUnreadChats(
+      String accountId, List<ChatConversation> unread);
+
   /// Everything cached for [accountId]: a removed account, a disconnected
   /// Slack workspace.
   Future<void> clear(String accountId);
+
+  /// The `cached_chat_lists` row [unreadChats] keeps.
+  static String unreadKey(String accountId) => '$accountId#unread';
 }
 
 class ChatLocalDatasourceImpl implements ChatLocalDatasource {
@@ -128,9 +142,30 @@ class ChatLocalDatasourceImpl implements ChatLocalDatasource {
   }
 
   @override
+  Future<List<ChatConversation>> unreadChats(String accountId) async {
+    final row = await (_db.select(_db.cachedChatLists)
+          ..where((t) =>
+              t.accountId.equals(ChatLocalDatasource.unreadKey(accountId))))
+        .getSingleOrNull();
+    if (row == null) return const [];
+    final list = jsonDecode(await _encryption.decrypt(row.encryptedData));
+    return [
+      for (final c in list as List)
+        if (c is Map<String, dynamic>) conversationFromJson(c),
+    ];
+  }
+
+  @override
+  Future<void> saveUnreadChats(
+          String accountId, List<ChatConversation> unread) =>
+      saveConversations(ChatLocalDatasource.unreadKey(accountId), unread);
+
+  @override
   Future<void> clear(String accountId) async {
     await (_db.delete(_db.cachedChatLists)
-          ..where((t) => t.accountId.equals(accountId)))
+          ..where((t) =>
+              t.accountId.equals(accountId) |
+              t.accountId.equals(ChatLocalDatasource.unreadKey(accountId))))
         .go();
     await (_db.delete(_db.cachedChatMessages)
           ..where((t) => t.accountId.equals(accountId)))
@@ -174,6 +209,7 @@ class ChatLocalDatasourceImpl implements ChatLocalDatasource {
           ],
         if (c.threaded) 'threaded': true,
         if (c.unread) 'unread': true,
+        'readUpTo': ?c.readUpTo?.toIso8601String(),
         if (c.noMessages) 'noMessages': true,
       };
 
@@ -197,6 +233,7 @@ class ChatLocalDatasourceImpl implements ChatLocalDatasource {
         ],
         threaded: j['threaded'] == true,
         unread: j['unread'] == true,
+        readUpTo: _date(j['readUpTo']),
         noMessages: j['noMessages'] == true,
       );
 

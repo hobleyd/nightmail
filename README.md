@@ -217,6 +217,7 @@ Settings → Accounts.
 - Videos sent on Slack, Teams and Google Chat play inside NightMail; Slack and Google videos stream straight away on desktop, and Teams recordings stream from SharePoint/OneDrive without a download
 - Forward a chat message, with its pictures and files and an optional note, to another chat or channel
 - Share an email to chat from the reading pane: its newest message (without the quoted history), editable before sending, goes to any chats, channels or people you pick
+- Right-click a chat picture to open, copy or save it, or a chat file to open, copy (as the file itself, ready to paste in Finder or Explorer) or save it
 
 ### Contacts
 - Typeahead in the compose window drawing from three sources:

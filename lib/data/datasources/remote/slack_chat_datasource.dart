@@ -2171,13 +2171,15 @@ class SlackChatDatasource implements ChatRemoteDatasource {
         RegExp(r'`([^`\n]+)`'), (m) => '<code>${m[1]}</code>');
     // A run opens only at a word's start (so `snake_case_name` stays text)
     // but may close mid-word: Slack shows `_E_very` as an italic E, the
-    // drop-cap a pasted report uses.
-    html = html.replaceAllMapped(RegExp(r'(?<![\w*])\*([^*\n]+)\*(?!\*)'),
+    // drop-cap a pasted report uses. Another style's marker is not a word:
+    // `\w` counts `_`, so Slack's bold italic `_*Heading*_` showed its
+    // asterisks.
+    html = html.replaceAllMapped(RegExp(r'(?<![a-zA-Z0-9*])\*([^*\n]+)\*(?!\*)'),
         (m) => '<b>${m[1]}</b>');
     html = html.replaceAllMapped(
         RegExp(r'(?<![\w_])_([^_\n]+)_(?!_)'), (m) => '<i>${m[1]}</i>');
     html = html.replaceAllMapped(
-        RegExp(r'(?<![\w~])~([^~\n]+)~(?!~)'), (m) => '<s>${m[1]}</s>');
+        RegExp(r'(?<![a-zA-Z0-9~])~([^~\n]+)~(?!~)'), (m) => '<s>${m[1]}</s>');
     html = html.replaceAllMapped(RegExp(r'(^|\n)&gt; ?([^\n]*)'),
         (m) => '${m[1]}<blockquote>${m[2]}</blockquote>');
     if (images.isNotEmpty) {

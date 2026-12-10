@@ -641,6 +641,9 @@ void main() {
           '<i>E</i>very group has moved');
       expect(html('*N*ote and ~x~y'), '<b>N</b>ote and <s>x</s>y');
       expect(html('snake_case_name and a*b*c'), 'snake_case_name and a*b*c');
+      expect(html('_*HAWK 3 weekly report*_ and _~old~_'),
+          '<i><b>HAWK 3 weekly report</b></i> and <i><s>old</s></i>',
+          reason: 'Slack writes bold italic as _*…*_');
     });
 
     test('channels, broadcasts and bare links', () {

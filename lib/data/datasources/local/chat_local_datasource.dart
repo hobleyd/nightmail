@@ -28,7 +28,8 @@ abstract interface class ChatLocalDatasource {
   /// with another rendering reads as empty and the server fills it again.
   /// 3: a Slack file is a [ChatFile] to open, no longer a bare name.
   /// 4: so is a Google upload, and a Google Drive file is a link to it.
-  static const messageRendering = 4;
+  /// 5: Slack bold italic (`_*…*_`) and a run closing mid-word (`_E_very`).
+  static const messageRendering = 5;
 
   /// Empty when nothing is cached (or the blob no longer decrypts).
   Future<List<ChatConversation>> conversations(String accountId);

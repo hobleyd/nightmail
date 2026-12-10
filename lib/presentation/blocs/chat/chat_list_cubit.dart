@@ -24,6 +24,7 @@ class ChatListState extends Equatable {
     this.unreadKnown = false,
     this.unreadBySource = const {},
     this.keptKeys = const {},
+    this.heldKeys = const {},
   });
 
   final String? accountId;
@@ -63,6 +64,14 @@ class ChatListState extends Equatable {
   /// sections — only the Chat pane's unread list lets read ones go.
   final Set<String> keptKeys;
 
+  /// Every conversation that has sat in a list's unread group since the
+  /// window was last focused — unread, or open — held there until it loses
+  /// focus. Reading the second of two unread channels would otherwise drop
+  /// the first (no longer unread, no longer open) to the read ones, and the
+  /// rows under the pointer move. Released on blur, when nobody is
+  /// pointing ([ChatListCubit.windowBlurred]).
+  final Set<String> heldKeys;
+
   /// What a section collapsed to its unread conversations shows: those
   /// unread, the open one, and any read here since the system loaded
   /// ([keptKeys]) — in [list]'s order, which has the unread ones first.
@@ -73,8 +82,10 @@ class ChatListState extends Equatable {
 
   /// Whether [c] sits in a list's unread group: unread, or the open one —
   /// opening an unread conversation reads it, and it should not jump away
-  /// from under the click. It drops back once another is opened.
-  bool _ranksUnread(ChatConversation c) => c.unread || c.key == selectedKey;
+  /// from under the click — or either since the window was focused
+  /// ([heldKeys]). It drops back once the window loses focus.
+  bool _ranksUnread(ChatConversation c) =>
+      c.unread || c.key == selectedKey || heldKeys.contains(c.key);
 
   /// [list] in the chosen order (by name, or the activity order it already
   /// has), with the unread ones first — each group keeping that order.
@@ -134,7 +145,8 @@ class ChatListState extends Equatable {
     final at = c.lastActivity;
     return (c.noMessages || at == null || now.difference(at) > quietAfter) &&
         !c.unread &&
-        c.key != selectedKey;
+        c.key != selectedKey &&
+        !heldKeys.contains(c.key);
   }
 
   ChatConversation? get selected => selectedKey == null
@@ -156,6 +168,7 @@ class ChatListState extends Equatable {
     bool? unreadKnown,
     Map<String, int>? unreadBySource,
     Set<String>? keptKeys,
+    Set<String>? heldKeys,
   }) =>
       ChatListState(
         accountId: accountId ?? this.accountId,
@@ -172,6 +185,7 @@ class ChatListState extends Equatable {
         unreadKnown: unreadKnown ?? this.unreadKnown,
         unreadBySource: unreadBySource ?? this.unreadBySource,
         keptKeys: keptKeys ?? this.keptKeys,
+        heldKeys: heldKeys ?? this.heldKeys,
       );
 
   @override
@@ -190,6 +204,7 @@ class ChatListState extends Equatable {
         unreadKnown,
         unreadBySource,
         keptKeys,
+        heldKeys,
       ];
 }
 
@@ -306,26 +321,51 @@ class ChatListCubit extends Cubit<ChatListState> {
 
   /// Every emit carries [ChatListState.unreadBySource] worked out afresh, so
   /// no path that changes the unread rows can leave the picker's dots behind,
-  /// and [ChatListState.keptKeys] grown by whatever is unread or open now.
+  /// and [ChatListState.keptKeys] grown by whatever is unread or open now —
+  /// [ChatListState.heldKeys] too, while the window has focus.
   @override
   void emit(ChatListState state) {
     final accountId = state.accountId;
+    final now = {
+      for (final c in state.conversations)
+        if (c.unread) c.key,
+      ?state.selectedKey,
+    };
+    // Grown while focused; only what ranks unread now while not.
+    final held = _focused ? {..._held, ...now} : now;
+    _held = held.length == _held.length && _held.containsAll(held)
+        ? _held
+        : held;
     var kept = const <String>{};
     if (accountId != null) {
       final had = _kept[accountId] ?? const <String>{};
-      kept = {
-        ...had,
-        for (final c in state.conversations)
-          if (c.unread) c.key,
-        if (state.selectedKey != null) state.selectedKey!,
-      };
+      kept = {...had, ...now};
       // The same set while nothing joins it, so an unchanged state stays
       // equal and is not emitted again.
       if (kept.length == had.length) kept = had;
       _kept[accountId] = kept;
     }
     super.emit(state.copyWith(
-        unreadBySource: _unreadCounts(accountId), keptKeys: kept));
+        unreadBySource: _unreadCounts(accountId),
+        keptKeys: kept,
+        heldKeys: _held));
+  }
+
+  /// [ChatListState.heldKeys]: the same set while nothing joins or leaves
+  /// it, so an unchanged state stays equal and is not emitted again.
+  Set<String> _held = const {};
+
+  /// Whether the chat window has focus. It opens focused — it is opened by
+  /// a click — and the window says when that changes.
+  bool _focused = true;
+
+  /// The window gained focus: what ranks unread from now on is held there.
+  void windowFocused() => _focused = true;
+
+  /// The window lost focus: the lists re-sort to what is unread now.
+  void windowBlurred() {
+    _focused = false;
+    if (!isClosed) emit(state);
   }
 
   /// [ChatListState.keptKeys] by system, for the window's lifetime.
@@ -404,6 +444,8 @@ class ChatListCubit extends Cubit<ChatListState> {
     _activityAsked.clear();
     _previewAsked.clear();
     _unread = const {};
+    // Another system's rows: nothing of this one's is under the pointer.
+    _held = const {};
     emit(ChatListState(
         accountId: accountId, loading: true, sortByName: state.sortByName));
     _applyRelayed();

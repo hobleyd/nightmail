@@ -5,6 +5,7 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../widgets/app_text_shortcuts.dart';
 import '../../core/platform/touch_metrics.dart';
@@ -106,7 +107,8 @@ class _ChatWindowPage extends StatefulWidget {
   State<_ChatWindowPage> createState() => _ChatWindowPageState();
 }
 
-class _ChatWindowPageState extends State<_ChatWindowPage> {
+class _ChatWindowPageState extends State<_ChatWindowPage>
+    with WindowListener {
   String? _accountId;
   double _listWidth = 300;
 
@@ -127,7 +129,19 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
     _loadSlack();
     ChatReadRelay.start(repo);
     unawaited(_listenForTargets());
+    try {
+      windowManager.addListener(this);
+    } catch (_) {}
   }
+
+  /// The lists hold what was unread in place while the window has focus,
+  /// so a row never moves from under the pointer; they re-sort on blur
+  /// ([ChatListState.heldKeys]).
+  @override
+  void onWindowFocus() => context.read<ChatListCubit>().windowFocused();
+
+  @override
+  void onWindowBlur() => context.read<ChatListCubit>().windowBlurred();
 
   /// The Chat pane points a window that is already open with
   /// [ChatWindowTarget.openMethod].
@@ -173,6 +187,9 @@ class _ChatWindowPageState extends State<_ChatWindowPage> {
 
   @override
   void dispose() {
+    try {
+      windowManager.removeListener(this);
+    } catch (_) {}
     _slackChanges?.cancel();
     super.dispose();
   }

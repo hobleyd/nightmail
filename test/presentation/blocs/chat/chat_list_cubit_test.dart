@@ -78,6 +78,46 @@ void main() {
     expect(t.unreadOnly(t.chats).map((c) => c.id), ['a']);
   });
 
+  test('a read chat holds its place in the unread group until blur',
+      () async {
+    // Reading the second of two unread chats once dropped the first to the
+    // read ones, moving the row under the pointer.
+    repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8), chat('c', 'Cy', 7)];
+    repo.unread = [
+      chat('b', 'Bob', 8, unread: true),
+      chat('c', 'Cy', 7, unread: true),
+    ];
+    await cubit.load('slack:T1');
+    await pumpEventQueue();
+    List<String> order() => [for (final c in cubit.state.chats) c.id];
+    expect(order(), ['b', 'c', 'a']);
+    cubit.select('b');
+    cubit.select('c');
+    expect(order(), ['b', 'c', 'a']);
+    expect(unread(), {'a': false, 'b': false, 'c': false});
+
+    cubit.windowBlurred();
+    expect(order(), ['c', 'a', 'b'], reason: 're-sorted: only the open one');
+
+    // Unfocused, only the open one ranks; focused again, each is held.
+    cubit.select('a');
+    expect(order(), ['a', 'b', 'c']);
+    cubit.windowFocused();
+    cubit.select('c');
+    cubit.select('a');
+    expect(order(), ['a', 'c', 'b']);
+  });
+
+  test('another system holds nothing of the last one', () async {
+    repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8)];
+    await cubit.load('slack:T1');
+    cubit.select('b');
+    cubit.select(null);
+    expect(cubit.state.heldKeys, {'b'});
+    await cubit.load('google-acct');
+    expect(cubit.state.heldKeys, isEmpty);
+  });
+
   test('sections sort by name when asked', () async {
     // Newest first, as the repository lists them.
     repo.list = [chat('z', 'zed', 9), chat('m', 'Mia', 5), chat('a', 'Ann', 1)];

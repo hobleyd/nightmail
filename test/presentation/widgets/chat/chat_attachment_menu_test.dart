@@ -202,7 +202,7 @@ void main() {
     expect(copied, hasLength(1));
     expect(copied.single.single, endsWith('/brief.pdf'));
     expect(File(copied.single.single).readAsBytesSync(), [37, 80, 68, 70]);
-  }, variant: desktop);
+  }, variant: desktops);
 
   testWidgets('Linux copies too; a phone has no right-click menu',
       (tester) async {

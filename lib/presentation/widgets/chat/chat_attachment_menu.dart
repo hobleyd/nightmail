@@ -109,6 +109,12 @@ class _EagerSecondaryClick extends OneSequenceGestureRecognizer {
   }
 
   @override
+  void rejectGesture(int pointer) {
+    // Lost the arena after all: the release is someone else's.
+    stopTrackingPointer(pointer);
+  }
+
+  @override
   void didStopTrackingLastPointer(int pointer) {}
 
   @override

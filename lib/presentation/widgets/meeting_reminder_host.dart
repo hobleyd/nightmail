@@ -46,6 +46,7 @@ class _MeetingReminderHostState extends State<MeetingReminderHost> {
   void initState() {
     super.initState();
     _subscription = _board.updates.listen(_onUpdate);
+    MeetingReminderChannel.attach(_board);
     if (_usesWindow) unawaited(MeetingReminderChannel.listen(_board));
     unawaited(_board.start());
   }

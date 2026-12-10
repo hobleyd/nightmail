@@ -1345,8 +1345,9 @@ class _EventEditFormState extends State<EventEditForm> {
                 // location text. Now that the two are separate fields it needs
                 // somewhere of its own, or editing a meeting would hide the one
                 // thing most attendees actually want from it.
-                if (widget.event?.onlineMeetingUrl case final url?)
-                  _JoinLinkRow(url: url),
+                if (widget.event case final event?
+                    when event.onlineMeetingUrl != null)
+                  _JoinLinkRow(event: event, url: event.onlineMeetingUrl!),
                 const SizedBox(height: 10),
                 RecipientInputField(
                   label: 'Guests',
@@ -3012,8 +3013,9 @@ class _OnlineMeetingButton extends StatelessWidget {
 /// Shows the platform's name rather than the URL: a Teams or Meet link is a long
 /// opaque token that tells the reader nothing and would swamp the row.
 class _JoinLinkRow extends StatelessWidget {
-  const _JoinLinkRow({required this.url});
+  const _JoinLinkRow({required this.event, required this.url});
 
+  final CalendarEvent event;
   final String url;
 
   @override
@@ -3033,9 +3035,7 @@ class _JoinLinkRow extends StatelessWidget {
           Tooltip(
             message: url,
             child: GestureDetector(
-              onTap: () => unawaited(
-                launchMeetingJoinUrl(url),
-              ),
+              onTap: () => joinCalendarMeeting(event),
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: Text(

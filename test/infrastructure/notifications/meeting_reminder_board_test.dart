@@ -178,6 +178,57 @@ void main() {
           reason: 'a silenced meeting\'s next alert does not front the dialog');
     });
 
+    test('joining from the calendar empties the dialog like its own Join',
+        () async {
+      now = start;
+      board.update({
+        'a': [
+          event('1', joinUrl: 'https://teams.example/1'),
+          event('2', at: start.add(const Duration(minutes: 5))),
+        ],
+      }, known: {'a'});
+      await settle();
+      expect(board.rows, hasLength(2));
+
+      board.joined('1', start);
+      await settle();
+      expect(updates.last.rows, isEmpty, reason: 'the dialog closes');
+      expect(updates.last.alert, isFalse);
+
+      now = start.add(const Duration(minutes: 5));
+      board.recompute();
+      await settle();
+      expect([for (final r in board.rows) r.eventId], ['2'],
+          reason: 'the other meeting was snoozed, not silenced');
+    });
+
+    test('a meeting joined before its first alert stays silent', () async {
+      board.update({
+        'a': [event('1', reminderMinutes: 0, joinUrl: 'https://teams.example')]
+      }, known: {'a'});
+      now = start.subtract(const Duration(minutes: 3));
+      board.recompute();
+      board.joined('1', start);
+
+      now = start;
+      board.recompute();
+      await settle();
+      expect(board.rows, isEmpty);
+      expect(updates.where((u) => u.alert), isEmpty,
+          reason: 'its "Starting now" does not pop up over the call');
+    });
+
+    test('joining with a different start leaves the meeting alone', () {
+      board.update({'a': [event('1')]}, known: {'a'});
+      board.joined('1', start.add(const Duration(days: 7)));
+      expect(board.rows, isEmpty,
+          reason: 'the other row is snoozed, as Join in the dialog would');
+      now = start.subtract(const Duration(minutes: 10));
+      board.recompute();
+      expect(board.rows.single.minutesUntilStart, 10,
+          reason: 'but a different occurrence was joined, so not silenced');
+    });
+
     test('a moved meeting comes back after being silenced', () {
       board.update({'a': [event('1')]}, known: {'a'});
       board.silence(board.rows.single.meetingKey);

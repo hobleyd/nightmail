@@ -29,6 +29,14 @@ abstract final class MeetingReminderChannel {
   static const _snapshotMethod = 'snapshot';
   static const _dismissMethod = 'dismiss';
   static const _silenceMethod = 'silence';
+  static const _joinedMethod = 'joined';
+
+  /// The main window's board, once [attach] has run there.
+  static MeetingReminderBoard? _board;
+
+  /// Hands [joined] the main window's board on every platform, including the
+  /// mobile ones, which have no reminders window and so never [listen].
+  static void attach(MeetingReminderBoard board) => _board = board;
 
   /// Main window only.
   static Future<void> listen(MeetingReminderBoard board) async {
@@ -44,6 +52,13 @@ abstract final class MeetingReminderChannel {
           case _silenceMethod:
             final key = call.arguments as String?;
             if (key != null) board.silence(key);
+          case _joinedMethod:
+            final args = call.arguments;
+            if (args is Map) {
+              final id = args['eventId'] as String?;
+              final start = DateTime.tryParse(args['start'] as String? ?? '');
+              if (id != null && start != null) board.joined(id, start);
+            }
         }
         return null;
       });
@@ -77,6 +92,26 @@ abstract final class MeetingReminderChannel {
       await _channel.invokeMethod<void>(_silenceMethod, meetingKey);
     } catch (e) {
       debugPrint('MeetingReminderChannel.silence failed: $e');
+    }
+  }
+
+  /// A meeting was joined outside the reminders dialog (the calendar's Join),
+  /// so the dialog closes as if its own Join had been pressed — see
+  /// [MeetingReminderBoard.joined]. Callable from any window: the calendar can
+  /// be its own window, whose engine has a board nobody shows.
+  static Future<void> joined(String eventId, DateTime start) async {
+    final board = _board;
+    if (AppWindow.isMain) {
+      board?.joined(eventId, start);
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>(_joinedMethod, {
+        'eventId': eventId,
+        'start': start.toUtc().toIso8601String(),
+      });
+    } catch (e) {
+      debugPrint('MeetingReminderChannel.joined failed: $e');
     }
   }
 }

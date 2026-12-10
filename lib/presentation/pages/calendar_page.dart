@@ -2428,7 +2428,7 @@ class _EventTile extends StatelessWidget {
                 right: 0,
                 bottom: 0,
                 child:
-                    _JoinButton(url: event.onlineMeetingUrl!, color: color),
+                    _JoinButton(event: event, color: color),
               ),
           ],
         ),
@@ -2455,9 +2455,9 @@ bool _isJoinable(CalendarEvent event, DateTime now) {
 /// an [EventHoverSuppressor] keeps the meeting's hover card from covering the
 /// pill the pointer is aiming at.
 class _JoinButton extends StatelessWidget {
-  const _JoinButton({required this.url, required this.color});
+  const _JoinButton({required this.event, required this.color});
 
-  final String url;
+  final CalendarEvent event;
   final Color color;
 
   @override
@@ -2468,9 +2468,7 @@ class _JoinButton extends StatelessWidget {
     return EventHoverSuppressor(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => unawaited(
-          launchMeetingJoinUrl(url),
-        ),
+        onTap: () => joinCalendarMeeting(event),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
           decoration: BoxDecoration(
@@ -2687,7 +2685,6 @@ void _showEventContextMenu(
     position.dy,
   );
 
-  final meetingUrl = event.onlineMeetingUrl;
   final hasMeetingLink = event.hasOnlineMeeting;
 
   final isRecurring = event.isRecurringOccurrence;
@@ -2756,7 +2753,7 @@ void _showEventContextMenu(
       if (action == null || !context.mounted) return;
       switch (action) {
         case _EventMenuAction.joinMeeting:
-          unawaited(launchMeetingJoinUrl(meetingUrl!));
+          joinCalendarMeeting(event);
         case _EventMenuAction.emailAttendees:
           await _emailAttendees(context, event, recipients);
         case _EventMenuAction.edit:
@@ -2817,7 +2814,7 @@ void _showEventContextMenu(
       case _EventMenuAction.editSeries:
         break;
       case _EventMenuAction.joinMeeting:
-        unawaited(launchMeetingJoinUrl(meetingUrl!));
+        joinCalendarMeeting(event);
       case _EventMenuAction.emailAttendees:
         await _emailAttendees(context, event, recipients);
       case _EventMenuAction.decline:

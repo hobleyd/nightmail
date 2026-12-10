@@ -302,6 +302,16 @@ the setting does not affect them.
   window itself, url_launcher being a channel plugin, not FFI — then closes
   the dialog: the joined meeting is silenced, the other rows snoozed as
   Snooze All would. Earlier steps have no Join; they are a heads-up.
+- **Joining from the calendar closes the dialog too.** The Join pill, the
+  tile's "Join Meeting" and the event window's Join link all go through
+  `joinCalendarMeeting`, which calls `MeetingReminderChannel.joined` (the
+  board directly in the main window; over the channel from a calendar
+  sub-window, whose engine has a board nobody shows). `board.joined` does
+  what the dialog's Join does, matching the meeting by event id and start
+  across accounts. A silence now lasts while its meeting does, not just while
+  it has a row, so a meeting joined from the pill 3 minutes out — before a
+  0-minute reminder's only alert — does not pop up "Starting now" over the
+  call.
 - **The main window owns all state.** It pushes rows with
   `WindowController.invokeMethod('setRows')` (or `close` when empty); the
   window registers that handler *before* pulling a snapshot over

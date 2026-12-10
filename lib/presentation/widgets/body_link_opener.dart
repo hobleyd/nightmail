@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
@@ -9,6 +10,8 @@ import '../../infrastructure/accounts/account_manager.dart';
 import '../../infrastructure/accounts/file_sites_refresh.dart';
 import '../../injection_container.dart';
 import '../../core/utils/online_meeting_url.dart';
+import '../../domain/entities/calendar_event.dart';
+import '../../infrastructure/notifications/meeting_reminder_channel.dart';
 import '../blocs/account/account_cubit.dart';
 import '../pages/compose_window.dart';
 import 'cloud_document_preview_host.dart';
@@ -137,6 +140,15 @@ Future<void> launchWebUrl(Uri uri) {
         ? LaunchMode.inAppBrowserView
         : LaunchMode.externalApplication,
   );
+}
+
+/// Joins [event]'s online meeting and closes the meeting-reminders dialog,
+/// which would otherwise sit over the call still offering its own Join.
+void joinCalendarMeeting(CalendarEvent event) {
+  final url = event.onlineMeetingUrl;
+  if (url == null) return;
+  unawaited(launchMeetingJoinUrl(url));
+  unawaited(MeetingReminderChannel.joined(event.id, event.start));
 }
 
 /// Joins an online meeting (or a Slack huddle), in its own app when that is

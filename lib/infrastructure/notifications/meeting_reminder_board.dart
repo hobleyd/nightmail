@@ -215,6 +215,32 @@ class MeetingReminderBoard {
     recompute();
   }
 
+  /// The meeting [eventId] starting at [start] was joined from somewhere other
+  /// than the dialog — the calendar's Join pill or menu. Does what the
+  /// dialog's own Join does, which closes it: the joined meeting is silenced
+  /// and every other row snoozed. A meeting with no row yet (the pill shows
+  /// from 3 minutes out) is still silenced, so its "Starting now" does not
+  /// pop up over the call. Matched without the account: the calendar may
+  /// show another account's events, and the start pins the occurrence.
+  void joined(String eventId, DateTime start) {
+    final startMs = start.millisecondsSinceEpoch;
+    var changed = false;
+    for (final entry in _events.entries) {
+      for (final e in entry.value) {
+        if (e.id == eventId && e.start.millisecondsSinceEpoch == startMs) {
+          changed = _silenced.add(_meetingKey(entry.key, e)) || changed;
+        }
+      }
+    }
+    for (final r in _rows) {
+      if (r.eventId == eventId && r.start.millisecondsSinceEpoch == startMs) {
+        continue;
+      }
+      changed = _dismissed.add(r.id) || changed;
+    }
+    if (changed) recompute();
+  }
+
   void recompute() {
     final now = _clock().toUtc();
     final stages = stagesAt(_events, now);
@@ -233,7 +259,13 @@ class MeetingReminderBoard {
     // An id that is no longer current never will be again — a countdown only
     // moves forward — so the set does not grow for the life of the process.
     _dismissed.retainAll({for (final r in all) r.id});
-    _silenced.retainAll(stages.keys);
+    // Kept while the meeting lasts, not just while it has a row: a meeting
+    // joined before its first alert must stay silent when that alert comes.
+    _silenced.retainAll({
+      for (final entry in _events.entries)
+        for (final e in entry.value)
+          if (_lastsPast(e, now)) _meetingKey(entry.key, e),
+    });
     final rows = _enabled
         ? [
             for (final r in all)
@@ -301,6 +333,10 @@ class MeetingReminderBoard {
     rows.sort((a, b) => a.start.compareTo(b.start));
     return rows;
   }
+
+  /// [MeetingReminderRow.meetingKey] for [e] of [accountId].
+  static String _meetingKey(String accountId, CalendarEvent e) =>
+      '$accountId::${e.id}::${e.start.millisecondsSinceEpoch}';
 
   /// Whether [e] still has a row at [now]: until [startedGrace] after its
   /// start, or its end if that is sooner.

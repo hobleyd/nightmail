@@ -1,0 +1,517 @@
+{
+  "schemaVersion": 1,
+  "format": "desktop_updater.release_notes.v1",
+  "version": "2.11.0",
+  "sections": [
+    {
+      "type": "features",
+      "title": "New features",
+      "items": [
+        {
+          "body": "right-click to copy or save chat pictures and files",
+          "title": "chat"
+        }
+      ]
+    },
+    {
+      "type": "fixes",
+      "title": "Fixes",
+      "items": [
+        {
+          "body": "Slack bold italic (_*…*_) no longer shows its asterisks",
+          "title": "chat"
+        },
+        {
+          "body": "Slack mrkdwn runs may close mid-word (_E_very)",
+          "title": "chat"
+        },
+        {
+          "body": "a Word paste no longer leaves &rsquo; in the message",
+          "title": "chat"
+        },
+        {
+          "body": "attachment right-click stops tracking when it loses the arena",
+          "title": "chat"
+        }
+      ]
+    }
+  ],
+  "previous": [
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.10.5",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "chat window lists put unread conversations first",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.10.4",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "chat window account picker shows the account name, not its email",
+              "title": "chat"
+            },
+            {
+              "body": "Slack's Emoji 16/17 shortcodes show as emoji (:distorted_face:)",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.10.3",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "Share to chat icon sits level with the toolbar's other icons",
+              "title": "reading-pane"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.10.2",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "Google Chat files open and save; a Drive file links to Drive",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.10.1",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "Cmd/Ctrl+Shift+S adds or removes the signature",
+              "title": "compose"
+            },
+            {
+              "body": "Ctrl+U deletes to line start; Cmd/Ctrl+S strikes through in compose",
+              "title": "input"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "phone keyboard room — touch-only, search picks too, drag to dismiss",
+              "title": "chat"
+            },
+            {
+              "body": "on a phone a thread opens without the keyboard; the list steps aside while typing",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.10.0",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "a message a NightMail Server flagged as phishing or malware opens with a warning",
+              "title": "mail"
+            },
+            {
+              "body": "Cmd/Ctrl+Z undoes row, column, border and resize edits",
+              "title": "compose"
+            },
+            {
+              "body": "Report phishing on a NightMail Server goes to the server as a phishing report",
+              "title": "mail"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "warn only on a phishing verdict the server filed as junk",
+              "title": "mail"
+            },
+            {
+              "body": "signature toggle takes the logo above the signature's text",
+              "title": "compose"
+            },
+            {
+              "body": "a Slack thread reply under an older post lights its channel",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.9.0",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "share an email's newest message to chats, channels or people from the reading pane",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.8.1",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "mail already in Junk is no longer tinted as spam",
+              "title": "spam"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.8.0",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "each system in the chat window reopens the conversation it last had open when switched back to",
+              "title": "chat"
+            },
+            {
+              "body": "signature toggle in the rich-text editor toolbar",
+              "title": "compose"
+            },
+            {
+              "body": "Calendar, Tasks, Chat and Commitments windows reopen at launch where they were left",
+              "title": "windows"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "list paste keeps Google Docs nesting tight, table cells apart and <pre> lines",
+              "title": "chat"
+            },
+            {
+              "body": "a copied list pastes one line per item, not a blank line under each",
+              "title": "chat"
+            },
+            {
+              "body": "the chat window keeps read chats and channels per system, so switching away and back does not empty its unread sections",
+              "title": "chat"
+            },
+            {
+              "body": "signature toggle is stable for pretty-printed signatures",
+              "title": "compose"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.7.0",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "Report junk on IMAP is no longer undone, and confident spam moves to Junk",
+              "title": "spam"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.6.5",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a locked Keychain after sleep no longer asks to reconnect Slack in the chat window",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.6.4",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "the chat window keeps read chats and channels in its unread sections",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.6.3",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "the chat window finds people, chats and channels like the pane; message search moves to the title bar",
+              "title": "chat"
+            },
+            {
+              "body": "Excel-style table borders; a new row matches a pasted table",
+              "title": "compose"
+            },
+            {
+              "body": "Tab moves between table cells and out of the last one",
+              "title": "compose"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.6.2",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "forward a message to another chat or channel",
+              "title": "chat"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a forward with nothing to carry is refused; unnamed pictures keep an extension",
+              "title": "chat"
+            },
+            {
+              "body": "a Gong join link (*.join.gong.io) gets the Join option",
+              "title": "calendar"
+            },
+            {
+              "body": "the chat window's system picker shows each system's unread dot and count, as the pane's dropdown does",
+              "title": "chat"
+            },
+            {
+              "body": "the pane lists the conversation it shows, however it was opened",
+              "title": "chat"
+            },
+            {
+              "body": "a read held back from the main window's unread list is let go after 2 min, not only when that list changes",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.6.1",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "clicking a message with replies opens its thread, and the open thread's message is marked in accent",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.6.0",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "tables in the rich text editor",
+              "title": "compose"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "the chat window bolds what the pane lists as unread, and shows only unread",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.5.1",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "the meeting reminders button says Snooze, not Dismiss",
+              "title": "reminders"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.5.0",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "browse SharePoint sites from the cloud picker",
+              "title": "cloud"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.19",
+      "sections": [
+        {
+          "type": "features",
+          "title": "New features",
+          "items": [
+            {
+              "body": "add and remove people in group chats and channels",
+              "title": "chat"
+            }
+          ]
+        },
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "a table wider than the bubble shows a scrollbar to drag",
+              "title": "chat"
+            },
+            {
+              "body": "Google and Teams channel rows preview the last message or reply",
+              "title": "chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "format": "desktop_updater.release_notes.v1",
+      "version": "2.4.17",
+      "sections": [
+        {
+          "type": "fixes",
+          "title": "Fixes",
+          "items": [
+            {
+              "body": "New Email, Reply and Forward open a compose screen in a browser",
+              "title": "web"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

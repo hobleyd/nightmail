@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 3,
+  "appName": "nightmail",
+  "items": [
+    {
+      "version": "2.10.0",
+      "buildNumber": 337,
+      "platform": "macos",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.10.0+337-macos/release.json"
+    },
+    {
+      "version": "2.10.2",
+      "buildNumber": 339,
+      "platform": "macos",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.10.2+339-macos/release.json"
+    },
+    {
+      "version": "2.10.3",
+      "buildNumber": 340,
+      "platform": "macos",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.10.3+340-macos/release.json"
+    },
+    {
+      "version": "2.10.5",
+      "buildNumber": 342,
+      "platform": "macos",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.10.5+342-macos/release.json"
+    },
+    {
+      "version": "2.11.0",
+      "buildNumber": 343,
+      "platform": "macos",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.11.0+343-macos/release.json"
+    },
+    {
+      "version": "2.10.0",
+      "buildNumber": 337,
+      "platform": "windows",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.10.0+337-windows/release.json"
+    },
+    {
+      "version": "2.10.2",
+      "buildNumber": 339,
+      "platform": "windows",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.10.2+339-windows/release.json"
+    },
+    {
+      "version": "2.10.3",
+      "buildNumber": 340,
+      "platform": "windows",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.10.3+340-windows/release.json"
+    },
+    {
+      "version": "2.10.5",
+      "buildNumber": 342,
+      "platform": "windows",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.10.5+342-windows/release.json"
+    },
+    {
+      "version": "2.11.0",
+      "buildNumber": 343,
+      "platform": "windows",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://hobleyd.github.io/nightmail/releases/2.11.0+343-windows/release.json"
+    }
+  ],
+  "signature": {
+    "algorithm": "ed25519",
+    "publicKeyId": "release-b53948b0e36b895fa047a8f4",
+    "value": "7RlhGLYap82t7wQCmtAy+aHAujcWrBPMSa91AtSGfRWrmru07HgaUmECeybxWnlnLf3hMQUXrOKb6fB5jY1HAA=="
+  }
+}

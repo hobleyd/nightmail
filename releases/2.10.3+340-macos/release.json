@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 3,
+  "packageId": "au.com.sharpblue.nightmail",
+  "appName": "NightMail.app",
+  "version": "2.10.3",
+  "buildNumber": 340,
+  "platform": "macos",
+  "channel": "stable",
+  "artifact": {
+    "kind": "zip",
+    "url": "https://github.com/hobleyd/nightmail/releases/download/2.10.3/NightMail-2.10.3-macos.zip",
+    "sha256": "bdd77267d43113364b50910d5cb015333daafb8f85dc160d9c3f5c947171d1e5",
+    "length": 43458062
+  },
+  "install": {
+    "strategy": "wholeBundleReplace"
+  },
+  "signature": {
+    "algorithm": "ed25519",
+    "publicKeyId": "release-b53948b0e36b895fa047a8f4",
+    "value": "rA8j7msP2tHYPu3DxOq5TtqGACr9ECijBx6GVtlDhMpGu5xZ20/EqruuXKiiYbK+5qOgCNTnZE3A6zabLQB+Dw=="
+  },
+  "minimumUpdaterVersion": "2.0.0",
+  "generatedAt": "2026-12-09T04:37:18.405908Z"
+}

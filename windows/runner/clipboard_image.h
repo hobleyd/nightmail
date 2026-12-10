@@ -26,6 +26,15 @@ struct ClipboardImage {
 //    kClipboardImageLimit.
 std::optional<ClipboardImage> ReadClipboardImage();
 
+// Puts the picture in [data] (any format GDI+ decodes) on the clipboard as
+// the registered "PNG" format and CF_DIB, for a chat picture's Copy Image.
+// False when it is not a picture or the clipboard could not be opened.
+bool WriteClipboardImage(const std::vector<uint8_t>& data);
+
+// Puts the files at [paths] (UTF-8) on the clipboard as CF_HDROP, as
+// Explorer's Copy does, for a chat file's Copy.
+bool WriteClipboardFiles(const std::vector<std::string>& paths);
+
 // Graph takes a whole request of 4 MB with the bytes as base64.
 constexpr size_t kClipboardImageLimit = 2800000;
 

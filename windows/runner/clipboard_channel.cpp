@@ -9,6 +9,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "clipboard_image.h"
@@ -77,6 +78,39 @@ void RegisterClipboardChannel(flutter::BinaryMessenger* messenger) {
           } else {
             result->Success(flutter::EncodableValue(std::move(html)));
           }
+          return;
+        }
+        if (call.method_name() == "writeImage" ||
+            call.method_name() == "writeFiles") {
+          // A chat attachment's right-click Copy (writeClipboardImage /
+          // writeClipboardFiles).
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          bool ok = false;
+          if (args != nullptr && call.method_name() == "writeImage") {
+            auto it = args->find(flutter::EncodableValue("bytes"));
+            if (it != args->end()) {
+              if (const auto* bytes =
+                      std::get_if<std::vector<uint8_t>>(&it->second)) {
+                ok = WriteClipboardImage(*bytes);
+              }
+            }
+          } else if (args != nullptr) {
+            auto it = args->find(flutter::EncodableValue("paths"));
+            std::vector<std::string> paths;
+            if (it != args->end()) {
+              if (const auto* list =
+                      std::get_if<flutter::EncodableList>(&it->second)) {
+                for (const auto& v : *list) {
+                  if (const auto* s = std::get_if<std::string>(&v)) {
+                    paths.push_back(*s);
+                  }
+                }
+              }
+            }
+            ok = WriteClipboardFiles(paths);
+          }
+          result->Success(flutter::EncodableValue(ok));
           return;
         }
         if (call.method_name() != "readImage") {

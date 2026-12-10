@@ -1,10 +1,16 @@
+import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:file_selector/file_selector.dart';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../pages/compose_window.dart';
+import '../../../core/platform/clipboard_image.dart';
+import 'chat_attachment_menu.dart';
 import 'chat_video_player.dart';
 
 /// A chat message's HTML as styled text — no webview.
@@ -624,6 +630,7 @@ class _ChatImageState extends State<ChatImage> {
       context: context,
       builder: (context) => ChatImageViewer(
         preview: bytes,
+        alt: widget.alt,
         full: hasFull ? widget.load(full) : null,
         // Beside a full-size source the tag's size is the original's (Slack's
         // `original_w`/`_h`); otherwise it may be a display size, so the
@@ -633,6 +640,35 @@ class _ChatImageState extends State<ChatImage> {
             : null,
       ),
     );
+  }
+
+  /// The original when the message shows a thumbnail ([ChatImage.fullSrc],
+  /// Slack), else [shown] — what Copy and Save hand on.
+  Future<Uint8List> _original(Uint8List shown) async {
+    final full = widget.fullSrc;
+    if (full == null || full.isEmpty) return shown;
+    return await widget.load(full) ?? shown;
+  }
+
+  Future<void> _menu(Offset at, Uint8List shown) async {
+    final choice = await showChatAttachmentMenu(
+      context,
+      at,
+      openLabel: 'Open Image',
+      copyLabel: 'Copy Image',
+      saveLabel: 'Save Image As…',
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case ChatAttachmentAction.open:
+        _open(shown);
+      case ChatAttachmentAction.copy:
+        final original = await _original(shown);
+        if (mounted) await copyChatImage(context, original, fallback: shown);
+      case ChatAttachmentAction.save:
+        final original = await _original(shown);
+        if (mounted) await saveChatImage(context, original, widget.alt);
+    }
   }
 
   @override
@@ -727,13 +763,96 @@ class _ChatImageState extends State<ChatImage> {
             cursor: SystemMouseCursors.zoomIn,
             child: GestureDetector(
               onTap: () => _open(bytes),
-              child: picture,
+              // Right-click: Open, Copy Image, Save Image As… (desktop; a
+              // phone has no secondary tap, and its long-press is the
+              // message's reactions).
+              child: ChatSecondaryClick(
+                onSecondaryTapUp: canWriteClipboardAttachments
+                    ? (at) => _menu(at, bytes)
+                    : null,
+                child: picture,
+              ),
             ),
           );
         },
       ),
     );
   }
+}
+
+/// Puts [bytes] on the clipboard as a picture. A runner decodes with the
+/// platform's codecs (GDI+ and gdk-pixbuf have no WebP or HEIC), so a
+/// refusal is retried as a PNG Flutter re-encodes, then with [fallback] (the
+/// thumbnail already showing); only then is a failure said.
+Future<void> copyChatImage(BuildContext context, Uint8List bytes,
+    {Uint8List? fallback}) async {
+  if (await writeClipboardImage(bytes)) return;
+  final png = await _asPng(bytes);
+  if (png != null && await writeClipboardImage(png)) return;
+  if (fallback != null &&
+      !identical(fallback, bytes) &&
+      await writeClipboardImage(fallback)) {
+    return;
+  }
+  if (context.mounted) {
+    showChatAttachmentNote(context, 'Could not copy the image');
+  }
+}
+
+Future<Uint8List?> _asPng(Uint8List bytes) async {
+  try {
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    frame.image.dispose();
+    codec.dispose();
+    return data?.buffer.asUint8List();
+  } catch (e) {
+    debugPrint('[ChatImage] re-encode ${e.runtimeType}');
+    return null;
+  }
+}
+
+/// Save Image As…: [bytes] to where the save panel says, named from [alt].
+Future<void> saveChatImage(
+    BuildContext context, Uint8List bytes, String alt) async {
+  try {
+    final location =
+        await getSaveLocation(suggestedName: chatImageFileName(alt, bytes));
+    if (location == null) return;
+    await File(location.path).writeAsBytes(bytes);
+  } catch (e) {
+    debugPrint('[ChatImage] save ${e.runtimeType}');
+    if (context.mounted) {
+      showChatAttachmentNote(context, 'Could not save the image');
+    }
+  }
+}
+
+/// The name Save Image As… suggests: the picture's [alt] when it is a file
+/// name (Slack's and Google's uploads carry one), else "image", with the
+/// extension its [bytes] say it is.
+@visibleForTesting
+String chatImageFileName(String alt, Uint8List bytes) {
+  bool starts(List<int> sig) =>
+      bytes.length >= sig.length &&
+      [for (var i = 0; i < sig.length; i++) bytes[i] == sig[i]].every((b) => b);
+  final ext = starts(const [0x89, 0x50, 0x4E, 0x47])
+      ? 'png'
+      : starts(const [0xFF, 0xD8, 0xFF])
+          ? 'jpg'
+          : starts(const [0x47, 0x49, 0x46])
+              ? 'gif'
+              : bytes.length >= 12 &&
+                      starts(const [0x52, 0x49, 0x46, 0x46]) &&
+                      String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP'
+                  ? 'webp'
+                  : 'png';
+  final safe = alt.trim().replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_');
+  final stem = safe.contains('.')
+      ? safe.substring(0, safe.lastIndexOf('.'))
+      : '';
+  return '${stem.isEmpty ? 'image' : stem}.$ext';
 }
 
 /// A tapped picture: [preview] (the bytes already shown) until [full] arrives,
@@ -745,11 +864,35 @@ class ChatImageViewer extends StatelessWidget {
     required this.preview,
     this.full,
     this.size,
+    this.alt = '',
   });
 
   final Uint8List preview;
   final Future<Uint8List?>? full;
   final Size? size;
+
+  /// The picture's alt, which names a saved copy ([chatImageFileName]).
+  final String alt;
+
+  /// Right-click: Copy Image and Save Image As… of [bytes] — the original
+  /// once it has arrived.
+  Future<void> _menu(BuildContext context, Offset at, Uint8List bytes) async {
+    final choice = await showChatAttachmentMenu(
+      context,
+      at,
+      copyLabel: 'Copy Image',
+      saveLabel: 'Save Image As…',
+    );
+    if (!context.mounted) return;
+    switch (choice) {
+      case ChatAttachmentAction.copy:
+        await copyChatImage(context, bytes, fallback: preview);
+      case ChatAttachmentAction.save:
+        await saveChatImage(context, bytes, alt);
+      case ChatAttachmentAction.open || null:
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -794,7 +937,15 @@ class ChatImageViewer extends StatelessWidget {
           return Stack(
             alignment: Alignment.center,
             children: [
-              InteractiveViewer(maxScale: 6, child: image),
+              InteractiveViewer(
+                maxScale: 6,
+                child: ChatSecondaryClick(
+                  onSecondaryTapUp: canWriteClipboardAttachments
+                      ? (at) => _menu(context, at, bytes)
+                      : null,
+                  child: image,
+                ),
+              ),
               if (loading)
                 const Positioned(
                   left: 10,

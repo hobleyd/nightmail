@@ -31,6 +31,17 @@ typedef void (*ClipboardImageCallback)(ClipboardImage* image,
 void clipboard_image_read(GtkClipboard* clipboard,
                           ClipboardImageCallback callback, gpointer user_data);
 
+// Puts the picture in [data] (any format gdk-pixbuf decodes) on [clipboard]
+// as an image, for a chat picture's Copy Image. FALSE when it is not one.
+gboolean clipboard_image_write(GtkClipboard* clipboard, const guint8* data,
+                               gsize size);
+
+// Puts the files at [paths] (NULL-terminated, absolute) on [clipboard] as
+// text/uri-list and x-special/gnome-copied-files, as a file manager's Copy
+// does, for a chat file's Copy.
+gboolean clipboard_files_write(GtkClipboard* clipboard,
+                               const char* const* paths);
+
 // Graph takes a whole request of 4 MB with the bytes as base64.
 #define kClipboardImageLimit 2800000
 

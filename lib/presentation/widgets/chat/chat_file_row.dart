@@ -9,12 +9,16 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/error/failures.dart';
+import '../../../core/platform/clipboard_image.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../domain/entities/chat.dart';
+import 'chat_attachment_menu.dart';
 
 /// A file attached to a chat message that NightMail fetches itself (a Slack
-/// upload): tap to open it in the system's viewer (Preview for a PDF);
-/// right-click on the desktop, or long-press on a phone, to save it. Mirrors
+/// upload): tap to open it in the system's viewer (Preview for a PDF).
+/// Right-click on the desktop offers Open, Copy (the file itself, as
+/// Finder's or Explorer's Copy puts it) and Save As…; a long-press on a
+/// phone saves it through the share sheet. Mirrors
 /// the mail reading pane's attachment chip. Both plugins are method-channel
 /// ones, so this is safe in the chat sub-window (lib/core/platform/CLAUDE.md).
 class ChatFileRow extends StatefulWidget {
@@ -23,6 +27,7 @@ class ChatFileRow extends StatefulWidget {
     required this.file,
     required this.load,
     this.open = OpenFile.open,
+    this.copyFiles = writeClipboardFiles,
   });
 
   final ChatFile file;
@@ -30,6 +35,9 @@ class ChatFileRow extends StatefulWidget {
 
   /// Hands the written file to the system's viewer (a seam for tests).
   final Future<OpenResult> Function(String path) open;
+
+  /// Puts written files on the clipboard (a seam for tests).
+  final Future<bool> Function(List<String> paths) copyFiles;
 
   /// The folder under the temp directory opened files are written to.
   static const tempFolder = 'nightmail_chat_files';
@@ -88,6 +96,33 @@ class _ChatFileRowState extends State<ChatFileRow> {
         }
       });
 
+  Future<void> _copy() => _withBytes((bytes) async {
+        final file = await _scratchFile();
+        await file.writeAsBytes(bytes);
+        final ok = await widget.copyFiles([file.path]);
+        if (!ok && mounted) setState(() => _error = 'Could not copy the file');
+      });
+
+  Future<void> _menu(Offset at) async {
+    final choice = await showChatAttachmentMenu(
+      context,
+      at,
+      openLabel: 'Open',
+      copyLabel: 'Copy',
+      saveLabel: 'Save As…',
+    );
+    switch (choice) {
+      case ChatAttachmentAction.open:
+        await _open();
+      case ChatAttachmentAction.copy:
+        await _copy();
+      case ChatAttachmentAction.save:
+        await _save();
+      case null:
+        break;
+    }
+  }
+
   Future<void> _save() => _withBytes((bytes) async {
         if (_isMobile) {
           final tmp = await _scratchFile();
@@ -109,7 +144,7 @@ class _ChatFileRowState extends State<ChatFileRow> {
       child: Tooltip(
         message: _isMobile
             ? 'Tap to open, hold to save'
-            : 'Click to open, right-click to save',
+            : 'Click to open, right-click to copy or save',
         waitDuration: const Duration(milliseconds: 600),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
@@ -117,48 +152,50 @@ class _ChatFileRowState extends State<ChatFileRow> {
             behavior: HitTestBehavior.opaque,
             onTap: _open,
             onLongPress: _isMobile ? _save : null,
-            onSecondaryTap: _isMobile ? null : _save,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_loading)
-                  const SizedBox(
-                    width: 13,
-                    height: 13,
-                    child: CircularProgressIndicator(strokeWidth: 1.5),
-                  )
-                else
-                  Icon(
-                    widget.file.mimeType == 'application/pdf'
-                        ? Icons.picture_as_pdf_outlined
-                        : Icons.insert_drive_file_outlined,
-                    size: 13,
-                    color: AppColors.accent,
-                  ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    widget.file.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
+            child: ChatSecondaryClick(
+              onSecondaryTapUp: canWriteClipboardAttachments ? _menu : null,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_loading)
+                    const SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(strokeWidth: 1.5),
+                    )
+                  else
+                    Icon(
+                      widget.file.mimeType == 'application/pdf'
+                          ? Icons.picture_as_pdf_outlined
+                          : Icons.insert_drive_file_outlined,
+                      size: 13,
                       color: AppColors.accent,
-                      decoration: TextDecoration.underline,
-                      decorationColor: AppColors.accent,
                     ),
-                  ),
-                ),
-                if (_error case final String error) ...[
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      error,
+                      widget.file.name,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: c.textTertiary),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.accent,
+                        decoration: TextDecoration.underline,
+                        decorationColor: AppColors.accent,
+                      ),
                     ),
                   ),
+                  if (_error case final String error) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        error,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: c.textTertiary),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

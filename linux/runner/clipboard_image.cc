@@ -141,7 +141,70 @@ void on_targets(GtkClipboard* clipboard, GdkAtom* targets, gint count,
   }
 }
 
+enum FileTarget { kUriList, kGnomeCopiedFiles };
+
+void get_files(GtkClipboard*, GtkSelectionData* selection, guint info,
+               gpointer data) {
+  gchar** uris = static_cast<gchar**>(data);
+  if (info == kUriList) {
+    gtk_selection_data_set_uris(selection, uris);
+    return;
+  }
+  g_autofree gchar* joined = g_strjoinv("\n", uris);
+  g_autofree gchar* text = g_strconcat("copy\n", joined, nullptr);
+  gtk_selection_data_set(
+      selection, gtk_selection_data_get_target(selection), 8,
+      reinterpret_cast<const guchar*>(text), static_cast<gint>(strlen(text)));
+}
+
+void clear_files(GtkClipboard*, gpointer data) {
+  g_strfreev(static_cast<gchar**>(data));
+}
+
 }  // namespace
+
+gboolean clipboard_image_write(GtkClipboard* clipboard, const guint8* data,
+                               gsize size) {
+  if (data == nullptr || size == 0) return FALSE;
+  g_autoptr(GdkPixbufLoader) loader = gdk_pixbuf_loader_new();
+  const gboolean written =
+      gdk_pixbuf_loader_write(loader, data, size, nullptr);
+  const gboolean closed = gdk_pixbuf_loader_close(loader, nullptr);
+  if (!written || !closed) return FALSE;
+  GdkPixbuf* pixbuf = gdk_pixbuf_loader_get_pixbuf(loader);  // not owned
+  if (pixbuf == nullptr) return FALSE;
+  gtk_clipboard_set_image(clipboard, pixbuf);
+  return TRUE;
+}
+
+gboolean clipboard_files_write(GtkClipboard* clipboard,
+                               const char* const* paths) {
+  if (paths == nullptr || paths[0] == nullptr) return FALSE;
+  GPtrArray* uris = g_ptr_array_new();
+  for (int i = 0; paths[i] != nullptr; ++i) {
+    gchar* uri = g_filename_to_uri(paths[i], nullptr, nullptr);
+    if (uri != nullptr) g_ptr_array_add(uris, uri);
+  }
+  if (uris->len == 0) {
+    g_ptr_array_free(uris, TRUE);
+    return FALSE;
+  }
+  g_ptr_array_add(uris, nullptr);
+  gchar** list = reinterpret_cast<gchar**>(g_ptr_array_free(uris, FALSE));
+  static const GtkTargetEntry targets[] = {
+      {const_cast<gchar*>("text/uri-list"), 0, kUriList},
+      {const_cast<gchar*>("x-special/gnome-copied-files"), 0,
+       kGnomeCopiedFiles},
+  };
+  // The clipboard owns [list] from here: clear_files frees it when another
+  // copy replaces this one.
+  if (!gtk_clipboard_set_with_data(clipboard, targets, G_N_ELEMENTS(targets),
+                                   get_files, clear_files, list)) {
+    g_strfreev(list);
+    return FALSE;
+  }
+  return TRUE;
+}
 
 void clipboard_image_free(ClipboardImage* image) {
   if (image == nullptr) return;

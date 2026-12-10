@@ -4,13 +4,17 @@
 
 #include <gdiplus.h>
 #include <objidl.h>
+#include <oleidl.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shlwapi.h>
 
 #include <algorithm>
+#include <cstring>
 #include <cwctype>
 #include <fstream>
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -133,6 +137,16 @@ std::string Utf8(const std::wstring& s) {
   return out;
 }
 
+std::wstring Wide(const std::string& s) {
+  if (s.empty()) return {};
+  const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(),
+                                    static_cast<int>(s.size()), nullptr, 0);
+  std::wstring out(n, L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()),
+                      out.data(), n);
+  return out;
+}
+
 std::wstring Lower(std::wstring s) {
   std::transform(s.begin(), s.end(), s.begin(), ::towlower);
   return s;
@@ -148,6 +162,48 @@ std::vector<uint8_t> GlobalBytes(HANDLE handle) {
   return out;
 }
 
+HGLOBAL GlobalCopy(const void* data, size_t size) {
+  HGLOBAL global = GlobalAlloc(GMEM_MOVEABLE, size);
+  if (global == nullptr) return nullptr;
+  void* p = GlobalLock(global);
+  if (p == nullptr) {
+    GlobalFree(global);
+    return nullptr;
+  }
+  memcpy(p, data, size);
+  GlobalUnlock(global);
+  return global;
+}
+
+// A bottom-up 32-bit BI_RGB packed DIB of [bitmap], for CF_DIB.
+std::vector<uint8_t> PackedDib(Gdiplus::Bitmap* bitmap) {
+  const UINT w = bitmap->GetWidth(), h = bitmap->GetHeight();
+  Gdiplus::Rect rect(0, 0, static_cast<INT>(w), static_cast<INT>(h));
+  Gdiplus::BitmapData pixels;
+  if (bitmap->LockBits(&rect, Gdiplus::ImageLockModeRead,
+                       PixelFormat32bppARGB, &pixels) != Gdiplus::Ok) {
+    return {};
+  }
+  BITMAPINFOHEADER header = {};
+  header.biSize = sizeof(header);
+  header.biWidth = static_cast<LONG>(w);
+  header.biHeight = static_cast<LONG>(h);  // positive: bottom-up
+  header.biPlanes = 1;
+  header.biBitCount = 32;
+  header.biCompression = BI_RGB;
+  const size_t row = static_cast<size_t>(w) * 4;
+  header.biSizeImage = static_cast<DWORD>(row * h);
+  std::vector<uint8_t> out(sizeof(header) + row * h);
+  memcpy(out.data(), &header, sizeof(header));
+  for (UINT y = 0; y < h; ++y) {
+    const auto* src = static_cast<const uint8_t*>(pixels.Scan0) +
+                      static_cast<ptrdiff_t>(y) * pixels.Stride;
+    memcpy(out.data() + sizeof(header) + (h - 1 - y) * row, src, row);
+  }
+  bitmap->UnlockBits(&pixels);
+  return out;
+}
+
 // What was on the clipboard, copied out so it is closed again before any
 // decoding: another app cannot copy while it is held open.
 struct Snapshot {
@@ -158,10 +214,20 @@ struct Snapshot {
   std::vector<uint8_t> dib;    // CF_DIB
 };
 
-bool OpenClipboardPatiently() {
+// A message-only window to own what NightMail writes: after
+// OpenClipboard(nullptr), EmptyClipboard leaves the owner NULL and
+// SetClipboardData fails (MSDN, OpenClipboard remarks).
+HWND ClipboardOwner() {
+  static HWND owner = CreateWindowExW(0, L"STATIC", L"NightMailClipboard", 0,
+                                      0, 0, 0, 0, HWND_MESSAGE, nullptr,
+                                      GetModuleHandleW(nullptr), nullptr);
+  return owner;
+}
+
+bool OpenClipboardPatiently(HWND owner = nullptr) {
   // Another process may hold it for a moment after writing.
   for (int i = 0; i < 5; ++i) {
-    if (OpenClipboard(nullptr)) return true;
+    if (OpenClipboard(owner)) return true;
     Sleep(10);
   }
   return false;
@@ -275,4 +341,77 @@ std::optional<ClipboardImage> ReadClipboardImage() {
     return Encoded(bitmap.get(), "image");
   }
   return std::nullopt;
+}
+
+bool WriteClipboardImage(const std::vector<uint8_t>& data) {
+  if (data.empty() || !EnsureGdiplus()) return false;
+  auto bitmap = Decode(data);
+  if (!bitmap) return false;
+  auto png = Encode(bitmap.get(), L"image/png", 0);
+  const auto dib = PackedDib(bitmap.get());
+  if (!png || dib.empty()) return false;
+  // Built before the clipboard is opened: another app cannot copy while it
+  // is held open.
+  HGLOBAL png_global = GlobalCopy(png->data(), png->size());
+  HGLOBAL dib_global = GlobalCopy(dib.data(), dib.size());
+  bool ok = false;
+  if (png_global != nullptr && dib_global != nullptr &&
+      OpenClipboardPatiently(ClipboardOwner())) {
+    EmptyClipboard();
+    static const UINT png_format = RegisterClipboardFormatW(L"PNG");
+    // The clipboard owns what SetClipboardData accepts.
+    if (SetClipboardData(png_format, png_global) != nullptr) {
+      png_global = nullptr;
+      ok = true;
+    }
+    if (SetClipboardData(CF_DIB, dib_global) != nullptr) {
+      dib_global = nullptr;
+      ok = true;
+    }
+    CloseClipboard();
+  }
+  if (png_global != nullptr) GlobalFree(png_global);
+  if (dib_global != nullptr) GlobalFree(dib_global);
+  return ok;
+}
+
+bool WriteClipboardFiles(const std::vector<std::string>& paths) {
+  if (paths.empty()) return false;
+  // DROPFILES, then each path NUL-terminated, then one more NUL.
+  std::wstring list;
+  for (const auto& path : paths) {
+    std::wstring wide = Wide(path);
+    std::replace(wide.begin(), wide.end(), L'/', L'\\');
+    list += wide;
+    list.push_back(L'\0');
+  }
+  list.push_back(L'\0');
+  std::vector<uint8_t> drop(sizeof(DROPFILES) + list.size() * sizeof(wchar_t));
+  auto* files = reinterpret_cast<DROPFILES*>(drop.data());
+  files->pFiles = sizeof(DROPFILES);
+  files->fWide = TRUE;
+  memcpy(drop.data() + sizeof(DROPFILES), list.data(),
+         list.size() * sizeof(wchar_t));
+  HGLOBAL drop_global = GlobalCopy(drop.data(), drop.size());
+  const DWORD effect = DROPEFFECT_COPY;
+  HGLOBAL effect_global = GlobalCopy(&effect, sizeof(effect));
+  bool ok = false;
+  if (drop_global != nullptr && OpenClipboardPatiently(ClipboardOwner())) {
+    EmptyClipboard();
+    if (SetClipboardData(CF_HDROP, drop_global) != nullptr) {
+      drop_global = nullptr;
+      ok = true;
+    }
+    // A paste into Explorer copies rather than moves.
+    static const UINT effect_format =
+        RegisterClipboardFormatW(CFSTR_PREFERREDDROPEFFECT);
+    if (effect_global != nullptr &&
+        SetClipboardData(effect_format, effect_global) != nullptr) {
+      effect_global = nullptr;
+    }
+    CloseClipboard();
+  }
+  if (drop_global != nullptr) GlobalFree(drop_global);
+  if (effect_global != nullptr) GlobalFree(effect_global);
+  return ok;
 }

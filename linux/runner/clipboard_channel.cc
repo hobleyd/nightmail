@@ -59,7 +59,43 @@ void method_call_cb(FlMethodChannel*, FlMethodCall* call, gpointer) {
                                    on_html, g_object_ref(call));
     return;
   }
-  if (g_strcmp0(fl_method_call_get_name(call), "readImage") != 0) {
+  const gchar* name = fl_method_call_get_name(call);
+  if (g_strcmp0(name, "writeImage") == 0 ||
+      g_strcmp0(name, "writeFiles") == 0) {
+    // A chat attachment's right-click Copy (writeClipboardImage /
+    // writeClipboardFiles).
+    FlValue* args = fl_method_call_get_args(call);
+    GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+    gboolean ok = FALSE;
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+      if (g_strcmp0(name, "writeImage") == 0) {
+        FlValue* bytes = fl_value_lookup_string(args, "bytes");
+        if (bytes != nullptr &&
+            fl_value_get_type(bytes) == FL_VALUE_TYPE_UINT8_LIST) {
+          ok = clipboard_image_write(clipboard, fl_value_get_uint8_list(bytes),
+                                     fl_value_get_length(bytes));
+        }
+      } else {
+        FlValue* list = fl_value_lookup_string(args, "paths");
+        if (list != nullptr && fl_value_get_type(list) == FL_VALUE_TYPE_LIST) {
+          const size_t n = fl_value_get_length(list);
+          g_autofree const char** paths = g_new0(const char*, n + 1);
+          size_t used = 0;
+          for (size_t i = 0; i < n; ++i) {
+            FlValue* v = fl_value_get_list_value(list, i);
+            if (fl_value_get_type(v) == FL_VALUE_TYPE_STRING) {
+              paths[used++] = fl_value_get_string(v);
+            }
+          }
+          ok = clipboard_files_write(clipboard, paths);
+        }
+      }
+    }
+    g_autoptr(FlValue) answer = fl_value_new_bool(ok);
+    fl_method_call_respond_success(call, answer, nullptr);
+    return;
+  }
+  if (g_strcmp0(name, "readImage") != 0) {
     fl_method_call_respond_not_implemented(call, nullptr);
     return;
   }

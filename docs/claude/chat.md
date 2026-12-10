@@ -1145,8 +1145,9 @@ fetches anything itself, and without a loader an image reads "[image]".
   `ChatRepository.file` → the datasource's `file(src)` with the workspace
   token (that host only; an HTML answer is Slack's sign-in page, not the
   file), writes it under the temp `nightmail_chat_files/` and opens it in the
-  system viewer (`OpenFile`, Preview for a PDF). Right-click (long-press on
-  a phone) saves it. Until 2.4.13 such a file was only a grey, inert
+  system viewer (`OpenFile`, Preview for a PDF). Right-click offers Open,
+  Copy and Save As… (a long-press on a phone saves it through the share
+  sheet); see "Copying a picture or file" below. Until 2.4.13 such a file was only a grey, inert
   paperclip-and-name row, so a PDF could not be opened at all. A file
   without a name or such a URL (a `check_file_info` stub), and every Teams
   attachment, is still that row (`attachmentNames`); Graph answers `file`
@@ -1160,6 +1161,42 @@ fetches anything itself, and without a loader an image reads "[image]".
   `diagnostics.log`. The repository remembers results (misses too) per
   `account|src`, 300 deep, so polling never re-fetches — a fix only shows
   after a restart.
+
+### Copying a picture or file
+
+Right-click a picture (`ChatImage`) for Open Image / Copy Image / Save
+Image As…, the full-size viewer for Copy Image / Save Image As…, or a file
+(`ChatFileRow`) for Open / Copy / Save As… (`chat_attachment_menu.dart`).
+Desktop only (`canWriteClipboardAttachments`): a phone has no secondary
+tap, and its long-press is the message's reactions/Forward. Slack and
+Google uploads are `ChatFile`s and get the menu; a Teams attachment is
+still an inert `attachmentNames` row, and video posters/tiles have none.
+
+- **Copy Image puts the picture's pixels on the clipboard**, the original
+  (`data-full-src`) when the message shows Slack's thumbnail. **Copy on a
+  file puts the file itself** — written to `nightmail_chat_files/` first, as
+  Open does — so Finder/Explorer paste a copy and a mail or chat attaches it.
+- **Native, on the paste channel** (`au.com.sharpblue.nightmail/clipboard`,
+  `writeImage`/`writeFiles` beside `readImage`): Flutter's `Clipboard` writes
+  text only, and `super_clipboard` is an FFI plugin (banned outside the main
+  window). macOS writes PNG + TIFF (+ the GIF itself) and `NSURL`s; Windows
+  the registered `PNG` format + a 32-bit `CF_DIB`, and `CF_HDROP` with
+  Preferred DropEffect copy; Linux `gtk_clipboard_set_image` and
+  `text/uri-list` + `x-special/gnome-copied-files`. NightMail's own
+  composer paste reads each of these back.
+- **Windows opens the clipboard with an owner window** (a message-only
+  `STATIC`, `ClipboardOwner`): after `OpenClipboard(nullptr)`,
+  `EmptyClipboard` leaves the owner NULL and `SetClipboardData` fails.
+- **The runners decode with the platform's codecs** — GDI+ and gdk-pixbuf
+  have no WebP or HEIC — so a refused copy is retried as a PNG Flutter
+  re-encodes (`copyChatImage`), then as the thumbnail already showing.
+- **The click is claimed on the press** (`ChatSecondaryClick`, an eager
+  recognizer for the secondary button). The conversation's `SelectionArea`
+  tracks the right button too; its tap-down fires at the 100 ms deadline,
+  before a plain `onSecondaryTapUp` wins on release, and on Windows and
+  Linux it opened the Copy / Select All toolbar along with the menu.
+  A test must let the picture decode first (`runAsync`) — undecoded it lays
+  out at 0×0 and the click misses it.
 
 ### Videos
 

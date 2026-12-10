@@ -1042,11 +1042,44 @@ class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
         // The HTML version of a copy (`readClipboardHtml`): a copied list
         // pastes one line per item, where its plain text has blank lines.
         result(NSPasteboard.general.string(forType: .html))
+      } else if call.method == "writeImage" {
+        // A chat picture's right-click Copy Image (`writeClipboardImage`).
+        let args = call.arguments as? [String: Any]
+        guard let data = (args?["bytes"] as? FlutterStandardTypedData)?.data
+        else { result(false); return }
+        result(MainFlutterWindow.writeClipboardImage(data))
+      } else if call.method == "writeFiles" {
+        // A chat file's right-click Copy (`writeClipboardFiles`): the file
+        // itself, as Finder's Copy puts it.
+        let args = call.arguments as? [String: Any]
+        let urls = (args?["paths"] as? [String] ?? [])
+          .map { URL(fileURLWithPath: $0) as NSURL }
+        guard !urls.isEmpty else { result(false); return }
+        NSPasteboard.general.clearContents()
+        result(NSPasteboard.general.writeObjects(urls))
       } else {
         result(FlutterMethodNotImplemented)
       }
     }
     allChannels.append(channel)
+  }
+
+  /// [data] on the general pasteboard as PNG and TIFF (what other apps and
+  /// `clipboardImage` read), plus the original GIF so a paste keeps it
+  /// moving where the target takes GIFs. False when it is not a picture.
+  private static func writeClipboardImage(_ data: Data) -> Bool {
+    guard let rep = NSBitmapImageRep(data: data),
+          let png = rep.representation(using: .png, properties: [:])
+    else { return false }
+    let item = NSPasteboardItem()
+    item.setData(png, forType: .png)
+    if let tiff = rep.tiffRepresentation { item.setData(tiff, forType: .tiff) }
+    if data.starts(with: [0x47, 0x49, 0x46]) {  // "GIF"
+      item.setData(data, forType: NSPasteboard.PasteboardType(UTType.gif.identifier))
+    }
+    let pb = NSPasteboard.general
+    pb.clearContents()
+    return pb.writeObjects([item])
   }
 
   /// Largest picture handed to a chat paste. Graph takes a whole request of

@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../pages/compose_window.dart';
 import '../../../core/platform/clipboard_image.dart';
+import '../../../core/utils/html_entities.dart';
 import 'chat_attachment_menu.dart';
 import 'chat_video_player.dart';
 
@@ -429,19 +430,10 @@ class _ChatHtml {
         : null;
   }
 
-  static String _decode(String s) => s
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&#160;', ' ')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&#39;', "'")
-      .replaceAll('&apos;', "'")
-      .replaceAllMapped(RegExp(r'&#(\d+);'),
-          (m) => String.fromCharCode(int.parse(m.group(1)!)))
-      .replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'),
-          (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)))
-      .replaceAll('&amp;', '&');
+  /// `&#160;` is a plain space here, as `&nbsp;` is; every other reference
+  /// (`&rsquo;` from a Word paste included) goes through the shared decoder.
+  static String _decode(String s) =>
+      decodeHtmlEntities(s.replaceAll('&#160;', ' '));
 }
 
 /// A table wider than the bubble scrolls sideways under a scrollbar that is

@@ -483,9 +483,10 @@ class SlackChatDatasource implements ChatRemoteDatasource {
   /// Whether [parent]'s thread has a reply from someone else past both
   /// the channel's [lastRead] and the thread's own `last_read` — which
   /// Slack keeps apart (a thread read in Slack's side panel moves only its
-  /// own) and gives a thread the user follows. A thread the user has never
-  /// followed has none, so the channel's marker decides: opening the
-  /// channel here clears it ([markRead] marks past its newest reply).
+  /// own) and gives a thread the user follows. A thread the user does not
+  /// follow (`subscribed` false, no `last_read`) is never unread, as in
+  /// Slack's sidebar: it used to fall back to the channel's marker, which
+  /// reading the thread in Slack never moves, so it stayed lit for good.
   ///
   /// The newest such reply, or null when there is none.
   Future<Map<String, dynamic>?> _threadUnread(
@@ -508,6 +509,10 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     final head = replies.where((m) => m['ts'] == ts).firstOrNull;
     final threadRead =
         (parent['last_read'] ?? head?['last_read']) as String?;
+    final followed = threadRead != null ||
+        parent['subscribed'] == true ||
+        head?['subscribed'] == true;
+    if (!followed) return null;
     final after = threadRead != null && threadRead.compareTo(lastRead) > 0
         ? threadRead
         : lastRead;

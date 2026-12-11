@@ -969,8 +969,11 @@ void main() {
     });
 
     Map<String, dynamic> parent(String latestReply,
-            {List<String> users = const ['UANN'], String? lastRead}) =>
+            {List<String> users = const ['UANN'],
+            String? lastRead,
+            bool subscribed = true}) =>
         {
+          'subscribed': subscribed,
           'ts': '1700000050.000000',
           'thread_ts': '1700000050.000000',
           'user': 'UBOB',
@@ -988,9 +991,10 @@ void main() {
         };
 
     test('by someone else lights the channel; the user\'s own, a thread read '
-        'in Slack, or one before last_read do not', () async {
+        'in Slack, one not followed, or one before last_read do not', () async {
       parents = {
         'CNEW': parent('1700000200.000000'),
+        'CUNFOLLOWED': parent('1700000200.000000', subscribed: false),
         'COWN': parent('1700000200.000000', users: ['UME']),
         'CMINE': parent('1700000300.000000', users: ['UANN', 'UME']),
         'CREAD': parent('1700000200.000000', lastRead: '1700000200.000000'),
@@ -999,6 +1003,7 @@ void main() {
       };
       replies = {
         'CNEW': [reply('1700000200.000000', 'UANN')],
+        'CUNFOLLOWED': [reply('1700000200.000000', 'UANN')],
         'CMINE': [
           reply('1700000090.000000', 'UANN'),
           reply('1700000300.000000', 'UME'),
@@ -1011,6 +1016,7 @@ void main() {
       final recent = await datasource().listRecentChats();
       expect({for (final c in recent) c.id: c.unread}, {
         'CNEW': true,
+        'CUNFOLLOWED': false,
         'COWN': false,
         'CMINE': false,
         'CREAD': false,

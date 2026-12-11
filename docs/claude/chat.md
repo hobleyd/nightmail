@@ -1556,7 +1556,12 @@ than falling into an account lookup that answers null.
   `last_read`). Unread when a reply from someone else, of a counted
   subtype, is past the channel's `last_read` *and* the thread's own
   `last_read` — Slack keeps them apart, and a thread read in its side
-  panel moves only its own (given to threads the user follows). Skipped
+  panel moves only its own (given to threads the user follows). **Only a
+  followed thread counts** (`last_read` present or `subscribed` true), as
+  in Slack's own sidebar: until 2.11.2 an unfollowed thread fell back to
+  the channel's `last_read`, which reading the thread in Slack never
+  moves, so channels stayed lit every poll for threads already read
+  (diagnostics: `unread by a reply in thread … (channel last_read)`). Skipped
   with no call when `reply_users` is only the user. The reply is the
   conversation's activity (`_replyLatest`, kept apart from `_latest`,
   which other reads overwrite with the newest post), so a reply after a
@@ -1565,8 +1570,7 @@ than falling into an account lookup that answers null.
   falling back to the post if Slack refuses it — or the reply would light
   it again next poll. The pane marks such a channel even when its newest post
   is the user's own (see "Marking read"). Limits: a reply to a post older than the newest 50
-  goes unseen; a thread the user never followed, read only in Slack,
-  stays lit until the channel is opened here; a DM Slack counts read
+  goes unseen; a DM Slack counts read
   (`unread_count_display` 0) is not checked for replies.
 - **The notification says the reply.** An unread conversation's
   `lastMessagePreview` from `listRecentChats` is the newest unread

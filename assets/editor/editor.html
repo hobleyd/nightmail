@@ -3542,6 +3542,18 @@ editor.addEventListener('keydown', function(e) {
     scheduleChange();
   }
 
+  // Shift+Enter in a list item continues the item on a new line, at the
+  // item's indent and with no bullet or number of its own — what Word, Docs
+  // and Outlook do. WebKit treats Shift+Enter in an <li> exactly like Enter
+  // and starts a new item (measured in WKWebView), so the key is taken here.
+  if (e.key === 'Enter' && e.shiftKey && !e.isComposing &&
+      !e.metaKey && !e.ctrlKey && !e.altKey && _caretInListItem()) {
+    e.preventDefault();
+    document.execCommand('insertLineBreak', false, null);
+    scheduleChange();
+    return;
+  }
+
   if (e.key === ' ') {
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) return;

@@ -280,6 +280,14 @@ item; outside a list Tab is still four spaces, and Shift+Tab, which used to
 insert four *more* (`e.key === 'Tab'` matches both directions), now does
 nothing.
 
+**Shift+Enter in a list item is a line break inside the item** — the text
+continues at the item's indent with no bullet or number, as in Word, Docs and
+Outlook. WebKit treats Shift+Enter in an `<li>` exactly like Enter and starts
+a new item (measured in WKWebView), so the keydown handler takes it and runs
+`insertLineBreak`; at the end of an item WebKit writes `<br><br>` so the new
+line is visible. Outside a list Shift+Enter is left to the engine. Blink is
+unverified.
+
 Colour, font family, font size, the format painter and attach are deliberately
 **left mouse-only**. No two mail clients agree on a key for any of them, so a
 binding here would be one this app invented, and a wrong guess is worse than

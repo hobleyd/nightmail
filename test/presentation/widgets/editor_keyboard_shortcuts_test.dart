@@ -171,6 +171,19 @@ void main() {
     });
   });
 
+  test('Shift+Enter in a list item continues the item without a bullet', () {
+    // WebKit starts a new <li> on Shift+Enter exactly as on Enter; a line
+    // break keeps the text in the same item, at its indent.
+    final start = code.indexOf("e.key === 'Enter' && e.shiftKey");
+    expect(start, isNot(-1), reason: 'the Shift+Enter list binding is gone');
+    final handler = code.substring(start, code.indexOf('return;', start));
+    expect(handler, contains('_caretInListItem()'));
+    expect(handler, contains('!e.isComposing'),
+        reason: 'an IME commit must not be turned into a line break');
+    expect(handler, contains('e.preventDefault()'));
+    expect(handler, contains("execCommand('insertLineBreak'"));
+  });
+
   test('the link dialog does not lose the selection it is meant to wrap', () {
     // The host hides the webview while the dialog is up, and WebKit clears the
     // DOM selection when the view resigns first responder.

@@ -550,7 +550,11 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
     _subjectFocus.onKeyEvent = (_, event) {
       if (event is KeyDownEvent &&
           event.logicalKey == LogicalKeyboardKey.tab) {
-        _focusBodyEditor();
+        if (HardwareKeyboard.instance.isShiftPressed) {
+          _focusBeforeSubject();
+        } else {
+          _focusBodyEditor();
+        }
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -852,6 +856,15 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
     if (_showBcc) {
       WidgetsBinding.instance.addPostFrameCallback(
           (_) => _bccFieldKey.currentState?.requestFocus());
+    }
+  }
+
+  /// Shift+Tab from Subject: Bcc when it is showing, otherwise Cc.
+  void _focusBeforeSubject() {
+    if (_bccVisible) {
+      _bccFieldKey.currentState?.requestFocus();
+    } else {
+      _ccFieldKey.currentState?.requestFocus();
     }
   }
 
@@ -2153,6 +2166,7 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
           accountId: _selectedAccountId,
           accountDomain: _selectedAccountDomain,
           onTabToNext: _focusAfterCc,
+          onTabToPrevious: () => _toFieldKey.currentState?.requestFocus(),
         ),
         if (_bccVisible) ...[
           const SizedBox(height: 8),
@@ -2174,6 +2188,7 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
             accountId: _selectedAccountId,
             accountDomain: _selectedAccountDomain,
             onTabToNext: () => _subjectFocus.requestFocus(),
+            onTabToPrevious: () => _ccFieldKey.currentState?.requestFocus(),
           ),
         ],
         const SizedBox(height: 8),

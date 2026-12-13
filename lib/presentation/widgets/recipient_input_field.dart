@@ -51,6 +51,7 @@ class RecipientInputField extends StatefulWidget {
     this.fieldId,
     this.onDropAccepted,
     this.onTabToNext,
+    this.onTabToPrevious,
     this.chipBadgeBuilder,
     this.leading,
     this.onLabelTap,
@@ -75,6 +76,11 @@ class RecipientInputField extends StatefulWidget {
   /// open, so the caller can move focus to the next field in a fixed order
   /// instead of relying on default focus traversal.
   final VoidCallback? onTabToNext;
+
+  /// Shift+Tab's counterpart to [onTabToNext]: the previous field in the
+  /// caller's order. Null leaves Shift+Tab to default focus traversal, which
+  /// still has to see the Shift — [onTabToNext] must never answer it.
+  final VoidCallback? onTabToPrevious;
 
   /// Optional per-chip trailing marker, rendered inside the chip after the
   /// label. Return null for no marker. Lets a caller annotate a chip with
@@ -671,10 +677,16 @@ class RecipientInputFieldState extends State<RecipientInputField> {
                   _selectChip(widget.recipients.length - 1);
                   return KeyEventResult.handled;
                 }
-                if (event.logicalKey == LogicalKeyboardKey.tab &&
-                    widget.onTabToNext != null) {
+                // Shift+Tab goes back a field, as Tab goes forward. Both
+                // commit what was typed first, so leaving the field in either
+                // direction keeps the address.
+                if (event.logicalKey == LogicalKeyboardKey.tab) {
+                  final back = HardwareKeyboard.instance.isShiftPressed;
+                  final move =
+                      back ? widget.onTabToPrevious : widget.onTabToNext;
                   _flushInput();
-                  widget.onTabToNext!();
+                  if (move == null) return KeyEventResult.ignored;
+                  move();
                   return KeyEventResult.handled;
                 }
                 return KeyEventResult.ignored;

@@ -647,6 +647,86 @@ void main() {
     );
   });
 
+  // Every field Tab moves forward out of, Shift+Tab moves back out of. The
+  // Tab test used to match Shift+Tab as well, so Shift+Tab in Cc went on to
+  // Bcc/Subject instead of back to To.
+  group('RecipientInputField — Tab and Shift+Tab', () {
+    setUp(() {
+      sl.registerLazySingleton<SystemContactsRepository>(
+        _FakeSystemContacts.new,
+      );
+    });
+
+    tearDown(() async {
+      await sl.reset();
+      HtmlViewOverlayGuard.activeCount.value = 0;
+    });
+
+    Future<List<String>> pumpField(
+      WidgetTester tester, {
+      required List<String> moves,
+      required ValueChanged<List<String>> onChanged,
+      bool withPrevious = true,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RecipientInputField(
+              label: 'Cc',
+              recipients: const [],
+              onChanged: onChanged,
+              onTabToNext: () => moves.add('next'),
+              onTabToPrevious:
+                  withPrevious ? () => moves.add('previous') : null,
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'bob@example.com');
+      return moves;
+    }
+
+    Future<void> shiftTab(WidgetTester tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+    }
+
+    testWidgets('Tab moves to the next field', (tester) async {
+      final moves = await pumpField(tester, moves: [], onChanged: (_) {});
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(moves, ['next']);
+    });
+
+    testWidgets('Shift+Tab moves to the previous field, keeping the address',
+        (tester) async {
+      List<String> committed = const [];
+      final moves = await pumpField(
+        tester,
+        moves: [],
+        onChanged: (r) => committed = r,
+      );
+      await shiftTab(tester);
+      expect(moves, ['previous']);
+      expect(committed, ['bob@example.com']);
+    });
+
+    testWidgets('Shift+Tab never runs the forward move', (tester) async {
+      final moves = await pumpField(
+        tester,
+        moves: [],
+        onChanged: (_) {},
+        withPrevious: false,
+      );
+      await shiftTab(tester);
+      expect(moves, isEmpty,
+          reason: 'with no previous field given, Shift+Tab is left to '
+              'default traversal rather than going forward');
+    });
+  });
+
   group('RecipientInputField — dropdown placement', () {
     late _FakeSystemContacts contacts;
 

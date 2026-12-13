@@ -285,8 +285,11 @@ continues at the item's indent with no bullet or number, as in Word, Docs and
 Outlook. WebKit treats Shift+Enter in an `<li>` exactly like Enter and starts
 a new item (measured in WKWebView), so the keydown handler takes it and runs
 `insertLineBreak`; at the end of an item WebKit writes `<br><br>` so the new
-line is visible. Outside a list Shift+Enter is left to the engine. Blink is
-unverified.
+line is visible. Outside a list Shift+Enter is left to the engine. WebKitGTK
+2.54 and Chromium 156 (WebView2's engine) already break the line inside the
+item natively, and the binding leaves them with identical DOM — measured with
+real X keystrokes (`xdotool` under Xvfb in a Debian container), before and
+after the change.
 
 Colour, font family, font size, the format painter and attach are deliberately
 **left mouse-only**. No two mail clients agree on a key for any of them, so a

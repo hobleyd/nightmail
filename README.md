@@ -218,6 +218,8 @@ Settings → Accounts.
 - Forward a chat message, with its pictures and files and an optional note, to another chat or channel
 - Share an email to chat from the reading pane: its newest message (without the quoted history), editable before sending, goes to any chats, channels or people you pick
 - Right-click a chat picture to open, copy or save it, or a chat file to open, copy (as the file itself, ready to paste in Finder or Explorer) or save it
+- Right-click a link in a chat message to open it or copy its URL (or, for an email link, just the address)
+- Leave a chat or channel from its members dialog
 
 ### Contacts
 - Typeahead in the compose window drawing from three sources:

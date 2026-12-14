@@ -283,7 +283,11 @@ Google: the newest message the unread check already reads, remembered in
   group (`heldKeys`, grown in `ChatListCubit.emit`, emptied by a system
   switch): reading the second of two unread channels used to drop the
   first to the read ones the moment the second opened, moving the row
-  under the pointer. `onWindowBlur` (`windowBlurred`) lets them re-sort.
+  under the pointer. The group's *order* is held too (`heldOrder`):
+  opening a Slack channel reads its thread replies, and one newer than the
+  activity looked up at load (`_noteNewest`) moved the third unread channel
+  up to second the moment it opened. One that joins the group while focused
+  goes in by activity. `onWindowBlur` (`windowBlurred`) lets them re-sort.
 - **The pane's unread list** is the top of the pane — 30% to start; drag
   the divider below it (`_SplitHandle`) to resize, kept as a fraction in
   `AppSettings.chat_pane_split`, clamped so a row of the list and room for

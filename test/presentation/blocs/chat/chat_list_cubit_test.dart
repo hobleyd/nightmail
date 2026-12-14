@@ -108,6 +108,49 @@ void main() {
     expect(order(), ['a', 'c', 'b']);
   });
 
+  test('opening a held channel does not reorder the unread group', () async {
+    // Opening a Slack channel reads its thread replies; one newer than the
+    // activity looked up at load moved the third unread channel up to
+    // second, under the pointer.
+    repo.list = [
+      chat('a', 'Ann', 9),
+      chat('b', 'Bob', 8),
+      chat('c', 'Cy', 7),
+      chat('d', 'Di', 6),
+    ];
+    repo.unread = [
+      chat('a', 'Ann', 9, unread: true),
+      chat('b', 'Bob', 8, unread: true),
+      chat('c', 'Cy', 7, unread: true),
+    ];
+    await cubit.load('slack:T1');
+    await pumpEventQueue();
+    List<String> order() => [for (final c in cubit.state.chats) c.id];
+    expect(order(), ['a', 'b', 'c', 'd']);
+    cubit.select('b');
+    cubit.select('c');
+    // The open channel's newest reply is newer than the two above it.
+    repo.list = [
+      chat('c', 'Cy', 10),
+      chat('a', 'Ann', 9),
+      chat('b', 'Bob', 8),
+      chat('d', 'Di', 6),
+    ];
+    await cubit.refresh();
+    await pumpEventQueue();
+    expect(order(), ['a', 'b', 'c', 'd']);
+
+    // A newly unread one joins by activity.
+    repo.list = [chat('d', 'Di', 11), ...repo.list.take(3)];
+    repo.unread = [chat('d', 'Di', 11, unread: true)];
+    await cubit.refresh();
+    await pumpEventQueue();
+    expect(order(), ['d', 'a', 'b', 'c']);
+
+    cubit.windowBlurred();
+    expect(order(), ['d', 'c', 'a', 'b'], reason: 'unread and open, by activity');
+  });
+
   test('another system holds nothing of the last one', () async {
     repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8)];
     await cubit.load('slack:T1');

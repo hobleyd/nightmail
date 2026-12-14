@@ -25,6 +25,7 @@ class ChatListState extends Equatable {
     this.unreadBySource = const {},
     this.keptKeys = const {},
     this.heldKeys = const {},
+    this.heldOrder = const [],
   });
 
   final String? accountId;
@@ -72,6 +73,13 @@ class ChatListState extends Equatable {
   /// pointing ([ChatListCubit.windowBlurred]).
   final Set<String> heldKeys;
 
+  /// The order the unread group had, kept while the window has focus — empty
+  /// when it has not. Opening a Slack channel reads its messages, thread
+  /// replies included, and a reply newer than the activity looked up at load
+  /// moved the channel up past the one above it, under the pointer. A
+  /// conversation that joins the group takes its place by activity.
+  final List<String> heldOrder;
+
   /// What a section collapsed to its unread conversations shows: those
   /// unread, the open one, and any read here since the system loaded
   /// ([keptKeys]) — in [list]'s order, which has the unread ones first.
@@ -96,7 +104,20 @@ class ChatListState extends Equatable {
           a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     }
     // A partition, not sort(): List.sort is not stable.
-    return [...out.where(_ranksUnread), ...out.where((c) => !_ranksUnread(c))];
+    final ranked = out.where(_ranksUnread).toList();
+    if (!sortByName && heldOrder.isNotEmpty) {
+      // Every rank is distinct, so the sort's instability cannot show.
+      final at = {for (final (i, c) in ranked.indexed) c.key: i};
+      int rank(ChatConversation c) => _heldRank(c.key) ?? (1 << 30) + at[c.key]!;
+      ranked.sort((a, b) => rank(a).compareTo(rank(b)));
+    }
+    return [...ranked, ...out.where((c) => !_ranksUnread(c))];
+  }
+
+  /// [key]'s place in [heldOrder], if it has one.
+  int? _heldRank(String key) {
+    final i = heldOrder.indexOf(key);
+    return i < 0 ? null : i;
   }
 
   /// One-on-ones, group and meeting chats.
@@ -130,7 +151,19 @@ class ChatListState extends Equatable {
     }
     // Teams with an unread channel first, as each team's channels are.
     bool live((String, List<ChatConversation>) t) => t.$2.any(_ranksUnread);
-    return [...out.where(live), ...out.where((t) => !live(t))];
+    final lit = out.where(live).toList();
+    if (!sortByName && heldOrder.isNotEmpty) {
+      // A team keeps its place as its channels do: by its first held one.
+      int rank((String, List<ChatConversation>) t) => t.$2
+          .map((c) => _heldRank(c.key) ?? 1 << 30)
+          .reduce((a, b) => a < b ? a : b);
+      final at = {for (final (i, t) in lit.indexed) t: i};
+      lit.sort((a, b) {
+        final r = rank(a).compareTo(rank(b));
+        return r != 0 ? r : at[a]!.compareTo(at[b]!);
+      });
+    }
+    return [...lit, ...out.where((t) => !live(t))];
   }
 
   /// How long a conversation may sit without anything new before the chat
@@ -169,6 +202,7 @@ class ChatListState extends Equatable {
     Map<String, int>? unreadBySource,
     Set<String>? keptKeys,
     Set<String>? heldKeys,
+    List<String>? heldOrder,
   }) =>
       ChatListState(
         accountId: accountId ?? this.accountId,
@@ -186,6 +220,7 @@ class ChatListState extends Equatable {
         unreadBySource: unreadBySource ?? this.unreadBySource,
         keptKeys: keptKeys ?? this.keptKeys,
         heldKeys: heldKeys ?? this.heldKeys,
+        heldOrder: heldOrder ?? this.heldOrder,
       );
 
   @override
@@ -205,6 +240,7 @@ class ChatListState extends Equatable {
         unreadBySource,
         keptKeys,
         heldKeys,
+        heldOrder,
       ];
 }
 
@@ -336,6 +372,8 @@ class ChatListCubit extends Cubit<ChatListState> {
     _held = held.length == _held.length && _held.containsAll(held)
         ? _held
         : held;
+    final order = _focused ? _orderHeld(state.conversations) : const <String>[];
+    if (!_sameList(order, _heldOrder)) _heldOrder = order;
     var kept = const <String>{};
     if (accountId != null) {
       final had = _kept[accountId] ?? const <String>{};
@@ -348,8 +386,47 @@ class ChatListCubit extends Cubit<ChatListState> {
     super.emit(state.copyWith(
         unreadBySource: _unreadCounts(accountId),
         keptKeys: kept,
-        heldKeys: _held));
+        heldKeys: _held,
+        heldOrder: _heldOrder));
   }
+
+  /// [ChatListState.heldOrder] for [conversations] (newest activity first):
+  /// what was held keeps its place, and one that has joined goes in ahead of
+  /// the first held one older than it.
+  List<String> _orderHeld(List<ChatConversation> conversations) {
+    final byKey = {for (final c in conversations) c.key: c};
+    final order = [
+      for (final k in _heldOrder)
+        if (_held.contains(k) && byKey.containsKey(k)) k,
+    ];
+    final placed = order.toSet();
+    for (final c in conversations) {
+      if (!_held.contains(c.key) || placed.contains(c.key)) continue;
+      final at = c.lastActivity;
+      var i = order.length;
+      if (at != null) {
+        final older = order.indexWhere((k) {
+          final t = byKey[k]!.lastActivity;
+          return t == null || t.isBefore(at);
+        });
+        if (older >= 0) i = older;
+      }
+      order.insert(i, c.key);
+      placed.add(c.key);
+    }
+    return order;
+  }
+
+  static bool _sameList(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// [ChatListState.heldOrder], the same list while it does not change.
+  List<String> _heldOrder = const [];
 
   /// [ChatListState.heldKeys]: the same set while nothing joins or leaves
   /// it, so an unchanged state stays equal and is not emitted again.
@@ -446,6 +523,7 @@ class ChatListCubit extends Cubit<ChatListState> {
     _unread = const {};
     // Another system's rows: nothing of this one's is under the pointer.
     _held = const {};
+    _heldOrder = const [];
     emit(ChatListState(
         accountId: accountId, loading: true, sortByName: state.sortByName));
     _applyRelayed();

@@ -1,11 +1,11 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../pages/compose_window.dart';
@@ -76,6 +76,7 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
         rule: Theme.of(context).colorScheme.onSurface.withAlpha(50),
         onRecognizer: _recognizers.add,
         onLink: _open,
+        onLinkMenu: _linkMenu,
         loadImage: widget.loadImage,
         loadVideo: widget.loadVideo,
       ).render(widget.html);
@@ -99,6 +100,56 @@ class _ChatMessageBodyState extends State<ChatMessageBody> {
     }
     launchUrl(uri, mode: LaunchMode.externalApplication);
   }
+
+  /// A link's right-click menu: Open Link, and Copy Link — or, for a
+  /// `mailto:`, Copy Email Address, which copies the address alone.
+  Future<void> _linkMenu(String href, Offset at) async {
+    final uri = Uri.tryParse(href);
+    final mailto = uri != null && uri.isScheme('mailto');
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox;
+    PopupMenuItem<bool> item(bool copy, IconData icon, String label) =>
+        PopupMenuItem(
+          value: copy,
+          height: 36,
+          child: Row(children: [
+            Icon(icon, size: 18),
+            const SizedBox(width: 10),
+            Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+          ]),
+        );
+    final copy = await showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromRect(
+          at & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        item(false, Icons.open_in_new_rounded, 'Open Link'),
+        item(true, Icons.copy_rounded,
+            mailto ? 'Copy Email Address' : 'Copy Link'),
+      ],
+    );
+    if (copy == null || !mounted) return;
+    if (!copy) {
+      _open(href);
+      return;
+    }
+    await Clipboard.setData(
+        ClipboardData(text: mailto ? Uri.decodeComponent(uri.path) : href));
+  }
+}
+
+/// A link's recognizer: a tap opens it, and a right-click is claimed as it
+/// lands — the conversation's `SelectionArea` tracks the secondary button
+/// too and, on Windows and Linux, opened its Copy / Select All toolbar on
+/// the press, under the link's menu (see [ChatSecondaryClick]).
+class ChatLinkRecognizer extends TapGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    if (event.buttons == kSecondaryButton) {
+      resolve(GestureDisposition.accepted);
+    }
+  }
 }
 
 class _ChatHtml {
@@ -109,6 +160,7 @@ class _ChatHtml {
     required this.rule,
     required this.onRecognizer,
     required this.onLink,
+    required this.onLinkMenu,
     this.loadImage,
     this.loadVideo,
   });
@@ -119,6 +171,7 @@ class _ChatHtml {
   final Color rule;
   final void Function(TapGestureRecognizer) onRecognizer;
   final void Function(String href) onLink;
+  final void Function(String href, Offset globalPosition) onLinkMenu;
   final Future<Uint8List?> Function(String src)? loadImage;
   final ChatVideoLoader? loadVideo;
 
@@ -144,7 +197,9 @@ class _ChatHtml {
       final href = hrefs.lastWhere((h) => h != null, orElse: () => null);
       TapGestureRecognizer? tap;
       if (href != null) {
-        tap = TapGestureRecognizer()..onTap = () => onLink(href);
+        tap = ChatLinkRecognizer()
+          ..onTap = (() => onLink(href))
+          ..onSecondaryTapUp = ((d) => onLinkMenu(href, d.globalPosition));
         onRecognizer(tap);
       }
       out.add(TextSpan(text: s, style: styles.last, recognizer: tap));
@@ -390,6 +445,7 @@ class _ChatHtml {
               rule: rule,
               onRecognizer: onRecognizer,
               onLink: onLink,
+              onLinkMenu: onLinkMenu,
               loadImage: loadImage,
             ).render(c.html.replaceAll(_tableEnd, ''));
       return TableCell(

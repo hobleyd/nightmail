@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' show Left;
 import 'package:nightmail/core/error/failures.dart';
@@ -58,6 +58,56 @@ void main() {
     expect(parts.firstWhere((p) => p.text == 'ok').recognizer,
         isA<TapGestureRecognizer>());
     expect(parts.firstWhere((p) => p.text == 'bad').recognizer, isNull);
+  });
+
+  group('right-clicking a link', () {
+    late List<String> copied;
+    setUp(() {
+      copied = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+    });
+    tearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+
+    Future<void> rightClick(WidgetTester tester, String html, String on) async {
+      // Inside a SelectionArea, as the conversation renders it: the link
+      // must claim the right button before the selection toolbar does.
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SelectionArea(
+            child: ChatMessageBody(html: html, style: const TextStyle()),
+          ),
+        ),
+      ));
+      await tester.tapOnText(find.textRange.ofSubstring(on),
+          buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('offers Open Link and Copy Link, which copies the URL',
+        (tester) async {
+      await rightClick(tester,
+          '<p>see <a href="https://example.com/a?b=1">the doc</a></p>', 'the doc');
+      expect(find.text('Open Link'), findsOneWidget);
+      await tester.tap(find.text('Copy Link'));
+      await tester.pumpAndSettle();
+      expect(copied, ['https://example.com/a?b=1']);
+    });
+
+    testWidgets('on a mailto: link copies the address alone', (tester) async {
+      await rightClick(tester,
+          '<a href="mailto:bob%40example.com">Bob</a>', 'Bob');
+      await tester.tap(find.text('Copy Email Address'));
+      await tester.pumpAndSettle();
+      expect(copied, ['bob@example.com']);
+    });
   });
 
   testWidgets('script and style contents are dropped', (tester) async {

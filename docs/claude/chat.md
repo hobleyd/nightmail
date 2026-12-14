@@ -1134,6 +1134,10 @@ text — no webview per message. `<script>`/`<style>` content is dropped, and
 only `http(s)`/`mailto` links are tappable. A `mailto:` opens NightMail's compose
 window (`ComposeWindowApp.openMailto`, as in a mail body — body-links.md),
 not the OS handler picker; everything else goes to `launchUrl`.
+Right-click a link for Open Link / Copy Link (a `mailto:` offers Copy
+Email Address, the address alone). Its `ChatLinkRecognizer` claims the
+secondary button on the press, as `ChatSecondaryClick` does for pictures,
+so the `SelectionArea` toolbar does not open under the menu.
 
 ### Images
 

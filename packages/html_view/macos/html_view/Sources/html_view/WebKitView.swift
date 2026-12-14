@@ -18,6 +18,7 @@ private let kJsBridge = """
   window['onAttachRequest']   = makeChannel('onAttachRequest');
   window['onImageDoubleClicked'] = makeChannel('onImageDoubleClicked');
   window['onImagePasted']     = makeChannel('onImagePasted');
+  window['onFocusPrevious']   = makeChannel('onFocusPrevious');
   window['onLinkHovered']     = makeChannel('onLinkHovered');
   document.addEventListener('dblclick', function(e) {
     var t = e.target;
@@ -319,6 +320,18 @@ class WebKitView: NSObject, WKScriptMessageHandler, FlutterStreamHandler, WKNavi
 
     case "focus":
       webView.window?.makeFirstResponder(webView)
+      result(nil)
+
+    case "releaseFocus":
+      // Back to the Flutter view, and only if the webview (or something in
+      // it) holds first responder — never steal it from anything else.
+      if let window = webView.window, let parent = parentView {
+        var responder = window.firstResponder as? NSView
+        while let view = responder, view !== webView {
+          responder = view.superview
+        }
+        if responder != nil { window.makeFirstResponder(parent) }
+      }
       result(nil)
 
     default:

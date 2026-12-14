@@ -165,6 +165,17 @@ void main() {
       expect(functionBody('_caretInListItem'), contains("closest('li')"));
     });
 
+    test('Shift+Tab outside a list or table leaves the body', () {
+      // The reverse of Tab from Subject into the body. The host moves focus;
+      // the editor only says so.
+      final tab = code.substring(code.indexOf("if (e.key === 'Tab')"));
+      final tail = tab.substring(tab.indexOf('_tabThroughTable(e.shiftKey)'));
+      expect(
+        tail.substring(0, tail.indexOf("insertHTML")),
+        contains("_flutterNotify('onFocusPrevious')"),
+      );
+    });
+
     test('a modified Tab belongs to the window manager', () {
       expect(editor, contains('if (e.metaKey || e.ctrlKey || e.altKey) return;'),
           reason: 'Cmd+Tab must not insert four spaces');

@@ -31,6 +31,7 @@ class HtmlViewController {
   final _onLinkHovered    = StreamController<String>.broadcast();
   final _onAttachRequested    = StreamController<String>.broadcast();
   final _onClickFocus         = StreamController<void>.broadcast();
+  final _onFocusPrevious      = StreamController<void>.broadcast();
   final _onImageDoubleClicked = StreamController<String>.broadcast();
   final _onImagePasted        = StreamController<String>.broadcast();
 
@@ -51,6 +52,7 @@ class HtmlViewController {
   /// Never fires on web: an iframe takes focus without help. Declared so
   /// callers compile against either implementation.
   Stream<void>   get onClickFocus         => _onClickFocus.stream;
+  Stream<void>   get onFocusPrevious      => _onFocusPrevious.stream;
 
   bool get isInitialized => _viewId != null;
   int? get viewId => _viewId;
@@ -98,6 +100,9 @@ class HtmlViewController {
           break;
         case 'onImagePasted':
           _onImagePasted.add(value);
+          break;
+        case 'onFocusPrevious':
+          _onFocusPrevious.add(null);
           break;
         case 'pageLoaded':
           _onPageLoaded.add(null);
@@ -205,6 +210,7 @@ class HtmlViewController {
   window['onLinkRequest']    = makeChannel('onLinkRequest');
   window['onAttachRequest']  = makeChannel('onAttachRequest');
   window['onImagePasted']    = makeChannel('onImagePasted');
+  window['onFocusPrevious']  = makeChannel('onFocusPrevious');
   if (document.readyState !== 'loading') {
     window.parent.postMessage('pageLoaded\x00', '*');
   } else {
@@ -228,6 +234,10 @@ class HtmlViewController {
 
   Future<void> focus() async {
     _iframe?.focus();
+  }
+
+  Future<void> releaseFocus() async {
+    _iframe?.blur();
   }
 
   Future<String?> eval(String js) async {
@@ -271,6 +281,7 @@ class HtmlViewController {
     _onLinkHovered.close();
     _onAttachRequested.close();
     _onClickFocus.close();
+    _onFocusPrevious.close();
     _onImageDoubleClicked.close();
     _onImagePasted.close();
     _iframe = null;

@@ -24,6 +24,7 @@ static const char* kJsBridge = R"JS(
   window['onAttachRequest']   = makeChannel('onAttachRequest');
   window['onImageDoubleClicked'] = makeChannel('onImageDoubleClicked');
   window['onImagePasted']     = makeChannel('onImagePasted');
+  window['onFocusPrevious']   = makeChannel('onFocusPrevious');
   window['onLinkHovered']     = makeChannel('onLinkHovered');
   document.addEventListener('dblclick', function(e) {
     var t = e.target;
@@ -379,6 +380,15 @@ void WebkitView::HandleMethod(FlMethodCall* method_call) {
       if (width > 0 && height > 0) gtk_widget_show(GTK_WIDGET(web_view));
     } else {
       gtk_widget_hide(GTK_WIDGET(web_view));
+    }
+    fl_method_call_respond_success(method_call, nullptr, nullptr);
+
+  } else if (strcmp(name, "releaseFocus") == 0) {
+    // GTK focus back to the FlView (the overlay's main child), or keystrokes
+    // keep going to the webview after Flutter focuses a field.
+    GtkWidget* fl_view = gtk_bin_get_child(GTK_BIN(overlay));
+    if (fl_view && !gtk_widget_has_focus(fl_view)) {
+      gtk_widget_grab_focus(fl_view);
     }
     fl_method_call_respond_success(method_call, nullptr, nullptr);
 

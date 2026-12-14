@@ -18,6 +18,7 @@ class HtmlViewController {
   final _onLinkOpened       = StreamController<String>.broadcast();
   final _onAttachRequested  = StreamController<String>.broadcast();
   final _onClickFocus       = StreamController<void>.broadcast();
+  final _onFocusPrevious    = StreamController<void>.broadcast();
   final _onImageDoubleClicked = StreamController<String>.broadcast();
   final _onImagePasted      = StreamController<String>.broadcast();
   final _onLinkHovered      = StreamController<String>.broadcast();
@@ -39,6 +40,10 @@ class HtmlViewController {
   /// out). Callers should unfocus whatever Flutter field currently thinks
   /// it's focused so its cursor doesn't linger.
   Stream<void>   get onClickFocus      => _onClickFocus.stream;
+
+  /// The page's `onFocusPrevious`: Shift+Tab out of the page's first stop,
+  /// for the host to move focus to whatever comes before the view.
+  Stream<void>   get onFocusPrevious   => _onFocusPrevious.stream;
   /// Fires when the user double-clicks an `<img>` in the page. The value is
   /// the image's resolved `src` (an `http(s)` URL or an inline `data:` URL).
   Stream<String> get onImageDoubleClicked => _onImageDoubleClicked.stream;
@@ -94,6 +99,9 @@ class HtmlViewController {
       case 'onClickFocus':
         _onClickFocus.add(null);
         break;
+      case 'onFocusPrevious':
+        _onFocusPrevious.add(null);
+        break;
       case 'onImageDoubleClicked':
         _onImageDoubleClicked.add(map['value'] as String? ?? '');
         break;
@@ -131,6 +139,16 @@ class HtmlViewController {
     } catch (_) {}
   }
 
+  /// [focus]'s reverse: hands OS keyboard focus back to the Flutter view, if
+  /// the webview holds it. Focusing a Flutter field alone moves Flutter's
+  /// focus but not the OS's on Windows and Linux, so keystrokes would keep
+  /// going to the webview. Call it before focusing the Flutter field.
+  Future<void> releaseFocus() async {
+    try {
+      await _channel!.invokeMethod('releaseFocus');
+    } catch (_) {}
+  }
+
   Future<void> setPosition(double x, double y, double dpr) {
     if (_channel == null) {
       _pendingPos = [x, y, dpr];
@@ -165,6 +183,7 @@ class HtmlViewController {
     _onLinkOpened.close();
     _onAttachRequested.close();
     _onClickFocus.close();
+    _onFocusPrevious.close();
     _onImageDoubleClicked.close();
     _onImagePasted.close();
     _onLinkHovered.close();

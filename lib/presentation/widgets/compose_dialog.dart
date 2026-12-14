@@ -859,6 +859,15 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
     }
   }
 
+  /// Shift+Tab out of the HTML body: back to Subject, the reverse of Tab from
+  /// Subject into the body. The webview gives up the OS's keyboard focus
+  /// first, or on Windows and Linux Subject would take Flutter's focus while
+  /// keystrokes kept going to the body.
+  Future<void> _focusSubjectFromBody() async {
+    await _htmlEditorKey.currentState?.releaseFocus();
+    if (mounted) _subjectFocus.requestFocus();
+  }
+
   /// Shift+Tab from Subject: Bcc when it is showing, otherwise Cc.
   void _focusBeforeSubject() {
     if (_bccVisible) {
@@ -2209,6 +2218,7 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
       return HtmlEmailEditor(
         key: _htmlEditorKey,
         initialHtml: _htmlBodyCache,
+        onFocusPrevious: _focusSubjectFromBody,
         autofocus: widget.mode == ComposeMode.reply ||
             widget.mode == ComposeMode.replyAll,
         onContentChanged: (html) {

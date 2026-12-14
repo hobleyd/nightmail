@@ -40,6 +40,7 @@ class HtmlEmailEditor extends StatefulWidget {
     this.onOverscroll,
     this.onEditorFocus,
     this.onCaretMoved,
+    this.onFocusPrevious,
     this.enableScrollHandoff = false,
     this.autofocus = false,
     this.readOnly = false,
@@ -76,6 +77,11 @@ class HtmlEmailEditor extends StatefulWidget {
   /// has no native focus signal of its own the way [onClickFocus] does on the
   /// desktop. Mobile-only; only fires when [enableScrollHandoff] is true.
   final VoidCallback? onEditorFocus;
+  /// Shift+Tab in the body outside a list or table: the caller moves focus to
+  /// the field before the editor, calling [HtmlEmailEditorState.releaseFocus]
+  /// first so the OS's keyboard focus follows. Null leaves Shift+Tab doing
+  /// nothing there, as before.
+  final VoidCallback? onFocusPrevious;
   /// Raised after typing, with the caret's top and bottom in the webview's own
   /// logical pixels (the page is laid out at `device-width`, so a CSS pixel is
   /// a Flutter one). The page has already scrolled its own content to keep
@@ -179,6 +185,8 @@ class HtmlEmailEditorState extends State<HtmlEmailEditor> with WidgetsBindingObs
         widget.onOverscroll?.call(double.tryParse(value) ?? 0);
       case 'onEditorFocus':
         widget.onEditorFocus?.call();
+      case 'onFocusPrevious':
+        widget.onFocusPrevious?.call();
       case 'onCaretMoved':
         final parts = value.split(',');
         if (parts.length != 2) return;
@@ -352,6 +360,11 @@ class HtmlEmailEditorState extends State<HtmlEmailEditor> with WidgetsBindingObs
     await _host.run('focusEditor()');
   }
 
+  /// Hands the OS's keyboard focus back to the Flutter view, for a caller
+  /// about to focus one of its own fields: on Windows and Linux focusing a
+  /// Flutter field does not take it from the webview by itself.
+  Future<void> releaseFocus() => _host.releaseFocus();
+
   // -------------------------------------------------------------------------
   // Build
   // -------------------------------------------------------------------------
@@ -381,6 +394,9 @@ abstract class _EditorHost {
   /// Gives the webview OS-level keyboard focus, where that is a separate step
   /// from focusing an element in the page.
   Future<void> focus();
+
+  /// [focus]'s reverse: OS-level keyboard focus back to the Flutter view.
+  Future<void> releaseFocus();
 
   /// Hides the webview while something Flutter draws has to appear above it.
   /// A no-op where the webview is composited into the Flutter tree.
@@ -413,6 +429,8 @@ class _NativeOverlayHost implements _EditorHost {
         _controller.onImagePasted
             .listen((uri) => onEvent('onImagePasted', uri)),
         _controller.onClickFocus.listen((_) => onEvent('onClickFocus', '')),
+        _controller.onFocusPrevious
+            .listen((_) => onEvent('onFocusPrevious', '')),
         _controller.onPageLoaded.listen((_) => onEvent('pageLoaded', '')),
       ]);
       _controller.loadAsset(assetKey);
@@ -429,6 +447,9 @@ class _NativeOverlayHost implements _EditorHost {
 
   @override
   Future<void> focus() => _controller.focus();
+
+  @override
+  Future<void> releaseFocus() => _controller.releaseFocus();
 
   @override
   Future<void> setVisible(bool visible) => _controller.setVisible(visible);
@@ -477,6 +498,7 @@ class _PlatformViewHost implements _EditorHost {
       'onOverscroll',
       'onEditorFocus',
       'onCaretMoved',
+      'onFocusPrevious',
     ]) {
       _controller.addJavaScriptChannel(
         name,
@@ -518,6 +540,10 @@ class _PlatformViewHost implements _EditorHost {
   /// programmatic focus anyway.
   @override
   Future<void> focus() async {}
+
+  /// The platform view takes no OS focus of its own to give back.
+  @override
+  Future<void> releaseFocus() async {}
 
   /// The platform view is part of the Flutter tree, so an *ordinary* dialog
   /// or sheet pushed above it simply draws on top — true for anything Flutter

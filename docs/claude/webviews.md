@@ -277,8 +277,16 @@ underline, **Shift+X** strikethrough, **Shift+8** bullets, **Shift+7** numbers,
 **]** indent, **[** outdent, **K** insert link, **\** remove formatting — each
 with the platform's own modifier. Tab and Shift+Tab nest and un-nest a list
 item; outside a list Tab is still four spaces, and Shift+Tab, which used to
-insert four *more* (`e.key === 'Tab'` matches both directions), now does
-nothing.
+insert four *more* (`e.key === 'Tab'` matches both directions), leaves the
+body for Subject — the reverse of Tab from Subject into the body. The page
+posts `onFocusPrevious`; a host that passes no `onFocusPrevious` (the
+signature and Out of Office editors) ignores it. **Focus has to be handed back
+at the OS level first**: on Windows and Linux focusing a Flutter field moves
+Flutter's focus but leaves keystrokes going to the webview (the Linux
+click-focus note above), so compose calls `releaseFocus()` — html_view's
+reverse of `focus()`: `makeFirstResponder(flutterView)` on macOS,
+`SetFocus(parent_hwnd_)` on Windows, `gtk_widget_grab_focus(fl_view)` on Linux,
+`iframe.blur()` on the web — before focusing Subject.
 
 **Shift+Enter in a list item is a line break inside the item** — the text
 continues at the item's indent with no bullet or number, as in Word, Docs and

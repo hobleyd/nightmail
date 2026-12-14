@@ -32,6 +32,7 @@ static const wchar_t* kJsBridge = LR"JS(
   window['onAttachRequest']   = makeChannel('onAttachRequest');
   window['onImageDoubleClicked'] = makeChannel('onImageDoubleClicked');
   window['onImagePasted']     = makeChannel('onImagePasted');
+  window['onFocusPrevious']   = makeChannel('onFocusPrevious');
   window['onLinkHovered']     = makeChannel('onLinkHovered');
 
   // Report a double-click on an image so the host can pop it out in a
@@ -511,6 +512,12 @@ void WebView2View::HandleMethod(
       shared->Success();
     };
     if (ready_) do_focus(); else pending_.push(std::move(do_focus));
+
+  } else if (name == "releaseFocus") {
+    // focus's reverse: the Flutter view's HWND takes keyboard focus back, or
+    // keystrokes keep going to WebView2 after Flutter focuses a field.
+    if (parent_hwnd_ && IsWindow(parent_hwnd_)) SetFocus(parent_hwnd_);
+    result->Success();
 
   } else if (name == "printCurrent") {
     auto shared = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(

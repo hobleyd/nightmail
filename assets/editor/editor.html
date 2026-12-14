@@ -3527,9 +3527,9 @@ editor.addEventListener('keydown', function(e) {
     e.preventDefault();
     // Inside a list, Tab and Shift+Tab nest and un-nest the item — what every
     // other mail client does, and the only way to reach a sub-bullet without
-    // the toolbar. Everywhere else Tab is still four spaces, and Shift+Tab has
-    // nothing to undo (it used to insert four *more* spaces, which was only
-    // ever `e.key === 'Tab'` matching both directions).
+    // the toolbar. Everywhere else Tab is still four spaces, and Shift+Tab
+    // leaves the body (below) — it used to insert four *more* spaces, which
+    // was only ever `e.key === 'Tab'` matching both directions.
     if (_caretInListItem()) {
       fmt(e.shiftKey ? 'outdent' : 'indent');
       return;
@@ -3537,7 +3537,13 @@ editor.addEventListener('keydown', function(e) {
     // In a cell of one of the user's tables, Tab and Shift+Tab move between
     // cells, as in every word processor.
     if (_tabThroughTable(e.shiftKey)) return;
-    if (e.shiftKey) return;
+    // Anywhere else Shift+Tab leaves the body for the field before it (the
+    // compose window's Subject), the reverse of Tab from Subject into here.
+    // A host with no field before the editor ignores the event.
+    if (e.shiftKey) {
+      _flutterNotify('onFocusPrevious');
+      return;
+    }
     document.execCommand('insertHTML', false, '    ');
     scheduleChange();
   }

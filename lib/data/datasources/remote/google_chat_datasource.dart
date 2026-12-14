@@ -606,6 +606,12 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
           ChatConversation conversation, ChatMembership membership) =>
       _delete('/${membership.id}');
 
+  /// `spaces.members.delete` of the user's own membership, under the same
+  /// `chat.memberships` as removing anyone.
+  @override
+  Future<void> leave(ChatConversation conversation, ChatMembership you) =>
+      removeMember(conversation, you);
+
   /// `messages.patch` of the text alone; pictures and the thread stay.
   @override
   Future<ChatMessage> edit(

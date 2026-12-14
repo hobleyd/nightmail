@@ -287,18 +287,33 @@ class _ChatPanelBodyState extends State<_ChatPanelBody> {
     final cubit = context.read<ChatConversationCubit>();
     final conversation = cubit.state.conversation;
     if (conversation == null) return;
-    final changed = await showChatMembersDialog(context,
+    final unread = context.read<ChatUnreadCubit>();
+    final outcome = await showChatMembersDialog(context,
         conversation: conversation,
         load: () => cubit.loadMembers(conversation),
         add: (recipient, {shareHistory = false}) => cubit.addMember(
             conversation, recipient,
             shareHistory: shareHistory),
         remove: (membership) => cubit.removeMember(conversation, membership),
+        leave: (you) => cubit.leave(conversation, you),
         consent: () => cubit.memberConsent(conversation),
         grant: () => cubit.requestMemberConsent(conversation),
         historyChoice: cubit.canChooseMemberHistory(conversation));
+    if (outcome == ChatMembersOutcome.left) {
+      // Let go of it, and the unread list drops it on its re-read.
+      if (mounted && _chat?.key == conversation.key) {
+        setState(() {
+          _chat = null;
+          _held = false;
+        });
+      }
+      unawaited(unread.refresh());
+      return;
+    }
     // A group chat's members name an untitled one; the bar follows.
-    if (!changed || conversation.isChannel) return;
+    if (outcome != ChatMembersOutcome.changed || conversation.isChannel) {
+      return;
+    }
     final fresh = await cubit.refreshConversation(conversation);
     if (fresh != null && mounted && _chat?.key == fresh.key) {
       setState(() => _chat = fresh);

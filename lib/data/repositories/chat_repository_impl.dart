@@ -946,6 +946,17 @@ class ChatRepositoryImpl implements ChatRepository {
       });
 
   @override
+  Future<Either<Failure, Unit>> leave(
+    String accountId,
+    ChatConversation conversation,
+    ChatMembership you,
+  ) =>
+      _guard(accountId, (ds) async {
+        await ds.leave(conversation, you);
+        return unit;
+      });
+
+  @override
   Future<Either<Failure, (ChatConversation, ChatMessage)>> startOneOnOne(
     String accountId,
     String email,

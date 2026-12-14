@@ -1671,6 +1671,31 @@ void main() {
       expect((await workspaces.byTeam('T1'))!.needsReconnect, isFalse);
     });
 
+    test('leaving is conversations.leave, not a kick of oneself', () async {
+      await connected(scopes: const {'channels:write', 'groups:write'});
+      routes['conversations.leave'] = (o) {
+        expect((o.data as Map)['channel'], 'C1');
+        return {'ok': true};
+      };
+      await datasource().leave(
+          channel,
+          const ChatMembership(
+              id: 'UME', member: ChatMember(displayName: 'Me'), isYou: true));
+      expect(requests.map((r) => r.uri.pathSegments.last),
+          ['conversations.leave']);
+
+      routes['conversations.leave'] =
+          (_) => {'ok': false, 'error': 'cant_leave_general'};
+      await expectLater(
+        datasource().leave(
+            channel,
+            const ChatMembership(
+                id: 'UME', member: ChatMember(displayName: 'Me'))),
+        throwsA(isA<ServerException>().having(
+            (e) => e.message, 'message', contains('general channel'))),
+      );
+    });
+
     test('a refusal is worded and missing_scope does not flag', () async {
       await connected(scopes: const {'channels:write', 'groups:write'});
       routes['conversations.kick'] =

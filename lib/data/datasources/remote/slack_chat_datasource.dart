@@ -1155,6 +1155,22 @@ class SlackChatDatasource implements ChatRemoteDatasource {
         {'channel': conversation.id, 'user': membership.id});
   }
 
+  /// `conversations.leave` — `conversations.kick` refuses the user
+  /// (`cant_kick_self`). Under the same scopes as [addMember].
+  @override
+  Future<void> leave(ChatConversation conversation, ChatMembership you) async {
+    await _checkChannelWrite('leave channels');
+    try {
+      await _call('conversations.leave', {'channel': conversation.id},
+          post: true);
+    } on SlackApiException {
+      // `missing_scope` after the token's own were checked: the Slack app's.
+      throw const ServerException(
+          message: 'This Slack app is not allowed to leave channels; ask '
+              'whoever set it up to update it.');
+    }
+  }
+
   /// Throws, asking to connect again, when the workspace was connected
   /// before `channels:write`/`groups:write` were asked for (1.58.1).
   Future<void> _checkChannelWrite(String what) async {
@@ -2437,6 +2453,11 @@ class SlackChatDatasource implements ChatRemoteDatasource {
         'already_in_channel' => 'They are already in that Slack channel.',
         'cant_invite_self' || 'cant_kick_self' =>
           'Slack does not let you do that to yourself.',
+        'cant_leave_general' =>
+          'Nobody can leave the workspace\'s general channel.',
+        'last_member' =>
+          'You are the last member of this private channel, so Slack will '
+              'not let you leave it.',
         'cant_kick_from_general' =>
           'Nobody can be removed from the workspace\'s general channel.',
         'user_is_restricted' || 'ura_max_channels' =>

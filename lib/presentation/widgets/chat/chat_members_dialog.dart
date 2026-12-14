@@ -18,35 +18,42 @@ typedef ChatMemberAdd =
     });
 typedef ChatMemberRemove = Future<String?> Function(ChatMembership membership);
 
+/// How the members dialog ended: nothing changed, people were added or
+/// removed, or the user left the conversation (which the caller then closes).
+enum ChatMembersOutcome { unchanged, changed, left }
+
 /// Who is in [conversation], with a Remove beside each person who can be
 /// taken out and a field to add people by address (the compose typeahead).
 /// [load], [add] and [remove] answer with why not when they fail, shown in
 /// the dialog, which stays open. Where a change still needs a permission
 /// ([consent] — Microsoft 365, Google), it is explained and asked for
-/// ([grant]) before the change goes. True when anyone was added or removed.
-Future<bool> showChatMembersDialog(
+/// ([grant]) before the change goes. Beside the user's own row is Leave
+/// ([leave]), which closes the dialog once they are out.
+Future<ChatMembersOutcome> showChatMembersDialog(
   BuildContext context, {
   required ChatConversation conversation,
   required ChatMembersLoad load,
   required ChatMemberAdd add,
   required ChatMemberRemove remove,
+  required ChatMemberRemove leave,
   required ChatMemberConsentCheck consent,
   required ChatMemberConsentRequest grant,
   bool historyChoice = false,
 }) async =>
-    await showDialog<bool>(
+    await showDialog<ChatMembersOutcome>(
       context: context,
       builder: (_) => ChatMembersDialog(
         conversation: conversation,
         load: load,
         add: add,
         remove: remove,
+        leave: leave,
         consent: consent,
         grant: grant,
         historyChoice: historyChoice,
       ),
     ) ??
-    false;
+    ChatMembersOutcome.unchanged;
 
 class ChatMembersDialog extends StatefulWidget {
   const ChatMembersDialog({
@@ -55,6 +62,7 @@ class ChatMembersDialog extends StatefulWidget {
     required this.load,
     required this.add,
     required this.remove,
+    required this.leave,
     required this.consent,
     required this.grant,
     this.historyChoice = false,
@@ -65,6 +73,9 @@ class ChatMembersDialog extends StatefulWidget {
   final ChatMembersLoad load;
   final ChatMemberAdd add;
   final ChatMemberRemove remove;
+
+  /// Takes the user — their own membership — out; null when they are.
+  final ChatMemberRemove leave;
   final ChatMemberConsentCheck consent;
   final ChatMemberConsentRequest grant;
 
@@ -273,6 +284,56 @@ class _ChatMembersDialogState extends State<ChatMembersDialog> {
     });
   }
 
+  /// Leaves the conversation after confirming; the dialog closes once out.
+  Future<void> _leave(ChatMembership you) async {
+    if (_busy) return;
+    final conversation = widget.conversation;
+    final team = conversation.teamName ?? 'team';
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AdaptiveAlertDialog(
+        title: Text(_team
+            ? 'Leave the $team team?'
+            : 'Leave ${conversation.title}?'),
+        content: Text(_team
+            ? 'A channel\'s members are its team\'s: you will leave every '
+                'channel in $team. Someone in the team will have to add you '
+                'back.'
+            : 'It will no longer be listed here, and someone in it will '
+                'have to add you back.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    if (!await _ensure(_consent?.remove ?? false) || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await widget.leave(you);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop(ChatMembersOutcome.left);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+  }
+
+  ChatMembersOutcome get _outcome =>
+      _changed ? ChatMembersOutcome.changed : ChatMembersOutcome.unchanged;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -418,7 +479,7 @@ class _ChatMembersDialogState extends State<ChatMembersDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(_changed),
+          onPressed: () => Navigator.of(context).pop(_outcome),
           child: const Text('Done'),
         ),
       ],
@@ -452,7 +513,15 @@ class _ChatMembersDialogState extends State<ChatMembersDialog> {
               ],
             ),
           ),
-          if (!m.isYou && !m.isOwner)
+          if (m.isYou)
+            TextButton.icon(
+              key: const ValueKey('chat-members-leave'),
+              icon: Icon(Icons.logout, size: 16, color: c.textMuted),
+              label: Text(_team ? 'Leave team' : 'Leave'),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: _busy ? null : () => _leave(m),
+            )
+          else if (!m.isOwner)
             IconButton(
               icon: Icon(
                 Icons.person_remove_outlined,

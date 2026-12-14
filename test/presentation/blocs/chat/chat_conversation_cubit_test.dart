@@ -631,6 +631,24 @@ void main() {
           allOf(contains('cy@example.com'), contains('Not the owner')));
     });
 
+    test('leaving closes the conversation; a refusal leaves it open',
+        () async {
+      await cubit.open('acct', channel);
+      repo.memberFailure =
+          const ServerFailure(message: 'forbidden', statusCode: 403);
+      expect(await cubit.leave(channel, m('1', 'Me', you: true)),
+          contains('not allowed to leave'));
+      expect(cubit.state.conversation?.key, channel.key);
+
+      repo.memberFailure = null;
+      expect(await cubit.leave(channel, m('1', 'Me', you: true)), isNull);
+      expect(repo.left, ['1', '1']);
+      expect(cubit.state.conversation, isNull);
+      // Closed, so another leave is not this conversation's to make.
+      expect(await cubit.leave(channel, m('1', 'Me', you: true)), isNotNull);
+      expect(repo.left, hasLength(2));
+    });
+
     test('the history choice is the provider\'s to offer, and goes with the '
         'add', () async {
       const group =
@@ -971,6 +989,16 @@ class _Repo implements ChatRepository {
   Future<Either<Failure, Unit>> removeMember(String accountId,
       ChatConversation conversation, ChatMembership membership) async {
     membersRemoved.add(membership.id);
+    if (memberFailure != null) return Left(memberFailure!);
+    return const Right(unit);
+  }
+
+  final left = <String>[];
+
+  @override
+  Future<Either<Failure, Unit>> leave(String accountId,
+      ChatConversation conversation, ChatMembership you) async {
+    left.add(you.id);
     if (memberFailure != null) return Left(memberFailure!);
     return const Right(unit);
   }

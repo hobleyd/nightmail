@@ -925,6 +925,30 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
     );
   }
 
+  /// Takes the user ([you], their own membership) out of [conversation] and,
+  /// while it is still the one open, closes it. Null when left, otherwise
+  /// why not.
+  Future<String?> leave(
+      ChatConversation conversation, ChatMembership you) async {
+    final accountId = _accountOf(conversation);
+    if (accountId == null) return _moved;
+    final result = await _repo.leave(accountId, conversation, you);
+    return result.match(
+      (f) => switch (f) {
+        ServerFailure(statusCode: 403) =>
+          'You are not allowed to leave ${conversation.title}.',
+        _ => _memberError(f, 'leave ${conversation.title}'),
+      },
+      (_) {
+        _forgetRoster(accountId, conversation);
+        if (!isClosed && state.conversation?.key == conversation.key) {
+          clear();
+        }
+        return null;
+      },
+    );
+  }
+
   /// After the members dialog changed [conversation]: it as the server now
   /// lists it — a group chat's members, and the title an untitled one takes
   /// from them. Null when it is no longer open or not found.

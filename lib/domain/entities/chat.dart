@@ -101,7 +101,8 @@ class ChatMembership extends Equatable {
   /// Server); no Remove is offered.
   final bool isOwner;
 
-  /// The signed-in user: no Remove is offered — leaving is not this.
+  /// The signed-in user: offered Leave instead of Remove — Slack cannot
+  /// kick the user, so leaving is its own call (`ChatRemoteDatasource.leave`).
   final bool isYou;
 
   @override

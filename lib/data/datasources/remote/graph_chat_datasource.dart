@@ -709,6 +709,12 @@ class GraphChatDatasource implements ChatRemoteDatasource {
       _delete('${await _membersPath(conversation)}/'
           '${Uri.encodeComponent(membership.id)}');
 
+  /// The user's own membership removed, as anyone else's: Graph has no
+  /// leave call. A group chat's needs `ChatMember.ReadWrite`, as any removal.
+  @override
+  Future<void> leave(ChatConversation conversation, ChatMembership you) =>
+      removeMember(conversation, you);
+
   /// A `conversationMember`, or null without a membership id.
   /// [ownerKept]: a team's owner, whom nightware will not remove and whom
   /// NightMail does not try to — a group chat makes everyone an owner.

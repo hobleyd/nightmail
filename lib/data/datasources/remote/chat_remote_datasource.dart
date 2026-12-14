@@ -164,6 +164,12 @@ abstract interface class ChatRemoteDatasource {
     ChatMembership membership,
   );
 
+  /// Takes the user — [you], the roster's own membership — out of
+  /// [conversation]. A standard channel's members are its team's, so that
+  /// leaves the team. Only when [canManageMembers]; the server refuses what
+  /// it will not allow (the last owner, Slack's general channel).
+  Future<void> leave(ChatConversation conversation, ChatMembership you);
+
   /// Whether anyone's messages in [conversation] can take a reaction from
   /// the user with the access this datasource holds.
   bool canReact(ChatConversation conversation);

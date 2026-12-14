@@ -297,6 +297,13 @@ abstract interface class ChatRepository {
     ChatMembership membership,
   );
 
+  /// Takes the user ([you], their own membership) out of [conversation].
+  Future<Either<Failure, Unit>> leave(
+    String accountId,
+    ChatConversation conversation,
+    ChatMembership you,
+  );
+
   /// Creates the one-on-one chat with [email] and sends [text] to it.
   Future<Either<Failure, (ChatConversation, ChatMessage)>> startOneOnOne(
     String accountId,

@@ -407,6 +407,9 @@ class _ChatWindowPageState extends State<_ChatWindowPage>
                     .any((a) => a.id == _accountId && a is GmailAccount),
                 slackWorkspace: slack?.label.replaceFirst('Slack · ', ''),
                 onOpen: _open,
+                // Never reopened on switching back to its system.
+                onLeft: (left) =>
+                    _openIn.removeWhere((_, c) => c.key == left.key),
               ),
             ),
           ],
@@ -980,9 +983,13 @@ class _ConversationPane extends StatelessWidget {
     required this.google,
     this.slackWorkspace,
     required this.onOpen,
+    required this.onLeft,
   });
 
   final bool google;
+
+  /// The user left this conversation (from the members dialog).
+  final ValueChanged<ChatConversation> onLeft;
 
   /// The Slack workspace shown, by name; null for an account's own chat.
   final String? slackWorkspace;
@@ -995,19 +1002,29 @@ class _ConversationPane extends StatelessWidget {
       BuildContext context, ChatConversation conversation) async {
     final cubit = context.read<ChatConversationCubit>();
     final list = context.read<ChatListCubit>();
-    final changed = await showChatMembersDialog(context,
+    final outcome = await showChatMembersDialog(context,
         conversation: conversation,
         load: () => cubit.loadMembers(conversation),
         add: (recipient, {shareHistory = false}) => cubit.addMember(
             conversation, recipient,
             shareHistory: shareHistory),
         remove: (membership) => cubit.removeMember(conversation, membership),
+        leave: (you) => cubit.leave(conversation, you),
         consent: () => cubit.memberConsent(conversation),
         grant: () => cubit.requestMemberConsent(conversation),
         historyChoice: cubit.canChooseMemberHistory(conversation));
+    if (outcome == ChatMembersOutcome.left) {
+      // The cubit has closed it; the list re-reads without it.
+      onLeft(conversation);
+      if (list.state.selectedKey == conversation.key) list.select(null);
+      unawaited(list.refresh());
+      return;
+    }
     // A group chat carries its members (the header's count, an untitled
     // chat's name); a channel carries none.
-    if (!changed || conversation.isChannel) return;
+    if (outcome != ChatMembersOutcome.changed || conversation.isChannel) {
+      return;
+    }
     final fresh = await cubit.refreshConversation(conversation);
     if (fresh != null) list.renamed(fresh);
   }

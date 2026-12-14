@@ -1105,6 +1105,28 @@ refuses once another is open (`_accountOf`).
 
 A change drops the cubit's `@` roster so the next mention list is fresh.
 
+### Leaving
+
+The user's own row has Leave (Leave team for a standard channel) in place
+of Remove, confirmed first, then `ChatRemoteDatasource.leave`:
+
+- **Microsoft 365, NightMail Server, Google:** the user's own membership
+  removed as anyone's is — Graph has no leave call — so it needs the same
+  permission as a removal (`ChatMember.ReadWrite` for a group chat,
+  `TeamMember.ReadWrite.All` for a standard channel, `chat.memberships`).
+  A standard channel's members are its team's, so leaving it leaves the
+  team and every channel in it; the confirm says so. Nightware refuses a
+  plain member changing the team (403, worded).
+- **Slack:** `conversations.leave`, never `conversations.kick`, which
+  refuses the user (`cant_kick_self`). `cant_leave_general` and
+  `last_member` (the last of a private channel) are worded.
+
+Once out, the dialog closes with `ChatMembersOutcome.left`: the cubit has
+cleared the conversation, the window deselects it, re-reads its list and
+forgets it in `_openIn` (so switching systems does not reopen it); the
+pane lets go of it and refreshes the unread list. The list drops it only
+when the provider stops listing it — nothing is hidden locally.
+
 ## Rendering
 
 Bodies are HTML on both providers, rendered by `ChatMessageBody` as styled

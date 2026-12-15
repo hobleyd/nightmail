@@ -532,6 +532,23 @@ class GraphChatDatasource implements ChatRemoteDatasource {
     );
   }
 
+  /// The same access as an edit: `Chat.ReadWrite` for a chat, and
+  /// `ChannelMessage.ReadWrite` — not asked for — for a Microsoft 365
+  /// channel. A NightMail Server serves the same `softDelete` routes.
+  @override
+  bool canDelete(ChatConversation conversation) => canEdit(conversation);
+
+  /// `softDelete` (204): the message stays, as a deleted one. Graph documents
+  /// a chat's under `/users/{id}/chats/…`, not `/chats/…`, so it goes under
+  /// `/me`; a channel's is under its team.
+  @override
+  Future<void> delete(
+      ChatConversation conversation, ChatMessage message) async {
+    final path = _messagePath(conversation, message);
+    await _post(
+        '${conversation.isChannel ? '' : '/me'}$path/softDelete', const {});
+  }
+
   /// A chat message, a channel post, or a reply under its post.
   static String _messagePath(ChatConversation conversation, ChatMessage m) {
     final channel =

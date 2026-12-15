@@ -669,6 +669,22 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
         _repo.canEdit(accountId, conversation);
   }
 
+  /// Whether [m] is the user's own and its provider lets it be deleted here.
+  /// Unlike [canEdit], a message plain text cannot say again (a mention, a
+  /// file) can still go.
+  bool canDelete(ChatMessage m) {
+    final accountId = state.accountId;
+    final conversation = state.conversation;
+    final own = state.ownUserId;
+    return accountId != null &&
+        conversation != null &&
+        own != null &&
+        m.senderUserId == own &&
+        !m.isDeleted &&
+        !m.isSystem &&
+        _repo.canDelete(accountId, conversation);
+  }
+
   /// Whether the open conversation can be renamed here.
   bool get canRename {
     final accountId = state.accountId;
@@ -1078,6 +1094,37 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
       (edited) {
         _swap(edited.id, (_) => edited,
             (s) => s.copyWith(sending: false, editing: () => null));
+        return true;
+      },
+    );
+  }
+
+  /// Deletes [m], one of the user's own: shown as "Deleted message" once the
+  /// server has done it, and an edit of it left. Right: whether it went.
+  Future<bool> deleteMessage(ChatMessage m) async {
+    final accountId = state.accountId;
+    final conversation = state.conversation;
+    if (!canDelete(m) || accountId == null || conversation == null) {
+      return false;
+    }
+    final gen = _generation;
+    final result = await _repo.deleteMessage(accountId, conversation, m);
+    if (gen != _generation || isClosed) return false;
+    return result.match(
+      (f) {
+        emit(state.copyWith(
+            error: () => f is AuthFailure || f is NetworkFailure
+                ? _messageOf(f)
+                : 'Could not delete the message: ${f.message}'));
+        return false;
+      },
+      (_) {
+        _swap(
+            m.id,
+            (x) => x.asDeleted(),
+            (s) => s.editing?.id == m.id
+                ? s.copyWith(editing: () => null)
+                : s);
         return true;
       },
     );

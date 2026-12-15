@@ -204,6 +204,18 @@ abstract interface class ChatRepository {
     String text,
   );
 
+  /// Whether the user's own messages in [conversation] can be deleted — see
+  /// `ChatRemoteDatasource.canDelete`.
+  bool canDelete(String accountId, ChatConversation conversation);
+
+  /// Deletes [message], one of the user's own, and returns it as deleted
+  /// ([ChatMessage.asDeleted]).
+  Future<Either<Failure, ChatMessage>> deleteMessage(
+    String accountId,
+    ChatConversation conversation,
+    ChatMessage message,
+  );
+
   /// Whether a message in [conversation] can be answered in its own thread —
   /// see `ChatRemoteDatasource.canThread`.
   bool canThread(String accountId, ChatConversation conversation);

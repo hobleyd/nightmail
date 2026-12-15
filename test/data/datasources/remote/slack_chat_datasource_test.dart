@@ -1487,6 +1487,35 @@ void main() {
     });
   });
 
+  group('deleting', () {
+    const dm = ChatConversation(id: 'D1', kind: ChatKind.oneOnOne, title: 'A');
+    final mine = ChatMessage(
+        id: '100.1', createdAt: DateTime(2026), senderName: 'Me', bodyHtml: 'a');
+
+    test('chat.delete names the conversation and the message', () async {
+      routes['chat.delete'] = (o) {
+        final form = o.data as Map;
+        expect(form['channel'], 'D1');
+        expect(form['ts'], '100.1');
+        return {'ok': true, 'channel': 'D1', 'ts': '100.1'};
+      };
+      await datasource().delete(dm, mine);
+    });
+
+    test('a message already gone is what was asked', () async {
+      routes['chat.delete'] =
+          (_) => {'ok': false, 'error': 'message_not_found'};
+      await datasource().delete(dm, mine);
+    });
+
+    test('a refusal is said', () async {
+      routes['chat.delete'] =
+          (_) => {'ok': false, 'error': 'cant_delete_message'};
+      await expectLater(
+          datasource().delete(dm, mine), throwsA(isA<ServerException>()));
+    });
+  });
+
   group('renaming', () {
     const channel = ChatConversation(
         id: 'C1', kind: ChatKind.space, title: '#general', threaded: true);

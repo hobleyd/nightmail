@@ -423,6 +423,25 @@ class ChatMessage extends Equatable {
       _copy(
           bodyHtml: bodyHtml, editableText: editableText, editedAt: editedAt);
 
+  /// This message once the user deleted it: the "Deleted message" line,
+  /// with nothing left to edit, react to or forward. Its replies stay, as
+  /// every provider keeps a deleted post's thread.
+  ChatMessage asDeleted() => ChatMessage(
+        id: id,
+        createdAt: createdAt,
+        senderName: senderName,
+        senderUserId: senderUserId,
+        bodyHtml: '',
+        replyToId: replyToId,
+        isDeleted: true,
+        replies: replies,
+        replyCount: replyCount,
+        latestReplyAt: latestReplyAt,
+        conversationTitle: conversationTitle,
+        threadId: threadId,
+        senderIsApp: senderIsApp,
+      );
+
   /// This post with [replies] in place of its own.
   ChatMessage withReplies(List<ChatMessage> replies) => _copy(replies: replies);
 

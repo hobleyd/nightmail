@@ -822,6 +822,23 @@ class ChatRepositoryImpl implements ChatRepository {
       });
 
   @override
+  bool canDelete(String accountId, ChatConversation conversation) =>
+      _ds(accountId)?.canDelete(conversation) ?? false;
+
+  @override
+  Future<Either<Failure, ChatMessage>> deleteMessage(
+    String accountId,
+    ChatConversation conversation,
+    ChatMessage message,
+  ) =>
+      _guard(accountId, (ds) async {
+        await ds.delete(conversation, message);
+        final deleted = message.asDeleted();
+        _retouch(accountId, conversation, deleted);
+        return deleted;
+      });
+
+  @override
   bool canThread(String accountId, ChatConversation conversation) =>
       _ds(accountId)?.canThread(conversation) ?? conversation.hasThreads;
 
@@ -1007,8 +1024,10 @@ class ChatRepositoryImpl implements ChatRepository {
     final i = list.indexWhere((x) => x.key == c.key);
     final last = i < 0 ? null : list[i].lastActivity;
     if (last == null || last.isAfter(edited.createdAt)) return;
-    final updated =
-        list[i].copyWith(lastMessagePreview: htmlToPlainText(edited.bodyHtml));
+    final updated = list[i].copyWith(
+        lastMessagePreview: edited.isDeleted
+            ? chat_preview.chatMessagePreview(edited)
+            : htmlToPlainText(edited.bodyHtml));
     _conversations[accountId] = [
       ...list.take(i),
       updated,

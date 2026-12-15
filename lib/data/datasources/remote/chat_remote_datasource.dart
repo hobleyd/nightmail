@@ -119,6 +119,15 @@ abstract interface class ChatRemoteDatasource {
     String text,
   );
 
+  /// Whether the user's own messages in [conversation] can be deleted with
+  /// the access this datasource holds — as [canEdit]: a Microsoft 365
+  /// channel's `softDelete` wants `ChannelMessage.ReadWrite` too.
+  bool canDelete(ChatConversation conversation);
+
+  /// Deletes [message], one of the user's own. Everyone in [conversation]
+  /// then sees "Deleted message" (or nothing, where the provider drops it).
+  Future<void> delete(ChatConversation conversation, ChatMessage message);
+
   /// Whether [conversation] can be renamed with the access this datasource
   /// holds: a group chat or a channel, never a one-on-one, and not where the
   /// provider wants more than NightMail asks for (a Microsoft 365 channel, a

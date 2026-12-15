@@ -612,6 +612,28 @@ anything else in the conversation's (`ChatConversationState.editingInThread`).
   as "Could not edit the message: …" with the edit left open).
 - An edit of the newest message updates the list's preview
   (`ChatRepositoryImpl._retouch`) without moving the conversation.
+
+## Deleting your own messages
+
+A bin beside the pencil (on hover; on a touch screen "Delete…" in the
+long-press menu) deletes the user's own message after a confirm — no
+provider has an undo. It then shows as "Deleted message", and an edit of it
+is left.
+
+- **What is offered:** `ChatConversationCubit.canDelete` — as `canEdit`
+  but without needing an `editableText`: a message with a mention or a file
+  can be deleted though not edited.
+- **Calls:** Graph `POST …/softDelete` — a chat's under `/me/chats/…`
+  (Graph documents it only under `/users/{id}`), a channel post's or reply's
+  under its team; NightMail Server serves both. Google `DELETE
+  spaces/…/messages/…` (`chat.messages`). Slack `chat.delete` (`chat:write`;
+  `message_not_found` counts as done).
+- **Microsoft 365 channels can't**, for the edit's reason:
+  `ChannelMessage.ReadWrite` is not asked for (`canDelete` = `canEdit`).
+- The message is swapped for `ChatMessage.asDeleted()` (replies kept), and
+  the newest one's list preview becomes "Deleted message" (`_retouch`). The
+  next page read brings the provider's own view — Slack drops a deleted
+  message that had no thread.
 - **A row's preview is the last message sent or received**, not whatever
   was newest when the list was filled. Slack (and channels) list without
   activity, and their newest post is looked up once per window load —

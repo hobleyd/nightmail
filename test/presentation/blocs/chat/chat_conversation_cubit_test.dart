@@ -355,6 +355,35 @@ void main() {
       expect(cubit.state.editing, isNull);
     });
 
+    test('only the user\'s own messages can be deleted, even uneditable ones',
+        () async {
+      await opened([mine('m2', 2), msg('a', 1), mine('m0', 0, text: null)]);
+      expect(cubit.canDelete(cubit.state.messages[0]), isTrue);
+      expect(cubit.canDelete(cubit.state.messages[1]), isFalse,
+          reason: 'someone else\'s');
+      expect(cubit.canDelete(cubit.state.messages[2]), isTrue,
+          reason: 'a mention or file does not stop a delete');
+      repo.deletable = false;
+      expect(cubit.canDelete(cubit.state.messages[0]), isFalse);
+    });
+
+    test('a delete shows the message as deleted and leaves its edit',
+        () async {
+      await opened([mine('m2', 2), mine('m1', 1)]);
+      cubit.startEdit(cubit.state.messages[0]);
+      expect(await cubit.deleteMessage(cubit.state.messages[0]), isTrue);
+      expect(repo.deletes, ['m2']);
+      expect(cubit.state.messages[0].isDeleted, isTrue);
+      expect(cubit.state.messages[0].editableText, isNull);
+      expect(cubit.state.editing, isNull);
+      expect(cubit.canDelete(cubit.state.messages[0]), isFalse);
+
+      repo.deleteFailure = const ServerFailure(message: 'Not allowed');
+      expect(await cubit.deleteMessage(cubit.state.messages[1]), isFalse);
+      expect(cubit.state.messages[1].isDeleted, isFalse);
+      expect(cubit.state.error, contains('Not allowed'));
+    });
+
     test('opening another conversation leaves the edit', () async {
       await opened([mine('m2', 2)]);
       cubit.startEdit(cubit.state.messages[0]);
@@ -904,6 +933,25 @@ class _Repo implements ChatRepository {
     if (reactFailure != null) return Left(reactFailure!);
     reactions.add((message.id, emoji));
     return Right(reactAdds);
+  }
+
+  bool deletable = true;
+  Failure? deleteFailure;
+  final deletes = <String>[];
+
+  @override
+  bool canDelete(String accountId, ChatConversation conversation) =>
+      deletable;
+
+  @override
+  Future<Either<Failure, ChatMessage>> deleteMessage(
+    String accountId,
+    ChatConversation conversation,
+    ChatMessage message,
+  ) async {
+    deletes.add(message.id);
+    if (deleteFailure != null) return Left(deleteFailure!);
+    return Right(message.asDeleted());
   }
 
   bool editable = true;

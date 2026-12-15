@@ -632,6 +632,15 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
     );
   }
 
+  /// `messages.delete` under `chat.messages`, which lets the user delete
+  /// their own.
+  @override
+  bool canDelete(ChatConversation conversation) => true;
+
+  @override
+  Future<void> delete(ChatConversation conversation, ChatMessage message) =>
+      _delete('/${message.id}');
+
   /// `reactions.create`, under the `chat.messages` NightMail already holds.
   @override
   bool canReact(ChatConversation conversation) => true;

@@ -766,6 +766,47 @@ void main() {
       await cubit.close();
     });
 
+    testWidgets('the bin beside the pencil deletes once confirmed',
+        (tester) async {
+      final (repo, cubit) = await pump(tester);
+      expect(find.byTooltip('Delete'), findsOneWidget,
+          reason: 'only on the user\'s own message');
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this message?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(repo.deletes, isEmpty);
+      expect(find.text('second'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(repo.deletes, ['2']);
+      expect(find.text('second'), findsNothing);
+      expect(find.text('Deleted message'), findsOneWidget);
+      expect(find.byTooltip('Delete'), findsNothing);
+      expect(find.byTooltip('Edit'), findsNothing);
+      await cubit.close();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('on a touch screen Delete is in the long-press menu',
+        (tester) async {
+      final (repo, cubit) = await pump(tester);
+      expect(find.byTooltip('Delete'), findsNothing);
+      await tester.longPress(find.text('second'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(repo.deletes, ['2']);
+      expect(find.text('Deleted message'), findsOneWidget);
+      await cubit.close();
+    });
+
     Future<(_Repo, ChatConversationCubit)> pumpThread(WidgetTester tester,
         {required bool wide}) async {
       final repo = _Repo([mine('p1', 'my post', 1)], ownId: 'u-me')
@@ -1689,5 +1730,20 @@ class _Repo extends Fake implements ChatRepository {
     edits.add((message.id, text));
     return Right(message.withEdit(
         bodyHtml: text, editableText: text, editedAt: DateTime(2026)));
+  }
+
+  final deletes = <String>[];
+
+  @override
+  bool canDelete(String accountId, ChatConversation conversation) => true;
+
+  @override
+  Future<Either<Failure, ChatMessage>> deleteMessage(
+    String accountId,
+    ChatConversation conversation,
+    ChatMessage message,
+  ) async {
+    deletes.add(message.id);
+    return Right(message.asDeleted());
   }
 }

@@ -18,6 +18,7 @@ import '../../../domain/entities/chat.dart';
 import '../../../domain/entities/local_attachment.dart';
 import '../../blocs/chat/chat_conversation_cubit.dart';
 import '../../blocs/chat/chat_drafts.dart';
+import '../adaptive_alert_dialog.dart';
 import 'chat_call_menu.dart';
 import 'chat_conversation_row.dart';
 import 'chat_file_row.dart';
@@ -506,6 +507,7 @@ class _MessageTile extends StatelessWidget {
     final editable = cubit.canEdit(m);
     final reactable = cubit.canReact(m);
     final forwardable = cubit.canForward(m);
+    final deletable = cubit.canDelete(m);
 
     // What sits in the sender's bubble (a chat) or card (a channel post).
     final bubbleContent = Column(
@@ -651,14 +653,16 @@ class _MessageTile extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          // A touch screen has no hover: a long press offers the reactions
-          // and Forward.
-          child: (reactable || forwardable) && isTouchPlatform
+          // A touch screen has no hover: a long press offers the reactions,
+          // Forward and Delete.
+          child: (reactable || forwardable || deletable) && isTouchPlatform
               ? GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onLongPressStart: (d) => _pickReaction(
                       context, d.globalPosition, m,
-                      react: reactable, forward: forwardable),
+                      react: reactable,
+                      forward: forwardable,
+                      delete: deletable),
                   child: content,
                 )
               : content,
@@ -715,6 +719,21 @@ class _MessageTile extends StatelessWidget {
               onPressed: () => cubit.startEdit(m, inThread: inThread),
             ),
           ),
+        // On touch, Delete is in the long-press menu rather than a third
+        // always-shown button.
+        if (deletable && !isTouchPlatform)
+          Opacity(
+            opacity: hovering ? 1 : 0,
+            child: IconButton(
+              icon: Icon(Icons.delete_outline,
+                  size: 14, color: c.textTertiary),
+              tooltip: 'Delete',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: BoxConstraints.tightFor(width: 24, height: 24),
+              onPressed: () => _delete(context, m),
+            ),
+          ),
       ],
     );
 
@@ -754,7 +773,8 @@ class _MessageTile extends StatelessWidget {
                       : null,
                 )
               : null,
-      child: (editable || reactable || forwardable) && !isTouchPlatform
+      child: (editable || reactable || forwardable || deletable) &&
+              !isTouchPlatform
           ? _Hover(builder: row)
           : row(false),
     ));
@@ -762,12 +782,13 @@ class _MessageTile extends StatelessWidget {
 
   /// What [_pickReaction]'s Forward item answers — never an emoji.
   static const _forwardChoice = '\u0000forward';
+  static const _deleteChoice = '\u0000delete';
 
   /// The reaction menu at [at]; the emoji picked goes on [m]. On a touch
   /// screen (no hover buttons) it ends with Forward when [forward].
   static Future<void> _pickReaction(
       BuildContext context, Offset at, ChatMessage m,
-      {bool react = true, bool forward = false}) async {
+      {bool react = true, bool forward = false, bool delete = false}) async {
     final cubit = context.read<ChatConversationCubit>();
     final overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox;
@@ -786,6 +807,15 @@ class _MessageTile extends StatelessWidget {
               Text('Forward…'),
             ]),
           ),
+        if (delete)
+          const PopupMenuItem(
+            value: _deleteChoice,
+            child: Row(children: [
+              Icon(Icons.delete_outline, size: 18),
+              SizedBox(width: 10),
+              Text('Delete…'),
+            ]),
+          ),
       ],
     );
     if (choice == null) return;
@@ -793,7 +823,38 @@ class _MessageTile extends StatelessWidget {
       if (context.mounted) await _forward(context, m);
       return;
     }
+    if (choice == _deleteChoice) {
+      if (context.mounted) await _delete(context, m);
+      return;
+    }
     await cubit.react(m, choice);
+  }
+
+  /// Deletes [m], the user's own, once they confirm: there is no undo on
+  /// any provider.
+  static Future<void> _delete(BuildContext context, ChatMessage m) async {
+    final cubit = context.read<ChatConversationCubit>();
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AdaptiveAlertDialog(
+        title: const Text('Delete this message?'),
+        content: const Text(
+            'Everyone in the conversation will see it as deleted. This '
+            'cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (go == true) await cubit.deleteMessage(m);
   }
 
   /// Opens the forward dialog for [m].

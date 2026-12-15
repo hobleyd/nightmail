@@ -825,6 +825,24 @@ void main() {
       expect(edited.threadId, 'spaces/D/threads/T');
     });
 
+    test('a delete is messages.delete of the message', () async {
+      routes['spaces/D/messages/M1'] = (o) {
+        expect(o.method, 'DELETE');
+        return <String, dynamic>{};
+      };
+      await datasource().delete(
+        const ChatConversation(
+            id: 'spaces/D', kind: ChatKind.oneOnOne, title: 'Ann'),
+        ChatMessage(
+          id: 'spaces/D/messages/M1',
+          createdAt: DateTime(2026),
+          senderName: 'Me',
+          bodyHtml: 'x',
+        ),
+      );
+      expect(requests.single.method, 'DELETE');
+    });
+
     test('a mention or labelled link is not offered for editing', () {
       expect(GoogleChatDatasource.editableTextOf({'text': 'a < b'}), 'a < b');
       expect(

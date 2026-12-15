@@ -955,6 +955,26 @@ class SlackChatDatasource implements ChatRemoteDatasource {
     );
   }
 
+  /// `chat.delete` under `chat:write`, which covers the user's own messages
+  /// (the token is the user's).
+  @override
+  bool canDelete(ChatConversation conversation) => true;
+
+  /// `message_not_found` is a message already gone — what was asked.
+  @override
+  Future<void> delete(
+      ChatConversation conversation, ChatMessage message) async {
+    try {
+      await _call(
+        'chat.delete',
+        {'channel': conversation.id, 'ts': message.id},
+        post: true,
+      );
+    } on SlackApiException {
+      return;
+    }
+  }
+
   /// `reactions.add` (`reactions:write`), anywhere the user can read.
   @override
   bool canReact(ChatConversation conversation) => true;
@@ -2390,7 +2410,8 @@ class SlackChatDatasource implements ChatRemoteDatasource {
           throw SlackApiException(error);
         }
         if ((method == 'reactions.add' && error == 'already_reacted') ||
-            (method == 'reactions.remove' && error == 'no_reaction')) {
+            (method == 'reactions.remove' && error == 'no_reaction') ||
+            (method == 'chat.delete' && error == 'message_not_found')) {
           throw SlackApiException(error);
         }
         if (_reconnectErrors.contains(error)) {

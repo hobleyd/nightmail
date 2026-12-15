@@ -926,6 +926,36 @@ void main() {
       ]);
     });
 
+    test('a delete is a softDelete: a chat\'s under /me, a channel\'s under '
+        'its team', () async {
+      for (final path in [
+        '/me/chats/19:c/messages/m1/softDelete',
+        '/teams/T/channels/19:ch/messages/p1/softDelete',
+        '/teams/T/channels/19:ch/messages/p1/replies/r1/softDelete',
+      ]) {
+        routes[path] = (o) {
+          expect(o.method, 'POST');
+          return <String, Object?>{};
+        };
+      }
+      final ds = datasource();
+      const channel = ChatConversation(
+          id: '19:ch', kind: ChatKind.channel, title: 'General', teamId: 'T');
+      await ds.delete(
+          const ChatConversation(
+              id: '19:c', kind: ChatKind.oneOnOne, title: 'Ann'),
+          mine('m1'));
+      await ds.delete(channel, mine('p1'));
+      await ds.delete(channel, mine('r1', replyToId: 'p1'));
+      expect(requests.map((r) => r.uri.path.split('/v1.0').last), [
+        '/me/chats/19:c/messages/m1/softDelete',
+        '/teams/T/channels/19:ch/messages/p1/softDelete',
+        '/teams/T/channels/19:ch/messages/p1/replies/r1/softDelete',
+      ]);
+      expect(datasource(server: false).canDelete(channel), isFalse);
+      expect(ds.canDelete(channel), isTrue);
+    });
+
     test('a Microsoft 365 channel cannot be edited without its scope', () {
       const channel = ChatConversation(
           id: '19:ch', kind: ChatKind.channel, title: 'G', teamId: 'T');

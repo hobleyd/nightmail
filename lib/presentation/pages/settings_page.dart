@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/error/exceptions.dart';
@@ -24,6 +25,7 @@ import '../../injection_container.dart';
 import '../../infrastructure/notifications/meeting_reminder_board.dart';
 import '../../infrastructure/accounts/account.dart';
 import '../../infrastructure/accounts/account_manager.dart';
+import '../../infrastructure/slack/slack_workspaces.dart';
 import 'settings/ai_settings_page.dart';
 import 'settings/mail_rules_page.dart';
 import 'settings/out_of_office_page.dart';
@@ -949,7 +951,9 @@ class _SlackSettingState extends State<_SlackSetting> {
 }
 
 /// Asks for the Slack app's Client ID: each workspace has its own internal
-/// NightMail app, which `tool/setup_slack_app.sh` creates.
+/// NightMail app. The steps are all in Slack's own pages — the button opens
+/// "Create an app from a manifest" with NightMail's manifest filled in —
+/// so nobody needs `tool/setup_slack_app.sh`.
 class _SlackClientIdDialog extends StatefulWidget {
   const _SlackClientIdDialog({required this.initial});
 
@@ -960,6 +964,17 @@ class _SlackClientIdDialog extends StatefulWidget {
 }
 
 class _SlackClientIdDialogState extends State<_SlackClientIdDialog> {
+  static const _steps = [
+    'Press "Create the app in Slack" below. Sign in to Slack if asked, '
+        'choose your workspace, press Next, then Create. NightMail\'s '
+        'settings are already filled in.',
+    'In the new app\'s menu, open Install App and press Install to your '
+        'workspace, then Allow. If your workspace needs an admin to approve '
+        'apps, Slack sends them the request; carry on once it is approved.',
+    'Open Basic Information, copy the Client ID under App Credentials, '
+        'and paste it here.',
+  ];
+
   late final _controller = TextEditingController(text: widget.initial);
 
   @override
@@ -976,30 +991,62 @@ class _SlackClientIdDialogState extends State<_SlackClientIdDialog> {
       title: const Text('Connect a Slack workspace'),
       content: SizedBox(
         width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'NightMail signs in through a Slack app installed in your '
-              'workspace. Create it from NightMail\'s manifest '
-              '(tool/setup_slack_app.sh), install it, and paste its Client '
-              'ID (Basic Information > App Credentials).',
-              style: TextStyle(color: c.textSecondary, fontSize: 12.5),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              style: TextStyle(color: c.textPrimary, fontSize: 13),
-              decoration: const InputDecoration(
-                labelText: 'Client ID',
-                hintText: '1234567890.1234567890123',
-                isDense: true,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'NightMail signs in through a NightMail app added to your '
+                'Slack workspace. If your workspace already has one, ask '
+                'whoever set it up for its Client ID. Otherwise, in Slack:',
+                style: TextStyle(color: c.textSecondary, fontSize: 12.5),
               ),
-              onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
-            ),
-          ],
+              const SizedBox(height: 8),
+              for (final (i, step) in _steps.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        child: Text('${i + 1}.',
+                            style: TextStyle(
+                                color: c.textSecondary, fontSize: 12.5)),
+                      ),
+                      Expanded(
+                        child: Text(step,
+                            style: TextStyle(
+                                color: c.textSecondary, fontSize: 12.5)),
+                      ),
+                    ],
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Create the app in Slack'),
+                  onPressed: () => unawaited(launchUrl(
+                      SlackWorkspaces.createAppUrl,
+                      mode: LaunchMode.externalApplication)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                style: TextStyle(color: c.textPrimary, fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: 'Client ID',
+                  hintText: '1234567890.1234567890123',
+                  isDense: true,
+                ),
+                onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
+              ),
+            ],
+          ),
         ),
       ),
       actions: [

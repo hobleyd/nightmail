@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
@@ -59,6 +60,17 @@ void main() {
     storage = MemorySecureStorage();
     answers = [];
     requests = [];
+  });
+
+  test('the in-app manifest is tool/slack_app_manifest.json', () {
+    // Settings opens Slack's create-app page with SlackWorkspaces'
+    // manifest; tool/setup_slack_app.sh sends the file. They must agree.
+    final file = jsonDecode(
+        File('tool/slack_app_manifest.json').readAsStringSync());
+    expect(jsonDecode(jsonEncode(SlackWorkspaces.appManifest)), file);
+    final url = SlackWorkspaces.createAppUrl;
+    expect(url.toString(), startsWith('https://api.slack.com/apps?new_app=1'));
+    expect(jsonDecode(url.queryParameters['manifest_json']!), file);
   });
 
   test('a token that does not expire is used as stored', () async {

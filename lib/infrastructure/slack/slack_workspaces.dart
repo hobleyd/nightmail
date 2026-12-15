@@ -188,6 +188,36 @@ class SlackWorkspaces {
     'files:write',
   ];
 
+  /// The NightMail Slack app's manifest — the same as
+  /// `tool/slack_app_manifest.json`, which a test holds it to. Connecting a
+  /// workspace opens [createAppUrl] so a user can make the app in Slack's
+  /// own pages, without the setup script.
+  static Map<String, dynamic> get appManifest => {
+        'display_information': {
+          'name': 'NightMail',
+          'description':
+              "Your Slack conversations in NightMail's Chat pane and window.",
+          'background_color': '#1c1d2b',
+        },
+        'oauth_config': {
+          'redirect_urls': [loopbackRedirect, mobileRedirect],
+          'scopes': {'user': userScopes},
+          'pkce_enabled': true,
+        },
+        'settings': {
+          'org_deploy_enabled': false,
+          'socket_mode_enabled': false,
+          'token_rotation_enabled': false,
+        },
+      };
+
+  /// Slack's "Create an app from a manifest" page with [appManifest] filled
+  /// in: the user picks a workspace and presses Create.
+  static Uri get createAppUrl => Uri.https('api.slack.com', '/apps', {
+        'new_app': '1',
+        'manifest_json': jsonEncode(appManifest),
+      });
+
   final _changes = StreamController<void>.broadcast();
 
   /// Fires when a workspace is connected, reconnected, removed or flagged in

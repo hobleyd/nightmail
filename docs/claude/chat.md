@@ -1501,9 +1501,15 @@ than falling into an account lookup that answers null.
 - **One internal app per workspace.** Slack cuts `conversations.history` and
   `conversations.replies` to one call a minute (15 messages) for a
   distributed app outside the Marketplace; an internal app — installed only
-  in the workspace that created it — keeps Tier 3 (50+ a minute). So
-  `tool/setup_slack_app.sh` creates the app in the user's workspace from
-  `tool/slack_app_manifest.json`, and the Client ID is **stored with the
+  in the workspace that created it — keeps Tier 3 (50+ a minute). So each
+  user creates the app in their own workspace from NightMail's manifest:
+  the Settings dialog (`_SlackClientIdDialog`) lists the steps in Slack's
+  own pages and opens `SlackWorkspaces.createAppUrl`, Slack's "Create an
+  app from a manifest" page with `SlackWorkspaces.appManifest` filled in —
+  users don't have the repo, so the dialog never names
+  `tool/setup_slack_app.sh`. That script (for us) sends
+  `tool/slack_app_manifest.json`; a test holds the two manifests equal.
+  The Client ID is **stored with the
   workspace** (`SlackWorkspace.clientId`): a refresh must name the app that
   issued the token, and two workspaces are two apps. `SLACK_CLIENT_ID` is
   only the Settings dialog's default. Shipping one distributed or
@@ -1727,8 +1733,8 @@ than falling into an account lookup that answers null.
   "Reconnect" in Settings (`ChatSource.missingScopes`). The Slack *app*
   must have the scope first, or Slack's sign-in page refuses the request:
   `tool/setup_slack_app.sh --update <app id>` brings an app made earlier up
-  to the manifest. Adding a scope again means all three: manifest,
-  `userScopes`, and this.
+  to the manifest. Adding a scope again means all three: manifest file,
+  `userScopes` (which `appManifest` is built from), and this.
 - **Images:** files on `files.slack.com` are fetched with the token (their
   `thumb_720`; a GIF's `thumb_480_gif`, since its `thumb_720` is a still
   frame); anything else, including avatars, over https without it. A

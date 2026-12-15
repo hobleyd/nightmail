@@ -221,7 +221,7 @@ void main(List<String> args) async {
 
     if (arguments['type'] == 'calendar') {
       await showSubWindow(
-        const WindowOptions(size: Size(900, 640), center: true, title: 'Calendar'),
+        const WindowOptions(size: Size(900, 640), center: true, title: 'NightActivities'),
         restore: await calendarWindowBounds.loadValidatedBounds(),
       );
       runApp(const CalendarWindowApp());
@@ -230,7 +230,7 @@ void main(List<String> args) async {
 
     if (arguments['type'] == 'tasks') {
       await showSubWindow(
-        const WindowOptions(size: Size(640, 520), center: true, title: 'Tasks'),
+        const WindowOptions(size: Size(640, 520), center: true, title: 'NightTasks'),
         restore: await tasksWindowBounds.loadValidatedBounds(),
       );
       runApp(const TasksWindowApp());
@@ -239,7 +239,7 @@ void main(List<String> args) async {
 
     if (arguments['type'] == 'chat') {
       await showSubWindow(
-        const WindowOptions(size: Size(1000, 680), center: true, title: 'Chat'),
+        const WindowOptions(size: Size(1000, 680), center: true, title: 'NightTalk'),
         restore: await chatWindowBounds.loadValidatedBounds(),
       );
       runApp(ChatWindowApp(

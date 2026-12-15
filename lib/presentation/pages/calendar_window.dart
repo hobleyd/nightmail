@@ -43,7 +43,7 @@ class CalendarWindowApp extends StatelessWidget {
         builder: (context, themeState) {
           return MaterialApp(
             shortcuts: appShortcuts,
-            title: 'Calendar',
+            title: 'NightActivities',
             debugShowCheckedModeBanner: false,
             theme: _lightTheme,
             darkTheme: _darkTheme,

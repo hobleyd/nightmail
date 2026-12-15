@@ -44,7 +44,7 @@ class TasksWindowApp extends StatelessWidget {
         builder: (context, themeState) {
           return MaterialApp(
             shortcuts: appShortcuts,
-            title: 'Tasks',
+            title: 'NightTasks',
             debugShowCheckedModeBanner: false,
             theme: _lightTheme,
             darkTheme: _darkTheme,

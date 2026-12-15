@@ -78,7 +78,7 @@ class ChatWindowApp extends StatelessWidget {
         builder: (context, themeState) {
           return MaterialApp(
             shortcuts: appShortcuts,
-            title: 'Chat',
+            title: 'NightTalk',
             debugShowCheckedModeBanner: false,
             theme: _lightTheme,
             darkTheme: _darkTheme,

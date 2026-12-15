@@ -29,6 +29,7 @@ class SlackWorkspace {
     this.expiresAt,
     this.needsReconnect = false,
     this.scopes,
+    this.appId,
   });
 
   final String teamId;
@@ -50,6 +51,11 @@ class SlackWorkspace {
   /// The user scopes Slack granted, as `oauth.v2.access` reported them; null
   /// for a workspace connected before they were recorded.
   final Set<String>? scopes;
+
+  /// The Slack app's id (`A…`), as `oauth.v2.access` reported it, for
+  /// opening the app's settings page; null for a workspace connected before
+  /// it was recorded.
+  final String? appId;
 
   /// Granted everything this version asks for — false means connecting
   /// again adds something (custom emoji: `emoji:read`). Unknown is false.
@@ -81,6 +87,7 @@ class SlackWorkspace {
         expiresAt: expiresAt ?? this.expiresAt,
         needsReconnect: needsReconnect ?? this.needsReconnect,
         scopes: scopes,
+        appId: appId,
       );
 
   Map<String, dynamic> toJson() => {
@@ -93,6 +100,7 @@ class SlackWorkspace {
         'expiresAt': ?expiresAt?.toUtc().toIso8601String(),
         'needsReconnect': needsReconnect,
         'scopes': ?scopes?.toList(),
+        'appId': ?appId,
       };
 
   static SlackWorkspace? fromJson(Object? json) {
@@ -109,6 +117,7 @@ class SlackWorkspace {
       expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? ''),
       needsReconnect: json['needsReconnect'] == true,
       scopes: (json['scopes'] as List?)?.whereType<String>().toSet(),
+      appId: json['appId'] as String?,
     );
   }
 }
@@ -210,6 +219,13 @@ class SlackWorkspaces {
           'token_rotation_enabled': false,
         },
       };
+
+  /// The Slack app [appId]'s settings page, where its manifest is edited
+  /// (App Manifest) — or, not knowing the app, the list of the user's apps
+  /// to pick NightMail from.
+  static Uri appSettingsUrl(String? appId) => appId == null || appId.isEmpty
+      ? Uri.https('api.slack.com', '/apps')
+      : Uri.https('api.slack.com', '/apps/$appId');
 
   /// Slack's "Create an app from a manifest" page with [appManifest] filled
   /// in: the user picks a workspace and presses Create.
@@ -442,6 +458,7 @@ class SlackWorkspaces {
           .map((s) => s.trim())
           .where((s) => s.isNotEmpty)
           .toSet(),
+      appId: data['app_id'] as String?,
     );
     await _put(workspace);
     return workspace;

@@ -1731,9 +1731,15 @@ than falling into an account lookup that answers null.
   Each workspace records the scopes it was granted (`authed_user.scope`,
   `SlackWorkspace.scopes`); one missing any of `userScopes` shows
   "Reconnect" in Settings (`ChatSource.missingScopes`). The Slack *app*
-  must have the scope first, or Slack's sign-in page refuses the request:
-  `tool/setup_slack_app.sh --update <app id>` brings an app made earlier up
-  to the manifest. Adding a scope again means all three: manifest file,
+  must have the scope first, or Slack's sign-in page refuses the request.
+  So Reconnect on a workspace short of scopes first shows
+  `_SlackUpdateAppDialog`: it copies `SlackWorkspaces.appManifest` to the
+  clipboard and opens the app's page (`appSettingsUrl` — `api.slack.com/
+  apps/{appId}`, the `app_id` `oauth.v2.access` answers and
+  `SlackWorkspace.appId` keeps; Slack's app list for a workspace connected
+  before it was kept), with steps to paste it under App Manifest, save,
+  reinstall, then sign in. `tool/setup_slack_app.sh --update <app id>` does
+  the same from the repo. Adding a scope again means all three: manifest file,
   `userScopes` (which `appManifest` is built from), and this.
 - **Images:** files on `files.slack.com` are fetched with the token (their
   `thumb_720`; a GIF's `thumb_480_gif`, since its `thumb_720` is a still

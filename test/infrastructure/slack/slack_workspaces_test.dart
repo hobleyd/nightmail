@@ -73,6 +73,24 @@ void main() {
     expect(jsonDecode(url.queryParameters['manifest_json']!), file);
   });
 
+  test('the app id is kept, and opens the app\'s own settings page', () {
+    const w = SlackWorkspace(
+        teamId: 'T1',
+        teamName: 'Acme',
+        userId: 'U1',
+        clientId: '1.2',
+        accessToken: 'xoxp-1',
+        appId: 'A0123');
+    final back = SlackWorkspace.fromJson(jsonDecode(jsonEncode(w.toJson())))!;
+    expect(back.appId, 'A0123');
+    expect(back.copyWith(needsReconnect: true).appId, 'A0123');
+    expect(SlackWorkspaces.appSettingsUrl(back.appId).toString(),
+        'https://api.slack.com/apps/A0123');
+    // Connected before the id was recorded: the user's app list instead.
+    expect(SlackWorkspaces.appSettingsUrl(null).toString(),
+        'https://api.slack.com/apps');
+  });
+
   test('a token that does not expire is used as stored', () async {
     await save(workspace(refresh: null));
     expect(await store().accessToken('T1'), 'xoxe.xoxp-old');

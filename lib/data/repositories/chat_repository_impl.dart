@@ -127,6 +127,13 @@ class ChatRepositoryImpl implements ChatRepository {
     return (await _slack.byTeam(team))?.clientId;
   }
 
+  @override
+  Future<Uri?> slackAppSettingsUrl(String sourceId) async {
+    final team = SlackWorkspace.teamIdOf(sourceId);
+    if (team == null) return null;
+    return SlackWorkspaces.appSettingsUrl((await _slack.byTeam(team))?.appId);
+  }
+
   /// The last conversation list per account, so the pane can look a person's
   /// one-on-one up on every selected email without listing chats each time.
   final _conversations = <String, List<ChatConversation>>{};

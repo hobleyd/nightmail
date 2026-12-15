@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -823,6 +824,21 @@ class _SlackSettingState extends State<_SlackSetting> {
   }
 
   Future<void> _connect({String? reconnecting}) async {
+    // A workspace short of scopes usually has an app made from an older
+    // manifest: Slack's sign-in refuses scopes the app lacks, so the app is
+    // brought up to date in Slack first.
+    final source = reconnecting == null
+        ? null
+        : _workspaces.where((w) => w.id == reconnecting).firstOrNull;
+    if (source != null && source.missingScopes) {
+      final settingsUrl = await _repo.slackAppSettingsUrl(source.id);
+      if (!mounted || settingsUrl == null) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (_) => _SlackUpdateAppDialog(settingsUrl: settingsUrl),
+      );
+      if (go != true || !mounted) return;
+    }
     final last = reconnecting != null
         ? await _repo.slackClientId(reconnecting)
         : null;
@@ -923,8 +939,8 @@ class _SlackSettingState extends State<_SlackSetting> {
                       : Tooltip(
                           message: w.needsReconnect
                               ? 'Slack no longer accepts this sign-in.'
-                              : 'Sign in again to show this workspace\'s '
-                                  'custom emoji.',
+                              : 'NightMail needs more Slack permissions '
+                                  '(such as reactions or custom emoji).',
                           child: TextButton(
                             onPressed: _busy != null
                                 ? null
@@ -1056,6 +1072,92 @@ class _SlackClientIdDialogState extends State<_SlackClientIdDialog> {
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('Sign in with Slack'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Walks through bringing a workspace's NightMail Slack app up to the
+/// current manifest, in Slack's own pages: the manifest goes on the
+/// clipboard and the app's settings page opens. Pops true to go on to sign
+/// in again, which is what grants the token the new scopes.
+class _SlackUpdateAppDialog extends StatelessWidget {
+  const _SlackUpdateAppDialog({required this.settingsUrl});
+
+  final Uri settingsUrl;
+
+  static const _steps = [
+    'Press "Copy settings and open Slack". Sign in to Slack if asked, and '
+        'open the NightMail app for this workspace.',
+    'In the app\'s menu, open App Manifest. Select everything in the '
+        'manifest, paste over it, and press Save Changes.',
+    'If Slack asks you to reinstall the app, press Reinstall, then Allow. '
+        'A workspace that needs an admin to approve apps sends them the '
+        'request first.',
+    'Come back here and press Sign in with Slack.',
+  ];
+
+  Future<void> _copyAndOpen() async {
+    await Clipboard.setData(ClipboardData(
+        text: const JsonEncoder.withIndent('  ')
+            .convert(SlackWorkspaces.appManifest)));
+    await launchUrl(settingsUrl, mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final style = TextStyle(color: c.textSecondary, fontSize: 12.5);
+    return AlertDialog(
+      backgroundColor: c.surfacePanel,
+      title: const Text('Update the NightMail app in Slack'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'This version of NightMail needs Slack permissions the '
+                'NightMail app in this workspace was not made with. Add '
+                'them in Slack, then sign in again. If someone else set the '
+                'app up, ask them to do steps 1 to 3.',
+                style: style,
+              ),
+              const SizedBox(height: 8),
+              for (final (i, step) in _steps.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 18, child: Text('${i + 1}.', style: style)),
+                      Expanded(child: Text(step, style: style)),
+                    ],
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Copy settings and open Slack'),
+                  onPressed: () => unawaited(_copyAndOpen()),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Sign in with Slack'),
         ),
       ],

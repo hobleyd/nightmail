@@ -50,6 +50,10 @@ abstract interface class ChatRepository {
   /// it; null for anything else.
   Future<String?> slackClientId(String sourceId);
 
+  /// The Slack page where the app [sourceId] was connected with is updated
+  /// to NightMail's manifest; null for anything that is not Slack.
+  Future<Uri?> slackAppSettingsUrl(String sourceId);
+
   Future<ChatAccess> access(String accountId);
 
   /// Runs the incremental consent for chats (and, with [channels], for team

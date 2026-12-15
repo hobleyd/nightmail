@@ -197,6 +197,7 @@ Settings → Accounts.
 - Search from the Chat pane's dropdown to message anyone in your address book you can chat with, or any chat or channel, by name
 - The chat window finds people, chats and channels the same way, with message search in the conversation's title bar
 - Edit your own chat messages on Teams, NightMail Server, Google Chat and Slack
+- Delete your own chat messages on Teams, NightMail Server, Google Chat and Slack
 - Open the chat window straight onto the conversation in the Chat pane
 - The chat window's system picker shows each system's unread dot and count; switching to another system and back keeps the channels you had listed and reopens the conversation you had open
 - React to anyone's chat message with an emoji on Teams (chats and channels), NightMail Server, Google Chat and Slack, or tap an existing reaction to add yours

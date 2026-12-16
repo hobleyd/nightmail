@@ -186,6 +186,7 @@ Settings → Accounts.
 - Each sender has an avatar (directory photo, or initials) and their own pastel colour — yours is always blue, so who is talking stands out at a glance
 - A red dot on the Chat button when someone has written in a chat you haven't read; opening the chat marks it read in Teams or Google Chat too
 - Slack: connect one or more workspaces under Settings > General — direct messages, group messages and channels with threads, search, pictures and avatars, in the same pane and window
+- Connecting a Slack workspace walks you through Slack's own pages: one button opens Slack's create-app page with NightMail's settings filled in, and Reconnect on a workspace whose app needs newer permissions copies the settings and opens that app's page to update it
 - With Slack beside your account's own chat, the Chat pane's header switches between chat systems, each with its own unread dot and count, and the Chat button's tooltip says where the unread chats are; an IMAP account with Slack opens Slack directly
 - Chats open instantly from an encrypted local cache, then fetch only what changed since (Teams, Slack and Google Chat)
 - Slack messages and reactions show every emoji, including the workspace's own custom emoji

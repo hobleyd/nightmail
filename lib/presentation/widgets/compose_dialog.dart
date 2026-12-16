@@ -1343,8 +1343,9 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
         return DraftProposal(text is String ? text.trim() : '', _applyProposal);
       });
 
-  /// Puts a proposal into the message once its tool result is in — unless the
-  /// tool refused it (a fact the user never gave, a header line; see
+  /// Puts a proposal into the message once its tool result says it passed
+  /// ([ProposeDraftTool.wasApplied]) — never on a result without that
+  /// verdict, and not when the tool refused it (a fact the user never gave, a header line; see
   /// [ProposeDraftTool]), when the card says why and offers it anyway. Each
   /// call is settled once. What the AI writes goes straight into the
   /// message; its card in the chat keeps Undo.
@@ -1356,6 +1357,13 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
       proposal.refuse('The AI sent an empty message, so nothing was changed.');
     } else if (refusal != null) {
       proposal.refuse(_factRefusalText(refusal), overridable: true);
+    } else if (!ProposeDraftTool.wasApplied(item.output)) {
+      // Not this tool's verdict — the loop skipped the call (per-round
+      // limit) or failed it — so the check never ran. Fail closed.
+      proposal.refuse(
+        'This version wasn\'t checked, so nothing was changed.',
+        overridable: true,
+      );
     } else {
       _proposalChain = _proposalChain.then((_) async {
         if (mounted) await proposal.apply();

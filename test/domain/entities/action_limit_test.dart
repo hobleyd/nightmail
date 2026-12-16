@@ -55,6 +55,11 @@ void main() {
         'Prefer mornings for meetings', // not a restriction
         'No email after 6pm unless Sam asks before 9am', // two bounds
         'Never email on 25:00 after',
+        "Don't email Sam on weekends", // a person
+        'No email to clients after 6pm', // a recipient group
+        'No email on weekends unless it is urgent', // a condition
+        'No meetings before 9am except standups',
+        'Only send email after 9am', // not a negation
       ]) {
         expect(ActionLimit.parse(text), isNull, reason: text);
       }

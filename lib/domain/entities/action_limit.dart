@@ -42,6 +42,9 @@ class ActionLimit {
     final trimmed = text.trim();
     final s = trimmed.toLowerCase().replaceAll('’', "'");
     if (!_negation.hasMatch(s)) return null;
+    // A condition or a person would be dropped and the limit widened to
+    // everyone, always — refuse instead ("…unless urgent", "email Sam").
+    if (_condition.hasMatch(s) || _namesSomeone(trimmed)) return null;
     final send = _sendWords.hasMatch(s);
     final meeting = _meetingWords.hasMatch(s);
     if (send == meeting) return null;
@@ -140,6 +143,38 @@ class ActionLimit {
 
   static final _negation = RegExp(
       r"^\s*(never|no|don't|dont|do not|avoid|stop)\b");
+  static final _condition = RegExp(
+      r'\b(unless|except|excluding|apart from|other than|if|when|whenever|'
+      r'but|only|to|from|with|about|for)\b');
+
+  /// A capitalised word past the first that is not a day, month or
+  /// meridiem: a name ("Don't email Sam on weekends").
+  static bool _namesSomeone(String text) {
+    final words = text.split(RegExp(r'\s+')).skip(1);
+    for (final raw in words) {
+      final w = raw.replaceAll(RegExp(r"[^A-Za-z'.]"), '');
+      if (w.isEmpty || w[0] != w[0].toUpperCase() || w[0] == w[0].toLowerCase()) {
+        continue;
+      }
+      final lower = w.toLowerCase().replaceAll('.', '');
+      if (_dayNames.keys.any((d) => lower.startsWith(d)) ||
+          _calendarWords.contains(lower) ||
+          lower == 'am' ||
+          lower == 'pm' ||
+          lower == 'i') {
+        continue;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  static const _calendarWords = {
+    'january', 'february', 'march', 'april', 'may', 'june', 'july',
+    'august', 'september', 'october', 'november', 'december', 'noon',
+    'midday', 'midnight', 'weekends', 'weekend', 'weekdays',
+  };
+
   static final _sendWords =
       RegExp(r'\b(e-?mails?|e-?mailing|mail|send|sending|sent|messages?)\b');
   static final _meetingWords = RegExp(

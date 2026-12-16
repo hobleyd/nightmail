@@ -92,7 +92,7 @@ class _FakeRunComposeAssistant extends Fake implements RunComposeAssistant {
   final snapshots = <ComposeDraftSnapshot>[];
 
   /// What the tool answered — set to a refusal to test the form's side.
-  String toolOutput = '{}';
+  String toolOutput = '{"status": "${ProposeDraftTool.appliedStatus}"}';
 
   static const proposal = 'Hi Bob,\n\nFriday works for me.';
 
@@ -257,6 +257,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DraftProposalCard), findsOneWidget);
     expect(controller.text, before);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets(
+      'a proposal whose call never ran the check (skipped at the round limit) '
+      'stays out of the message', (tester) async {
+    assistant.toolOutput = jsonEncode(
+        {'error': 'Tool call skipped: per-round tool-call limit reached.'});
+    await pumpReply(tester, const Size(1200, 800));
+    final controller = bodyField(tester).controller!;
+    final before = controller.text;
+
+    await tester.tap(find.widgetWithText(TextButton, 'AI'));
+    await tester.pumpAndSettle();
+    await sendToAssistant(tester, 'Make it friendlier');
+
+    expect(controller.text, before);
+    expect(find.textContaining("wasn't checked"), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets(

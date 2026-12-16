@@ -774,7 +774,8 @@ class _ActionLimitsSettingState extends State<_ActionLimitsSetting> {
               parsed?.describe() ??
                   'Not one NightMail can check. Try “Don\'t send email after '
                       '6pm”, “No email on weekends” or “No meetings before '
-                      '9am” — say am or pm, one day or time per sentence.',
+                      '9am” — say am or pm; one day or time, no names or '
+                      'conditions.',
               style: TextStyle(
                 color: parsed == null ? c.textTertiary : c.textSecondary,
                 fontSize: 11,

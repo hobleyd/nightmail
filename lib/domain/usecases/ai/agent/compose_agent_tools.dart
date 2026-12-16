@@ -31,6 +31,20 @@ class ProposeDraftTool implements AgentTool {
   static const String appliedStatus = 'put_in_message';
   static const String refusedStatus = 'refused';
 
+  /// Whether [output] is this tool's own "it passed" verdict. Anything else
+  /// — a refusal, or a loop envelope for a call that never ran (skipped at
+  /// the per-round limit, failed) — means the check did not pass, and the
+  /// compose form must not apply it.
+  static bool wasApplied(String? output) {
+    if (output == null) return false;
+    try {
+      final decoded = jsonDecode(output);
+      return decoded is Map && decoded['status'] == appliedStatus;
+    } on FormatException {
+      return false;
+    }
+  }
+
   /// Why the call that produced [output] was refused, or null when it went
   /// into the message (or the output is not this tool's).
   static DraftRefusal? refusalIn(String? output) {

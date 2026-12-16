@@ -335,7 +335,8 @@ class _AiSettingsViewState extends State<_AiSettingsView> {
   /// The model id the "Test model" probe should send for a chat [provider]:
   /// the model Compose is routed to when that route points here, else the
   /// provider's first known model, else the first one listed live. Null
-  /// when none is known yet — there is nothing honest to test.
+  /// when none is known yet — the probe then lists the endpoint's models
+  /// itself when pressed (a freshly added Ollama is the common case).
   String? _chatProbeModelFor(AiProvider provider, AiSettingsState state) {
     if (!provider.supportsChat) return null;
     final route = state.routingFor(AiCapability.compose);
@@ -1125,9 +1126,11 @@ class _ProviderKeyEditor extends StatelessWidget {
           if (showKey) const SizedBox(height: 12),
           _DecisionProbe(provider: provider, modelId: probeModel),
         ],
-        if (chatProbeModelId case final chatModel?) ...[
+        if (provider.supportsChat &&
+            (chatProbeModelId != null ||
+                (provider.defaultBaseUrl?.isNotEmpty ?? false))) ...[
           if (showKey || probeModel != null) const SizedBox(height: 12),
-          _ChatProbe(provider: provider, modelId: chatModel),
+          _ChatProbe(provider: provider, modelId: chatProbeModelId),
         ],
         const SizedBox(height: 16),
         Row(
@@ -1300,10 +1303,12 @@ class _DecisionProbeState extends State<_DecisionProbe> {
 /// Gets the inference repository from `get_it` like [_DecisionProbe]: a
 /// one-off diagnostic, not state the cubit needs to own.
 class _ChatProbe extends StatefulWidget {
-  const _ChatProbe({required this.provider, required this.modelId});
+  const _ChatProbe({required this.provider, this.modelId});
 
   final AiProvider provider;
-  final String modelId;
+
+  /// Null: list the endpoint's models when pressed and test the first.
+  final String? modelId;
 
   static const String prompt = 'Reply with the single word OK.';
 
@@ -1348,29 +1353,61 @@ class _ChatProbeState extends State<_ChatProbe> {
   String _seconds(Duration d) =>
       '${(d.inMilliseconds / 1000).toStringAsFixed(1)} s';
 
-  void _run() {
-    final watch = Stopwatch()..start();
-    Duration? firstWords;
-    final reply = StringBuffer();
+  bool _resolving = false;
+
+  /// [_ChatProbe.modelId], or the first model the endpoint lists; null with
+  /// [_error] set when there is none to test.
+  Future<String?> _model() async {
+    final known = widget.modelId;
+    if (known != null) return known;
+    final baseUrl = widget.provider.defaultBaseUrl ?? '';
+    final key =
+        await context.read<AiSettingsCubit>().getApiKey(widget.provider.id);
+    final listed = await sl<AiCatalogRepository>().listLiveModels(
+      baseUrl: baseUrl,
+      apiKey: key,
+      azure: widget.provider.wireProtocol == AiWireProtocol.azure,
+    );
+    return listed.match(
+      (failure) {
+        _error = failure.message;
+        return null;
+      },
+      (ids) {
+        if (ids.isEmpty) _error = 'No models are installed at $baseUrl.';
+        return ids.isEmpty ? null : ids.first;
+      },
+    );
+  }
+
+  Future<void> _run() async {
     setState(() {
       _result = null;
       _error = null;
+      _resolving = true;
     });
+    final modelId = await _model();
+    if (!mounted) return;
+    setState(() => _resolving = false);
+    if (modelId == null) return;
+    final watch = Stopwatch()..start();
+    Duration? firstWords;
+    final reply = StringBuffer();
     final stream = sl<AiInferenceRepository>().stream(AiRequest(
       providerId: widget.provider.id,
-      modelId: widget.modelId,
+      modelId: modelId,
       stream: true,
       messages: const [AiMessage(role: AiRole.user, content: _ChatProbe.prompt)],
     ));
     void done() {
       final text = reply.toString().trim();
       if (text.isEmpty) {
-        _finish(error: '${widget.modelId} answered with no text.');
+        _finish(error: '$modelId answered with no text.');
         return;
       }
       final shown = text.length > 40 ? '${text.substring(0, 40)}…' : text;
       _finish(
-        result: '${widget.modelId} replied “$shown” · first words '
+        result: '$modelId replied “$shown” · first words '
             '${_seconds(firstWords ?? watch.elapsed)} · done '
             '${_seconds(watch.elapsed)}',
       );
@@ -1409,7 +1446,11 @@ class _ChatProbeState extends State<_ChatProbe> {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         OutlinedButton(
-          onPressed: _running ? () => setState(_stop) : _run,
+          onPressed: _resolving
+              ? null
+              : _running
+                  ? () => setState(_stop)
+                  : _run,
           style: OutlinedButton.styleFrom(
             foregroundColor: c.textSecondary,
             side: BorderSide(color: c.separatorStrong),
@@ -1428,10 +1469,11 @@ class _ChatProbeState extends State<_ChatProbe> {
         Expanded(
           child: message == null
               ? Text(
-                  _running
-                      ? 'Waiting for ${widget.modelId}…'
-                      : 'Sends “${_ChatProbe.prompt}” to ${widget.modelId} — '
-                          'nothing of yours — and times the reply.',
+                  _running || _resolving
+                      ? 'Waiting for ${widget.modelId ?? 'the model'}…'
+                      : 'Sends “${_ChatProbe.prompt}” to '
+                          '${widget.modelId ?? 'its first model'} — nothing '
+                          'of yours — and times the reply.',
                   style: TextStyle(color: c.textMuted, fontSize: 11),
                 )
               : SelectableText(

@@ -298,6 +298,25 @@ void main() {
     expect(find.text('Test model'), findsOneWidget);
   });
 
+  testWidgets(
+      'a freshly added local provider with no route lists its models and '
+      'tests the first', (tester) async {
+    when(inference.stream(any)).thenAnswer((_) => Stream.fromIterable(const [
+          Right(AiChunk(delta: 'OK', done: true)),
+        ]));
+    await pumpPage(tester);
+
+    await tester.tap(find.text('Ollama (local)').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test model'));
+    await tester.pumpAndSettle();
+
+    final request =
+        verify(inference.stream(captureAny)).captured.single as AiRequest;
+    expect(request.modelId, 'llama3.3');
+    expect(find.textContaining('llama3.3 replied “OK”'), findsOneWidget);
+  });
+
   testWidgets('a chat probe failure is shown in place of the result',
       (tester) async {
     when(settings.getRouting(AiCapability.compose)).thenAnswer(

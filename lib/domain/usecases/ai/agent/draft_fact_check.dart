@@ -84,9 +84,14 @@ class DraftFactCheck {
   static final _digits = RegExp(r'\d{1,3}(?:,\d{3})+(?!\d)|\d+');
   static final _trailing = RegExp(r'[.!?;:,)\]>]+$');
 
+  // "1." / "2)" opening a line number a list, they state nothing.
+  static final _listMarker = RegExp(r'^([ \t]*)\d{1,2}[.)](?=[ \t])',
+      multiLine: true);
+
   static Iterable<({String key, String shown, int at})> _tokens(
       String text) sync* {
-    var rest = text;
+    var rest = text.replaceAllMapped(
+        _listMarker, (m) => ' ' * m.group(0)!.length);
     // Links and addresses first, blanked out so their digits and words are
     // not counted again on their own.
     for (final re in [_url, _email]) {

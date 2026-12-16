@@ -26,9 +26,24 @@ Idea from opendawn's `shared/rules.ts`.
     the AI never presses Send. The HTML editor is hidden around the dialog
     (platform view).
   - Event editor save (`event_edit_dialog.dart`): only for a new event or an
-    edit that moved the start/all-day; **Save Anyway** stays.
+    edit that moved the start/all-day; **Save Anyway** stays. A drag of the
+    organizer's own meeting opens this form with the *stored* slot as its
+    snapshot, so it counts as moved. A guest-less appointment dragged in the
+    calendar moves directly (`CalendarEventRescheduleRequested`) and is not
+    checked; nor is a counter-proposal (`_submitProposal`).
   - The commitments agent's `schedule_block`: **refused outright** with the
     limit named, since that agent books without asking; the limits are also
     listed in its system prompt so it plans around them.
-- Not checked: Gmail/Graph scheduled sends from other clients, RSVPs, the
-  Commitments pane's manual scheduling.
+- **Refused at entry too:** a condition or a person ("unless urgent",
+  "email Sam", "to clients") — the check could not honour it and would
+  widen the limit to everyone, always. A lowercase group ("my boss") is not
+  detectable; the live "Blocks …" preview under the field shows the user
+  what will actually be enforced before they add it.
+- Compose `_submit` is the only place an email the user wrote is sent
+  (`ComposeSubmitted` has no other dispatcher). Not checked: forwarding a
+  meeting invite, RSVPs, IMAP rules NightMail runs itself
+  ([mail-rules.md](mail-rules.md)), chat messages, other clients, and the
+  Commitments pane's manual scheduling. `find_free_slot` / `suggest_block`
+  do not know the limits — the system prompt lists them, and
+  `schedule_block` refuses a slot that breaks one.
+- Commitment time blocks count as "meetings" for a meeting limit.

@@ -68,6 +68,24 @@ void main() {
       expect(introduced('It sat there. Do not mar it.', ['hello']), isEmpty);
     });
 
+    test('a from-scratch draft with a numbered list introduces nothing', () {
+      expect(
+        introduced(
+          'Hi Sam,\n\nThanks for the update. Next steps:\n\n'
+          '1. Review the doc\n2) Send feedback\n3. Book a call\n\n'
+          'Talk soon — half past nine works, or first thing next week.',
+          ['write to Sam thanking him for the update with three next steps, '
+              'and say half past nine works'],
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a number inside a sentence is still a fact', () {
+      expect(introduced('We need 3 more seats.', ['ask for more seats']),
+          ['3']);
+    });
+
     test('a repeated invented fact is listed once', () {
       expect(introduced('Call 555 1234. Again: 555 1234.', ['call me']),
           ['555', '1234']);

@@ -12,6 +12,7 @@ import '../../repositories/ai/ai_settings_repository.dart';
 import '../../repositories/commitment_repository.dart';
 import '../ai/agent/agent_loop.dart';
 import '../ai/agent/agent_tool.dart';
+import '../ai/agent/untrusted_mail.dart';
 import '../ai/run_folder_agent.dart';
 import 'agent/commitment_agent_tools.dart';
 import 'forecast_workload.dart';
@@ -166,7 +167,8 @@ class RunCommitmentsAgent {
         'asked without asking for confirmation unless the instruction is '
         'genuinely ambiguous between different commitments. Then answer in '
         'two or three short sentences listing exactly what changed, with '
-        'weekday and time, and anything you could not do and why.';
+        'weekday and time, and anything you could not do and why.\n\n'
+        '${UntrustedMail.rule}';
   }
 
   /// A short, human-readable label for a tool call while it runs.

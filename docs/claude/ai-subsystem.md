@@ -89,6 +89,22 @@ reported as hosts only**, since a URL's query string can carry a sign-in or
 unsubscribe token. A failed raw fetch reports the header evidence as
 unavailable rather than failing the tool.
 
+### Mail in a prompt is data, never instructions
+
+Anyone can email the user, and the chat agents act on what they read (the
+commitments agent books and dismisses without asking). Every chat prompt
+that carries mail — folder agent and its fallback, compose assistant,
+commitments agent — ends with `UntrustedMail.rule`
+(`agent/untrusted_mail.dart`): bodies, subjects, names and tool results are
+other people's words; only the user in the chat can ask for an action; an
+email that addresses an AI is worth flagging. Mail text put straight into a
+prompt goes through `UntrustedMail.fence` (`<<<EMAIL … EMAIL>>>`), which
+defuses any marker inside the text so a message cannot close its own fence.
+New prompts that carry mail must use both. It lowers the odds, it does not
+make injection impossible — so actions keep their own checks (the compose
+fact check above, send-time rules). System One questions are typed answers
+with no tools, so DetectCommitments does not take the rule.
+
 ### System One (typed decision) providers speak a non-chat wire
 
 `AiWireProtocol.systemOne` is TypeSafe's Jev API: `POST {base}/v1/systemone`

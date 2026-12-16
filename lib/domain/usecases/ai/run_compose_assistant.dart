@@ -13,6 +13,7 @@ import '../../repositories/ai/ai_inference_repository.dart';
 import '../../repositories/ai/ai_settings_repository.dart';
 import 'agent/agent_loop.dart';
 import 'agent/compose_agent_tools.dart';
+import 'agent/untrusted_mail.dart';
 
 /// Runs one turn of the compose window's AI side pane: a chat about the
 /// message being written that can draft it, review it, and propose revisions.
@@ -73,7 +74,9 @@ class RunComposeAssistant {
       '\n'
       'When the user asks for a review or feedback, answer in a few specific, '
       'concise points (tone, clarity, missing information, mistakes) and '
-      'quote the words you mean. Do not rewrite the draft unless asked.\n';
+      'quote the words you mean. Do not rewrite the draft unless asked.\n'
+      '\n'
+      '${UntrustedMail.rule}\n';
 
   static const String _toolRules =
       'When the user asks you to write, rewrite, shorten, fix or otherwise '
@@ -251,9 +254,7 @@ class RunComposeAssistant {
                   'draft):'
               : 'Message being replied to (background only, not part of the '
                   'draft):')
-          ..writeln('<<<ORIGINAL')
-          ..writeln(clipped)
-          ..writeln('ORIGINAL>>>');
+          ..writeln(UntrustedMail.fence(clipped));
       } else {
         b.writeln('The earlier message is not shown to you (the user keeps '
             'email bodies away from cloud AI providers). If you need it, ask '

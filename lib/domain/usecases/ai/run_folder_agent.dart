@@ -22,6 +22,7 @@ import '../search_emails.dart';
 import 'agent/agent_loop.dart';
 import 'agent/agent_tool.dart';
 import 'agent/email_agent_tools.dart';
+import 'agent/untrusted_mail.dart';
 
 /// Runs a tool-calling agent scoped to the folder panel, streaming the
 /// response token-by-token.
@@ -128,7 +129,8 @@ class RunFolderAgent {
       'When asked whether an email is safe, phishing, spam, a scam or '
       'malicious, call check_email_safety on it and base the answer on that '
       'evidence. '
-      'Cite specific senders, subjects, and dates. Be concise and specific.';
+      'Cite specific senders, subjects, and dates. Be concise and specific.\n\n'
+      '${UntrustedMail.rule}';
 
   /// Fallback system prompt (no tools) — mirrors [QueryEmailFolder].
   static const String _fallbackSystemPrompt =
@@ -136,7 +138,8 @@ class RunFolderAgent {
       'Help the user understand, manage, and triage their emails. '
       'When given a list of emails from a folder, use that context to answer '
       'questions, provide summaries, identify urgent items, and help the user '
-      'prioritise their inbox. Be concise and specific.';
+      'prioritise their inbox. Be concise and specific.\n\n'
+      '${UntrustedMail.rule}';
 
   /// Runs one agent turn.
   ///
@@ -301,9 +304,11 @@ class RunFolderAgent {
           : text;
       buffer
         ..writeln('Body:')
-        ..write(cut);
+        ..write(UntrustedMail.fence(cut));
     } else {
-      buffer.write('Preview: ${email.bodyPreview}');
+      buffer
+        ..writeln('Preview:')
+        ..write(UntrustedMail.fence(email.bodyPreview));
     }
     return buffer.toString();
   }
@@ -316,7 +321,8 @@ class RunFolderAgent {
   }) {
     final ctx = emailsContext?.trim();
     if (ctx == null || ctx.isEmpty) return instruction.trim();
-    return 'Emails in folder:\n$ctx\n\nInstruction:\n${instruction.trim()}';
+    return 'Emails in folder:\n${UntrustedMail.fence(ctx)}\n\n'
+        'Instruction:\n${instruction.trim()}';
   }
 
   /// A short, human-readable label for a tool call, surfaced transiently in the

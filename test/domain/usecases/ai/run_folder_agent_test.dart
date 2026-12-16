@@ -26,6 +26,7 @@ import 'package:nightmail/domain/usecases/get_mail_folders.dart';
 import 'package:nightmail/domain/usecases/get_raw_email_bytes.dart';
 import 'package:nightmail/domain/usecases/search_emails.dart';
 import 'package:nightmail/domain/usecases/ai/agent/email_agent_tools.dart';
+import 'package:nightmail/domain/usecases/ai/agent/untrusted_mail.dart';
 import 'package:nightmail/domain/usecases/ai/run_folder_agent.dart';
 
 import 'run_folder_agent_test.mocks.dart';
@@ -754,7 +755,8 @@ void main() {
       final prompt = systemPrompt();
       expect(prompt, contains('id: open1'));
       expect(prompt, contains('Subject: Subject open1'));
-      expect(prompt, contains('OPEN-BODY'));
+      expect(prompt, contains('<<<EMAIL\nOPEN-BODY'));
+      expect(prompt, contains(UntrustedMail.rule));
       expect(prompt, contains('check_email_safety'));
       verify(mockGetEmail.call(const GetEmailParams(id: 'open1'))).called(1);
     });

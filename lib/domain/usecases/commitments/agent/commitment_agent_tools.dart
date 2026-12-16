@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:fpdart/fpdart.dart';
 
 import '../../../../core/error/failures.dart';
+import '../../../entities/action_limit.dart';
 import '../../../entities/calendar_event.dart';
 import '../../../entities/commitment.dart';
 import '../../../entities/workload_forecast.dart';
@@ -49,6 +50,7 @@ class CommitmentToolContext {
     required this.ledger,
     required this.suggester,
     required this.forecaster,
+    this.limits = const [],
   });
 
   final CommitmentsAgentSnapshot snapshot;
@@ -56,6 +58,10 @@ class CommitmentToolContext {
   final CommitmentRepository ledger;
   final SuggestTimeBlock suggester;
   final ForecastWorkload forecaster;
+
+  /// The user's meeting limits ("No meetings before 9am"), which
+  /// `schedule_block` refuses to break: this agent books without asking.
+  final List<ActionLimit> limits;
 }
 
 /// The tool set for one agent turn.
@@ -348,6 +354,14 @@ class ScheduleBlockTool implements AgentTool {
       return Right(jsonEncode({
         'error': 'Could not read the start "${args['start']}". Use ISO 8601 '
             'local time such as 2026-10-08T14:00.',
+      }));
+    }
+    final limit = ActionLimit.blockingEvent(_ctx.limits, start);
+    if (limit != null) {
+      return Right(jsonEncode({
+        'error': 'Not booked: the user\'s limit "${limit.text}" '
+            '(${limit.describe()}) rules out a block starting ${_iso(start)}. '
+            'Pick a start it allows, or tell the user.',
       }));
     }
     final minutes = _blockMinutes(args, c);

@@ -8,15 +8,18 @@ import '../../core/platform/window_utils.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'adaptive_alert_dialog.dart';
 import 'adaptive_switch.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/online_meeting_url.dart';
 import '../../core/utils/room_location.dart';
 import '../../core/utils/timezone_utils.dart';
+import '../../domain/entities/action_limit.dart';
 import '../../domain/entities/attendee_availability.dart';
 import '../../domain/entities/calendar_event.dart';
 import '../../domain/entities/calendar_event_attendee.dart';
@@ -998,7 +1001,7 @@ class _EventEditFormState extends State<EventEditForm> {
     return '$date  $from – $to';
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (_proposing) {
       _submitProposal();
       return;
@@ -1028,6 +1031,9 @@ class _EventEditFormState extends State<EventEditForm> {
       );
       return;
     }
+
+    if (!await _clearedByLimits(start)) return;
+    if (!mounted) return;
 
     // Only the free text. The rooms travel as roomEmails and each datasource
     // names them in the provider's own location shape — Graph's structured
@@ -1063,6 +1069,51 @@ class _EventEditFormState extends State<EventEditForm> {
             attendeeEmails: attendeeEmails,
           ),
         ));
+  }
+
+  /// Checks the user's meeting limits ("No meetings before 9am", Settings >
+  /// General) when the time is new — a new event, or an edit that moved it;
+  /// retitling an existing 8am meeting is not the slip a limit is for. The
+  /// user may book anyway: it is their calendar. (The commitments agent,
+  /// which books without asking, is refused outright instead.)
+  Future<bool> _clearedByLimits(DateTime start) async {
+    final timeChanged = widget.event == null ||
+        _startDate != _initialStartDate ||
+        _startTime != _initialStartTime ||
+        _isAllDay != _initialIsAllDay;
+    if (!timeChanged || !sl.isRegistered<AppSettings>()) return true;
+    final limits =
+        ActionLimit.parseAll(await sl<AppSettings>().loadActionLimits());
+    final limit = ActionLimit.blockingEvent(limits, start, allDay: _isAllDay);
+    if (limit == null || !mounted) return limit == null;
+    final c = context.colors;
+    final book = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AdaptiveAlertDialog(
+        backgroundColor: c.surfacePanel,
+        title: Text('Your Limit Says Not Then',
+            style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600)),
+        content: Text(
+          '“${limit.text}” — ${limit.describe()} Change it in Settings › '
+          'General.',
+          style: TextStyle(color: c.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Go Back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Save Anyway'),
+          ),
+        ],
+      ),
+    );
+    return book == true;
   }
 
   /// Sends the counter-proposal. The times are local wall-clock, as the whole

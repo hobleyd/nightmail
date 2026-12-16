@@ -8,6 +8,7 @@ import 'package:get_it/get_it.dart';
 import 'core/config/app_config.dart';
 import 'core/config/oauth_client_id_storage.dart';
 import 'core/settings/app_settings.dart';
+import 'domain/entities/action_limit.dart';
 import 'data/database/app_database.dart';
 import 'data/datasources/local/delta_token_datasource.dart';
 import 'data/datasources/local/email_local_datasource.dart';
@@ -931,6 +932,8 @@ Future<void> configureDependencies() async {
       catalogRepository: sl<AiCatalogRepository>(),
       scheduleCommitment: sl<ScheduleCommitment>(),
       commitmentRepository: sl<CommitmentRepository>(),
+      loadLimits: () async =>
+          ActionLimit.parseAll(await sl<AppSettings>().loadActionLimits()),
     ),
   );
 

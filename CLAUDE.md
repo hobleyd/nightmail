@@ -135,6 +135,9 @@ would re-break.
   deltas, colleagues-only people, the two-step
   Microsoft consent (channels need admin approval), polling, and search
   without a server route on Nightware and Google
+- [`docs/claude/limits.md`](docs/claude/limits.md) — Settings > General >
+  Limits: the user's "No email on weekends" sentences parsed into checks at
+  Send, event save and the commitments agent's `schedule_block`
 - [`docs/claude/share-target.md`](docs/claude/share-target.md) — NightMail
   in the phone's share sheet: the pulled share channel, Android's intent
   handling, the iOS Share Extension and its App Group

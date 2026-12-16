@@ -5,6 +5,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 import 'package:nightmail/core/error/failures.dart';
+import 'package:nightmail/domain/entities/action_limit.dart';
 import 'package:nightmail/domain/entities/calendar_event.dart';
 import 'package:nightmail/domain/entities/commitment.dart';
 import 'package:nightmail/domain/entities/email_address.dart';
@@ -261,6 +262,25 @@ void main() {
       }));
       expect(badStart['error'], contains('Could not read the start'));
       verifyNever(scheduler.call(any, start: anyNamed('start'), end: anyNamed('end')));
+    });
+
+    test("refuses a start the user's limit rules out, naming the limit",
+        () async {
+      final limited = CommitmentToolContext(
+        snapshot: ctx.snapshot,
+        scheduler: scheduler,
+        ledger: ledger,
+        suggester: const SuggestTimeBlock(),
+        forecaster: const ForecastWorkload(),
+        limits: [ActionLimit.parse('No meetings before 10am')!],
+      );
+      final out = decode(await ScheduleBlockTool(limited).invoke({
+        'commitment_id': open.id,
+        'start': '2026-10-07T09:30',
+      }));
+      expect(out['error'], contains('"No meetings before 10am"'));
+      verifyNever(
+          scheduler.call(any, start: anyNamed('start'), end: anyNamed('end')));
     });
   });
 

@@ -9,6 +9,7 @@ import '../../entities/ai/ai_tool_call.dart';
 import '../../repositories/ai/ai_catalog_repository.dart';
 import '../../repositories/ai/ai_inference_repository.dart';
 import '../../repositories/ai/ai_settings_repository.dart';
+import '../../entities/action_limit.dart';
 import '../../repositories/commitment_repository.dart';
 import '../ai/agent/agent_loop.dart';
 import '../ai/agent/agent_tool.dart';
@@ -42,6 +43,7 @@ class RunCommitmentsAgent {
     required this.commitmentRepository,
     this.suggester = const SuggestTimeBlock(),
     this.forecaster = const ForecastWorkload(),
+    this.loadLimits,
   });
 
   final AiSettingsRepository settingsRepository;
@@ -51,6 +53,10 @@ class RunCommitmentsAgent {
   final CommitmentRepository commitmentRepository;
   final SuggestTimeBlock suggester;
   final ForecastWorkload forecaster;
+
+  /// The user's limits, read at the start of each turn (Settings can change
+  /// them while the pane is open). Null: none.
+  final Future<List<ActionLimit>> Function()? loadLimits;
 
   static const String toolActivityFinishReason =
       AgentLoop.toolActivityFinishReason;
@@ -106,17 +112,22 @@ class RunCommitmentsAgent {
         (await settingsRepository.getAgentMaxToolCallsPerRound())
             .getOrElse((_) => RunFolderAgent.defaultMaxToolCallsPerRound);
 
+    final limits = [
+      for (final l in await loadLimits?.call() ?? const <ActionLimit>[])
+        if (l.action == LimitedAction.meeting) l,
+    ];
     final tools = buildCommitmentTools(CommitmentToolContext(
       snapshot: snapshot,
       scheduler: scheduleCommitment,
       ledger: commitmentRepository,
       suggester: suggester,
       forecaster: forecaster,
+      limits: limits,
     ));
 
     yield* AgentLoop(inferenceRepository).run(
       routing: routing,
-      systemPrompt: systemPromptFor(snapshot.now, suggester),
+      systemPrompt: systemPromptFor(snapshot.now, suggester, limits: limits),
       tools: tools,
       history: history,
       userInstruction: userInstruction,
@@ -128,7 +139,11 @@ class RunCommitmentsAgent {
 
   /// The agent's instructions, with the clock and working hours it must
   /// reason against — a model has no idea what day it is otherwise.
-  static String systemPromptFor(DateTime now, SuggestTimeBlock suggester) {
+  static String systemPromptFor(
+    DateTime now,
+    SuggestTimeBlock suggester, {
+    List<ActionLimit> limits = const [],
+  }) {
     const weekdays = [
       'Monday',
       'Tuesday',
@@ -168,6 +183,8 @@ class RunCommitmentsAgent {
         'genuinely ambiguous between different commitments. Then answer in '
         'two or three short sentences listing exactly what changed, with '
         'weekday and time, and anything you could not do and why.\n\n'
+        '${limits.isEmpty ? '' : 'The user\'s limits, which schedule_block '
+            'enforces: ${limits.map((l) => '"${l.text}" (${l.describe()})').join('; ')}\n\n'}'
         '${UntrustedMail.rule}';
   }
 

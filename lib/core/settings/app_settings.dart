@@ -114,6 +114,34 @@ class AppSettings {
     } catch (_) {}
   }
 
+  static const String _actionLimitsFile = 'action_limits';
+
+  /// The user's own limits ("No email on weekends"), one sentence per line,
+  /// in the order written — parsed by `ActionLimit` in the domain. A file,
+  /// re-read at each check, because compose and the main window are
+  /// separate isolates: a limit added in Settings must reach an open
+  /// compose window's Send.
+  Future<List<String>> loadActionLimits() async {
+    try {
+      final file = await _file(_actionLimitsFile);
+      if (await file.exists()) {
+        return [
+          for (final line in await file.readAsLines())
+            if (line.trim().isNotEmpty) line.trim(),
+        ];
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<void> saveActionLimits(List<String> limits) async {
+    try {
+      final file = await _file(_actionLimitsFile);
+      await file.writeAsString(
+          limits.map((l) => l.replaceAll(RegExp(r'[\r\n]+'), ' ')).join('\n'));
+    } catch (_) {}
+  }
+
   static const String _chatNotifiedFile = 'chat_notified.json';
 
   /// What chat notifications have already been raised for (see

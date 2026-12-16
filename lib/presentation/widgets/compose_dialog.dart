@@ -21,6 +21,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/consumer_email_domain.dart';
 import '../../core/utils/subject_prefixes.dart';
 import '../../infrastructure/accounts/account.dart';
+import '../../domain/entities/action_limit.dart';
 import '../../domain/entities/ai/compose_draft_snapshot.dart';
 import '../../domain/entities/cloud_file.dart';
 import '../../domain/entities/email.dart';
@@ -1843,6 +1844,7 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
       return;
     }
 
+    if (!context.mounted || !await _clearedByLimits(context)) return;
     if (!await _awaitForwardedAttachments()) return;
     if (!await _awaitCloudDownloads()) return;
 
@@ -1999,6 +2001,68 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
         ],
       ),
     );
+  }
+
+  /// Checks the user's own send limits ("No email on weekends", Settings >
+  /// General), read fresh because Settings is another window. A limit
+  /// catches a slip, so the dialog names it; Send Anyway stays the user's
+  /// call — it is their message, and the AI never presses Send.
+  Future<bool> _clearedByLimits(BuildContext context) async {
+    final texts = sl.isRegistered<AppSettings>()
+        ? await sl<AppSettings>().loadActionLimits()
+        : const <String>[];
+    final limit =
+        ActionLimit.blockingSend(ActionLimit.parseAll(texts), DateTime.now());
+    if (limit == null) return true;
+    if (!mounted) return false;
+    setState(() => _sent = false);
+    // The HTML editor is a platform view and would draw over the dialog.
+    final editorState =
+        _bodyType == EmailBodyType.html ? _htmlEditorKey.currentState : null;
+    if (editorState != null) await editorState.hide();
+    if (!context.mounted) return false;
+    final sendAnyway = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AdaptiveAlertDialog(
+        backgroundColor: context.colors.surfacePanel,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        title: Text(
+          'Your Limit Says Not Now',
+          style: TextStyle(
+            color: context.colors.textPrimary,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        content: Text(
+          '“${limit.text}” — ${limit.describe()} Change it in Settings › '
+          'General.',
+          style: TextStyle(color: context.colors.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              'Go Back',
+              style: TextStyle(color: context.colors.textMuted, fontSize: 13),
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('Send Anyway', style: TextStyle(fontSize: 13)),
+          ),
+        ],
+      ),
+    );
+    if (mounted && editorState != null) await editorState.show();
+    if (sendAnyway != true || !mounted) return false;
+    setState(() => _sent = true);
+    return true;
   }
 
   // Replace data: URI src attrs with cid: references for inline images.

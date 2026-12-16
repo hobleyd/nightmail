@@ -18,6 +18,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/signature/signature_import.dart';
 import '../../core/signature/signature_merge_engine.dart';
 import '../../core/theme/app_colors.dart';
+import '../../domain/entities/action_limit.dart';
 import '../../domain/entities/chat.dart';
 import '../../domain/entities/email.dart';
 import '../../domain/repositories/chat_repository.dart';
@@ -368,6 +369,8 @@ class _GeneralSection extends StatelessWidget {
         const SizedBox(height: 12),
         const _ChatNotificationsSetting(),
         const SizedBox(height: 20),
+        const _ActionLimitsSetting(),
+        const SizedBox(height: 20),
         const _SlackSetting(),
       ],
     );
@@ -651,6 +654,133 @@ class _DeleteConfirmSettingState extends State<_DeleteConfirmSetting> {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// The user's own limits — "No email on weekends", "No meetings before 9am"
+/// — checked when they press Send or save an event, and enforced outright on
+/// the commitments agent (see `ActionLimit`). Only a sentence NightMail can
+/// turn into a check is accepted, so every listed limit is enforced.
+class _ActionLimitsSetting extends StatefulWidget {
+  const _ActionLimitsSetting();
+
+  @override
+  State<_ActionLimitsSetting> createState() => _ActionLimitsSettingState();
+}
+
+class _ActionLimitsSettingState extends State<_ActionLimitsSetting> {
+  final _controller = TextEditingController();
+  List<String> _limits = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    sl<AppSettings>().loadActionLimits().then((v) {
+      if (mounted) setState(() => _limits = v);
+    });
+    _controller.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save(List<String> limits) {
+    setState(() => _limits = limits);
+    sl<AppSettings>().saveActionLimits(limits);
+  }
+
+  void _add() {
+    final parsed = ActionLimit.parse(_controller.text);
+    if (parsed == null) return;
+    _save([..._limits, parsed.text]);
+    _controller.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final draft = _controller.text.trim();
+    final parsed = draft.isEmpty ? null : ActionLimit.parse(draft);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Limits',
+            style: TextStyle(color: c.textSecondary, fontSize: 13)),
+        const SizedBox(height: 2),
+        Text(
+          'Your own rules for when mail goes out and meetings start, checked '
+          'when you press Send or save an event. The AI scheduling assistant '
+          'cannot break them.',
+          style: TextStyle(color: c.textTertiary, fontSize: 11),
+        ),
+        const SizedBox(height: 8),
+        for (final (i, text) in _limits.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(text,
+                          style:
+                              TextStyle(color: c.textPrimary, fontSize: 13)),
+                      Text(
+                        ActionLimit.parse(text)?.describe() ??
+                            'No longer recognised — not checked.',
+                        style: TextStyle(color: c.textTertiary, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove',
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                  onPressed: () => _save([..._limits]..removeAt(i)),
+                ),
+              ],
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                style: TextStyle(color: c.textPrimary, fontSize: 13),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  hintText: 'e.g. No email on weekends',
+                ),
+                onSubmitted: (_) => _add(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: parsed == null ? null : _add,
+              child: const Text('Add'),
+            ),
+          ],
+        ),
+        if (draft.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              parsed?.describe() ??
+                  'Not one NightMail can check. Try “Don\'t send email after '
+                      '6pm”, “No email on weekends” or “No meetings before '
+                      '9am” — say am or pm, one day or time per sentence.',
+              style: TextStyle(
+                color: parsed == null ? c.textTertiary : c.textSecondary,
+                fontSize: 11,
+              ),
+            ),
+          ),
       ],
     );
   }

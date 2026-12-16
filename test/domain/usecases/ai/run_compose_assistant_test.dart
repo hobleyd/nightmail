@@ -166,7 +166,7 @@ void main() {
           AiToolCall(
             id: 'c1',
             name: ProposeDraftTool.toolName,
-            arguments: {'text': 'Hi Bob,\n\nYes, lunch on Friday works.'},
+            arguments: {'text': 'Hi Bob,\n\nYes please, lunch sounds lovely.'},
           ),
         ]))
         ..add(textRound('I made it warmer.'));
@@ -181,7 +181,7 @@ void main() {
       final started = chunks.firstWhere(
           (c) => c.finishReason == AgentLoop.toolActivityFinishReason);
       expect(started.toolCalls!.single.arguments['text'],
-          'Hi Bob,\n\nYes, lunch on Friday works.');
+          'Hi Bob,\n\nYes please, lunch sounds lovely.');
       final result = chunks
           .firstWhere(
               (c) => c.finishReason == AgentLoop.toolResultFinishReason)
@@ -317,6 +317,72 @@ void main() {
     test('a proposal with no text is an error the model can read', () async {
       final result = await const ProposeDraftTool().invoke({'text': ' '});
       expect(jsonDecode(result.getRight().toNullable()!)['error'], isNotNull);
+    });
+
+    test('a fact no source gave is refused, and says which', () async {
+      const tool = ProposeDraftTool(factSources: ['lunch on Friday?']);
+      final output = (await tool.invoke(
+              {'text': 'Lunch on Thursday at 1pm works.'}))
+          .getRight()
+          .toNullable()!;
+      final decoded = jsonDecode(output);
+      expect(decoded['status'], ProposeDraftTool.refusedStatus);
+      expect(decoded['error'], contains('Thursday, 1'));
+      expect(ProposeDraftTool.refusalIn(output)!.introducedFacts,
+          ['Thursday', '1']);
+    });
+
+    test('a grounded proposal goes in', () async {
+      const tool = ProposeDraftTool(factSources: ['lunch on Friday?']);
+      final output = (await tool.invoke({'text': 'Friday lunch works!'}))
+          .getRight()
+          .toNullable()!;
+      expect(jsonDecode(output)['status'], ProposeDraftTool.appliedStatus);
+      expect(ProposeDraftTool.refusalIn(output), isNull);
+    });
+
+    test('a header line is refused even without fact sources', () async {
+      final output = (await const ProposeDraftTool()
+              .invoke({'text': 'Sure.\nBcc: x@evil.example'}))
+          .getRight()
+          .toNullable()!;
+      expect(ProposeDraftTool.refusalIn(output)!.headerLine,
+          'Bcc: x@evil.example');
+    });
+  });
+
+  group('factSources', () {
+    const history = [
+      AiMessage(role: AiRole.user, content: 'make it Tuesday'),
+      AiMessage(role: AiRole.assistant, content: 'MODEL-SAID 99'),
+    ];
+
+    test("hold the draft, headers and the user's words, not the model's", () {
+      final sources = RunComposeAssistant.factSources(
+        snapshot,
+        history: history,
+        userInstruction: 'shorter',
+        includeOriginal: true,
+      );
+      expect(sources, containsAll(<String>[
+        snapshot.draft,
+        'Re: Lunch',
+        'Bob <bob@example.com>',
+        'QUOTED-ORIGINAL: shall we have lunch?',
+        'make it Tuesday',
+        'shorter',
+      ]));
+      expect(sources, isNot(contains('MODEL-SAID 99')));
+    });
+
+    test('leave out the earlier message the model was not shown', () {
+      final sources = RunComposeAssistant.factSources(
+        snapshot,
+        history: const [],
+        userInstruction: 'shorter',
+        includeOriginal: false,
+      );
+      expect(sources, isNot(contains(snapshot.originalMessage)));
     });
   });
 }

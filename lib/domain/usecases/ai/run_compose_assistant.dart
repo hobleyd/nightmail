@@ -51,8 +51,9 @@ class RunComposeAssistant {
   final AiInferenceRepository inferenceRepository;
   final AiCatalogRepository catalogRepository;
 
-  /// A proposal then a sentence about it is two rounds; the third is slack.
-  static const int maxRounds = 3;
+  /// A proposal then a sentence about it is two rounds; the third is a
+  /// second proposal after a refused one, the fourth is slack.
+  static const int maxRounds = 4;
   static const int maxToolCallsPerRound = 2;
 
   /// The quoted message is background, and a long thread would crowd out the
@@ -82,7 +83,12 @@ class RunComposeAssistant {
       'or changed. Write the proposal '
       'in plain text, paragraphs separated by a blank line: no Markdown, no '
       'subject line, no surrounding quotes. Keep anything the user did not '
-      'ask you to change.\n';
+      'ask you to change.\n'
+      'Use only facts the user gave you — in the draft, in what they say to '
+      'you, or in the earlier message. You do not know today\'s date. Never '
+      'invent an amount, time, date, weekday, link, phone number or address: '
+      'leave a placeholder like [time] or ask. A proposal that adds one is '
+      'refused and does not reach the message.\n';
 
   static const String _fallbackRules =
       'You cannot change the draft yourself. When the user asks for a new '
@@ -155,7 +161,16 @@ class RunComposeAssistant {
     yield* AgentLoop(inferenceRepository).run(
       routing: routing,
       systemPrompt: systemPrompt,
-      tools: const [ProposeDraftTool()],
+      tools: [
+        ProposeDraftTool(
+          factSources: factSources(
+            snapshot,
+            history: history,
+            userInstruction: userInstruction,
+            includeOriginal: includeOriginal,
+          ),
+        ),
+      ],
       history: history,
       userInstruction: userInstruction,
       maxRounds: maxRounds,
@@ -163,6 +178,29 @@ class RunComposeAssistant {
       activityLabel: _activityLabel,
     );
   }
+
+  /// What the user gave the model this turn, which every fact in a
+  /// proposal must come from (see [ProposeDraftTool]): the draft, the
+  /// headers, the user's own words in the pane, and the earlier message when
+  /// the model was shown it. The model's own past replies are not a source —
+  /// they are what is being checked. Public for tests.
+  static List<String> factSources(
+    ComposeDraftSnapshot snapshot, {
+    required List<AiMessage> history,
+    required String userInstruction,
+    required bool includeOriginal,
+  }) =>
+      [
+        snapshot.draft,
+        snapshot.subject,
+        ...snapshot.to,
+        ...snapshot.cc,
+        if (includeOriginal && snapshot.originalMessage != null)
+          snapshot.originalMessage!,
+        for (final m in history)
+          if (m.role == AiRole.user) m.content,
+        userInstruction,
+      ];
 
   /// The rules plus this turn's view of the message. Public for tests.
   static String buildSystemPrompt(

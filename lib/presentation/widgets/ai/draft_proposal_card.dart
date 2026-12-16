@@ -35,12 +35,17 @@ class DraftProposal extends ChangeNotifier {
 
   DraftProposalStatus status = DraftProposalStatus.applying;
   String? refusal;
+
+  /// Refused by a check the user may overrule (a fact the AI added), so the
+  /// card offers "Use anyway" rather than "Try again".
+  bool overridable = false;
   Future<void> Function()? _undo;
   bool _disposed = false;
 
   Future<void> apply() async {
     status = DraftProposalStatus.applying;
     refusal = null;
+    overridable = false;
     notifyListeners();
     final outcome = await _apply(text);
     if (_disposed) return;
@@ -50,6 +55,15 @@ class DraftProposal extends ChangeNotifier {
         ? DraftProposalStatus.applied
         : DraftProposalStatus.refused;
     notifyListeners();
+  }
+
+  /// Left out of the message before it was ever applied; [apply] from the
+  /// card still puts it in.
+  void refuse(String reason, {bool overridable = false}) {
+    status = DraftProposalStatus.refused;
+    refusal = reason;
+    this.overridable = overridable;
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> undo() async {
@@ -192,9 +206,11 @@ class _DraftProposalCardState extends State<DraftProposalCard> {
                           : proposal.apply,
                       icon: const Icon(Icons.check_rounded, size: 15),
                       label: Text(
-                          status == DraftProposalStatus.refused
-                              ? 'Try again'
-                              : 'Apply again',
+                          status != DraftProposalStatus.refused
+                              ? 'Apply again'
+                              : proposal.overridable
+                                  ? 'Use anyway'
+                                  : 'Try again',
                           style: const TextStyle(fontSize: 12.5)),
                       style: TextButton.styleFrom(
                           foregroundColor: AppColors.accent),

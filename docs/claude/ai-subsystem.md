@@ -158,6 +158,20 @@ above the quoted message** — see "The AI Pane Edits Only the Composition" in
   it twice. The card (`DraftProposalCard`) keeps Undo / Apply again / Copy.
   It was first built as a proposal waiting for Apply, and that read as the
   draft landing in the chat instead of the message.
+- **A proposal may not state a fact nobody gave it.** `ProposeDraftTool`
+  runs `DraftFactCheck` (`agent/draft_fact_check.dart`) before answering:
+  every number, weekday/month name, link and email address in the proposal
+  must appear in `RunComposeAssistant.factSources` — the draft, subject,
+  recipients, the user's own turns in the pane, and the earlier message
+  *only when the model was shown it*; never the model's own replies. The
+  model is given no date, so a weekday or year it adds is a guess. A header
+  line (`Bcc:` …) or bidi/zero-width characters are refused too. A refusal
+  is a `status: refused` result naming the facts, so the model retries
+  (hence `maxRounds` 4); the compose form applies a proposal only **after**
+  reading its result (`_settleProposal`, `ProposeDraftTool.refusalIn`), and
+  a refused card offers *Use anyway* for a false positive. It catches
+  invention, not two given amounts swapped. "May" is not a month (the verb).
+  Ported from opendawn's `server/mail-suggestions.ts`.
 - **Privacy:** the user's own draft always goes (it is what they asked
   about). The quoted message being replied to or forwarded is background only,
   and is withheld from a cloud provider without the cloud-bodies opt-in, the

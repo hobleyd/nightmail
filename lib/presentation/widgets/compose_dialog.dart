@@ -456,6 +456,8 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
   // One per propose_draft call, keyed by its transcript id — see
   // [_proposalFor]. Applied one after another, in the order they arrive.
   final Map<String, DraftProposal> _proposals = {};
+  // Proposals whose tool result has been read: applied, or refused.
+  final Set<String> _settledProposals = {};
   StreamSubscription<AiFolderChatState>? _assistantSub;
   Future<void> _proposalChain = Future<void>.value();
 
@@ -1324,33 +1326,57 @@ class ComposeFormState extends State<ComposeForm> with WidgetsBindingObserver {
     _assistantSub = cubit.stream.listen((state) {
       for (final item in state.messages) {
         if (item is AiToolItem && item.name == ProposeDraftTool.toolName) {
-          _proposalFor(item);
+          _settleProposal(item);
         }
       }
     });
     return _assistantCubit = cubit;
   }
 
-  /// The proposal for a propose_draft call, made — and put into the message
-  /// — the first time the call is seen. What the AI writes goes straight into
-  /// the message; its card in the chat keeps Undo.
-  DraftProposal _proposalFor(AiToolItem item) {
-    final existing = _proposals[item.id];
-    if (existing != null) return existing;
-    final text = item.args['text'];
-    final proposal =
-        DraftProposal(text is String ? text.trim() : '', _applyProposal);
-    _proposals[item.id] = proposal;
+  /// The proposal for a propose_draft call — one per call, for the card and
+  /// the listener alike. It waits as "Putting it in…" until [_settleProposal]
+  /// has read the call's result.
+  DraftProposal _proposalFor(AiToolItem item) =>
+      _proposals.putIfAbsent(item.id, () {
+        final text = item.args['text'];
+        return DraftProposal(text is String ? text.trim() : '', _applyProposal);
+      });
+
+  /// Puts a proposal into the message once its tool result is in — unless the
+  /// tool refused it (a fact the user never gave, a header line; see
+  /// [ProposeDraftTool]), when the card says why and offers it anyway. Each
+  /// call is settled once. What the AI writes goes straight into the
+  /// message; its card in the chat keeps Undo.
+  void _settleProposal(AiToolItem item) {
+    final proposal = _proposalFor(item);
+    if (item.output == null || !_settledProposals.add(item.id)) return;
+    final refusal = ProposeDraftTool.refusalIn(item.output);
     if (proposal.text.isEmpty) {
-      proposal
-        ..status = DraftProposalStatus.refused
-        ..refusal = 'The AI sent an empty message, so nothing was changed.';
+      proposal.refuse('The AI sent an empty message, so nothing was changed.');
+    } else if (refusal != null) {
+      proposal.refuse(_factRefusalText(refusal), overridable: true);
     } else {
       _proposalChain = _proposalChain.then((_) async {
         if (mounted) await proposal.apply();
       });
     }
-    return proposal;
+  }
+
+  static String _factRefusalText(DraftRefusal refusal) {
+    final facts = refusal.introducedFacts;
+    if (facts.isNotEmpty) {
+      final list = facts.length > 4
+          ? '${facts.take(4).join(', ')} and ${facts.length - 4} more'
+          : facts.join(', ');
+      return 'This version adds $list, which isn\'t in your message, what '
+          'you asked for or the email you\'re answering — so nothing was '
+          'changed. The AI was asked to try again without it.';
+    }
+    if (refusal.headerLine != null) {
+      return 'This version has a "${refusal.headerLine}" line in the body, '
+          'so nothing was changed.';
+    }
+    return 'This version contains hidden characters, so nothing was changed.';
   }
 
   void _toggleAssistant(BuildContext context) {

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -90,6 +91,9 @@ class _FakeDirectoryContacts extends Fake
 class _FakeRunComposeAssistant extends Fake implements RunComposeAssistant {
   final snapshots = <ComposeDraftSnapshot>[];
 
+  /// What the tool answered — set to a refusal to test the form's side.
+  String toolOutput = '{}';
+
   static const proposal = 'Hi Bob,\n\nFriday works for me.';
 
   @override
@@ -99,8 +103,8 @@ class _FakeRunComposeAssistant extends Fake implements RunComposeAssistant {
     required ComposeDraftSnapshot snapshot,
   }) {
     snapshots.add(snapshot);
-    return Stream.fromIterable(const [
-      Right(AiChunk(
+    return Stream.fromIterable([
+      const Right(AiChunk(
         delta: 'Writing a proposal…',
         finishReason: AgentLoop.toolActivityFinishReason,
         toolCalls: [
@@ -114,9 +118,10 @@ class _FakeRunComposeAssistant extends Fake implements RunComposeAssistant {
       Right(AiChunk(
         delta: '',
         finishReason: AgentLoop.toolResultFinishReason,
-        toolResult: AiToolResult(callId: 'c1', output: '{}', isError: false),
+        toolResult:
+            AiToolResult(callId: 'c1', output: toolOutput, isError: false),
       )),
-      Right(AiChunk(delta: 'Made it friendlier.', done: true)),
+      const Right(AiChunk(delta: 'Made it friendlier.', done: true)),
     ]);
   }
 }
@@ -252,6 +257,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DraftProposalCard), findsOneWidget);
     expect(controller.text, before);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets(
+      'a proposal the tool refused for an invented fact stays out of the '
+      'message, says why, and can be put in anyway', (tester) async {
+    assistant.toolOutput = jsonEncode({
+      'status': ProposeDraftTool.refusedStatus,
+      'introduced': ['Thursday'],
+      'error': 'Not put in the message.',
+    });
+    await pumpReply(tester, const Size(1200, 800));
+    final controller = bodyField(tester).controller!;
+    final before = controller.text;
+
+    await tester.tap(find.widgetWithText(TextButton, 'AI'));
+    await tester.pumpAndSettle();
+    await sendToAssistant(tester, 'Make it friendlier');
+
+    expect(controller.text, before);
+    expect(find.text('Not put in your message'), findsOneWidget);
+    expect(find.textContaining('adds Thursday'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Use anyway'));
+    await tester.pumpAndSettle();
+    expect(controller.text,
+        startsWith('${_FakeRunComposeAssistant.proposal}\n\n'));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets(

@@ -130,6 +130,15 @@ Commitments ([commitments.md](commitments.md)) and by the IMAP Junk Screener
 ([imap-spam.md](imap-spam.md)); the "Test decision" probe in a System One
 provider's tile also calls `decide`.
 
+A chat provider's tile has the matching **"Test model"** probe (`_ChatProbe`
+in `ai_settings_page.dart`): it streams the fixed words "Reply with the
+single word OK." — nothing of the user's — to the model Compose is routed to
+(else the provider's first known model; hidden when none is known), and
+reports the reply with time-to-first-words and total time, or the failure.
+Stop or leaving the page cancels it; 90 s is a timeout. It tells "provider
+down / key wrong / model not pulled" apart from "a prompt broke". From
+opendawn's Settings › Models.
+
 models.dev catalogs text APIs only, so `AiCatalogMapper` synthesizes two
 entries the way it does the local `ollama` one:
 

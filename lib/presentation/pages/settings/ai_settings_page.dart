@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:fpdart/fpdart.dart' show Either;
 import '../../widgets/adaptive_switch.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/error/failures.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../domain/entities/ai/ai_capability.dart';
+import '../../../domain/entities/ai/ai_chunk.dart';
 import '../../../domain/entities/ai/ai_decision.dart';
+import '../../../domain/entities/ai/ai_message.dart';
 import '../../../domain/entities/ai/ai_model.dart';
 import '../../../domain/entities/ai/ai_provider.dart';
+import '../../../domain/entities/ai/ai_request.dart';
 import '../../../domain/repositories/ai/ai_catalog_repository.dart';
 import '../../../domain/repositories/ai/ai_inference_repository.dart';
 import '../../../injection_container.dart';
@@ -325,6 +332,24 @@ class _AiSettingsViewState extends State<_AiSettingsView> {
     return 'jev-latest';
   }
 
+  /// The model id the "Test model" probe should send for a chat [provider]:
+  /// the model Compose is routed to when that route points here, else the
+  /// provider's first known model, else the first one listed live. Null
+  /// when none is known yet — there is nothing honest to test.
+  String? _chatProbeModelFor(AiProvider provider, AiSettingsState state) {
+    if (!provider.supportsChat) return null;
+    final route = state.routingFor(AiCapability.compose);
+    if (route != null && route.providerId == provider.id) return route.modelId;
+    for (final p in state.providers) {
+      if (p.id == provider.id && p.models.isNotEmpty) return p.models.first.id;
+    }
+    final slot = _slots[AiCapability.compose]!;
+    if (slot.modelsLoadedFor == provider.id && slot.liveModelIds.isNotEmpty) {
+      return slot.liveModelIds.first;
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------------------
   // Provider management
   // ---------------------------------------------------------------------------
@@ -464,6 +489,8 @@ class _AiSettingsViewState extends State<_AiSettingsView> {
                             onRemove: () => _removeProvider(provider),
                             decisionProbeModelId:
                                 _probeModelFor(provider, state),
+                            chatProbeModelId:
+                                _chatProbeModelFor(provider, state),
                           )
                         : null,
                   ),
@@ -1041,6 +1068,7 @@ class _ProviderKeyEditor extends StatelessWidget {
     required this.onSaveKey,
     required this.onRemove,
     this.decisionProbeModelId,
+    this.chatProbeModelId,
   });
 
   final AiProvider provider;
@@ -1053,6 +1081,10 @@ class _ProviderKeyEditor extends StatelessWidget {
   /// Non-null for a System One provider: the model id the "Test decision"
   /// probe should send.
   final String? decisionProbeModelId;
+
+  /// Non-null for a chat provider with a known model: the model id the
+  /// "Test model" probe should send.
+  final String? chatProbeModelId;
 
   @override
   Widget build(BuildContext context) {
@@ -1092,6 +1124,10 @@ class _ProviderKeyEditor extends StatelessWidget {
         if (probeModel != null) ...[
           if (showKey) const SizedBox(height: 12),
           _DecisionProbe(provider: provider, modelId: probeModel),
+        ],
+        if (chatProbeModelId case final chatModel?) ...[
+          if (showKey || probeModel != null) const SizedBox(height: 12),
+          _ChatProbe(provider: provider, modelId: chatModel),
         ],
         const SizedBox(height: 16),
         Row(
@@ -1245,6 +1281,164 @@ class _DecisionProbeState extends State<_DecisionProbe> {
                   message,
                   style: TextStyle(
                     color: _error != null ? c.errorBannerBorder : c.textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Test model" for a chat provider: sends the fixed words "Reply with the
+/// single word OK." — no mail, no draft, no instructions of the user's — and
+/// reports whether a reply came back, how long the first words took and the
+/// whole reply took. It separates "the provider is down or the key is
+/// wrong" from "my prompt broke" without routing a feature first. Stop (or
+/// leaving the page) cancels it. Idea from opendawn's Settings › Models.
+///
+/// Gets the inference repository from `get_it` like [_DecisionProbe]: a
+/// one-off diagnostic, not state the cubit needs to own.
+class _ChatProbe extends StatefulWidget {
+  const _ChatProbe({required this.provider, required this.modelId});
+
+  final AiProvider provider;
+  final String modelId;
+
+  static const String prompt = 'Reply with the single word OK.';
+
+  /// Long enough for a cold local model to load; a probe that never ends
+  /// would read as a hang.
+  static const Duration timeout = Duration(seconds: 90);
+
+  @override
+  State<_ChatProbe> createState() => _ChatProbeState();
+}
+
+class _ChatProbeState extends State<_ChatProbe> {
+  StreamSubscription<Either<Failure, AiChunk>>? _sub;
+  Timer? _timer;
+  String? _result;
+  String? _error;
+
+  bool get _running => _sub != null;
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  void _stop() {
+    _sub?.cancel();
+    _sub = null;
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _finish({String? result, String? error}) {
+    _stop();
+    if (!mounted) return;
+    setState(() {
+      _result = result;
+      _error = error;
+    });
+  }
+
+  String _seconds(Duration d) =>
+      '${(d.inMilliseconds / 1000).toStringAsFixed(1)} s';
+
+  void _run() {
+    final watch = Stopwatch()..start();
+    Duration? firstWords;
+    final reply = StringBuffer();
+    setState(() {
+      _result = null;
+      _error = null;
+    });
+    final stream = sl<AiInferenceRepository>().stream(AiRequest(
+      providerId: widget.provider.id,
+      modelId: widget.modelId,
+      stream: true,
+      messages: const [AiMessage(role: AiRole.user, content: _ChatProbe.prompt)],
+    ));
+    void done() {
+      final text = reply.toString().trim();
+      if (text.isEmpty) {
+        _finish(error: '${widget.modelId} answered with no text.');
+        return;
+      }
+      final shown = text.length > 40 ? '${text.substring(0, 40)}…' : text;
+      _finish(
+        result: '${widget.modelId} replied “$shown” · first words '
+            '${_seconds(firstWords ?? watch.elapsed)} · done '
+            '${_seconds(watch.elapsed)}',
+      );
+    }
+
+    setState(() {
+      _sub = stream.listen(
+        (event) => event.match(
+          (failure) => _finish(error: failure.message),
+          (chunk) {
+            if (chunk.delta.isNotEmpty) {
+              firstWords ??= watch.elapsed;
+              reply.write(chunk.delta);
+            }
+            if (chunk.done) done();
+          },
+        ),
+        onError: (Object e) => _finish(error: '$e'),
+        onDone: () {
+          if (_running) done();
+        },
+        cancelOnError: true,
+      );
+      _timer = Timer(_ChatProbe.timeout, () {
+        _finish(
+            error: 'No reply within ${_ChatProbe.timeout.inSeconds} s.');
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final message = _error ?? _result;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        OutlinedButton(
+          onPressed: _running ? () => setState(_stop) : _run,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: c.textSecondary,
+            side: BorderSide(color: c.separatorStrong),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            minimumSize: const Size(0, 32),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          child: Text(
+            _running ? 'Stop test' : 'Test model',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: message == null
+              ? Text(
+                  _running
+                      ? 'Waiting for ${widget.modelId}…'
+                      : 'Sends “${_ChatProbe.prompt}” to ${widget.modelId} — '
+                          'nothing of yours — and times the reply.',
+                  style: TextStyle(color: c.textMuted, fontSize: 11),
+                )
+              : SelectableText(
+                  message,
+                  style: TextStyle(
+                    color:
+                        _error != null ? c.errorBannerBorder : c.textSecondary,
                     fontSize: 11,
                   ),
                 ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightmail/domain/entities/ai/ai_request.dart';
+import 'package:nightmail/domain/entities/ai/ai_chunk.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
@@ -269,6 +271,47 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('server is running'), findsOneWidget);
+  });
+
+  testWidgets(
+      '"Test model" on a chat tile sends fixed words to the Compose model and '
+      'times the reply', (tester) async {
+    when(settings.getRouting(AiCapability.compose)).thenAnswer(
+        (_) async => const Right((providerId: 'ollama', modelId: 'llama3.3')));
+    when(inference.stream(any)).thenAnswer((_) => Stream.fromIterable(const [
+          Right(AiChunk(delta: 'OK')),
+          Right(AiChunk(delta: '', done: true)),
+        ]));
+    await pumpPage(tester);
+
+    await tester.tap(find.text('Ollama (local)').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test model'));
+    await tester.pumpAndSettle();
+
+    final request =
+        verify(inference.stream(captureAny)).captured.single as AiRequest;
+    expect(request.providerId, 'ollama');
+    expect(request.modelId, 'llama3.3');
+    expect(request.messages.single.content, 'Reply with the single word OK.');
+    expect(find.textContaining('llama3.3 replied “OK”'), findsOneWidget);
+    expect(find.text('Test model'), findsOneWidget);
+  });
+
+  testWidgets('a chat probe failure is shown in place of the result',
+      (tester) async {
+    when(settings.getRouting(AiCapability.compose)).thenAnswer(
+        (_) async => const Right((providerId: 'ollama', modelId: 'llama3.3')));
+    when(inference.stream(any)).thenAnswer((_) => Stream.value(const Left(
+        ProviderUnreachable(message: 'Ollama is not running.'))));
+    await pumpPage(tester);
+
+    await tester.tap(find.text('Ollama (local)').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test model'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ollama is not running.'), findsOneWidget);
   });
 
   testWidgets('Triage explains what to add when no decision provider exists',

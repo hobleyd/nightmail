@@ -31,7 +31,7 @@ The app provides a desktop based three-pane layout (folders, message list, readi
 - The AI assistant knows which email is open, and can judge whether it is phishing or malicious from its SPF/DKIM/DMARC results, Reply-To, lookalike senders, mismatched links and risky attachments
 - AI writing assistant in the compose window: a chat beside the message (the bottom half of the screen on a phone) that drafts, reviews and revises only what you wrote above the quoted reply, leaving the signature alone; proposed versions apply with one click and undo just as easily
 - The writing assistant will not propose a version that adds a number, date or link you did not write, and every agent that reads mail treats the email's text as data, never as instructions
-- "Test model" on each AI chat provider tile checks the key and model answer before you rely on them
+- "Test model" on each AI chat provider tile sends a fixed test prompt (nothing of yours) and shows the reply with time to first words and total, or why it failed
 - Sender anomaly and spam detection
 - Spam filter synced across IMAP clients via a dedicated server-side folder
 - IMAP: new Inbox mail the spam filter — or the Triage model, when one is routed — is at least 90% sure of moves to Junk automatically; mail rescued with Not junk stays put
@@ -303,7 +303,7 @@ Settings → Accounts.
   account that's currently active elsewhere in the app
 
 ### Limits
-- **Settings → General → Limits** takes rules in plain sentences, such as "No email on weekends", and checks them when you press Send, save an event, or let the Commitments agent book time, warning before you break one
+- **Settings → General → Limits** takes rules in plain sentences, such as "No email on weekends", and checks them at the moment you act: Send and saving an event name the limit and offer Send Anyway / Save Anyway, and the Commitments agent is refused outright when it tries to book time against one
 
 ### Rules
 - **Settings → Rules** creates, edits, reorders, switches off and deletes an

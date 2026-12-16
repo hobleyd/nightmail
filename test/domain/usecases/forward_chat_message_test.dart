@@ -50,6 +50,22 @@ void main() {
       expect(plan.left, ['clip.mp4', 'Card']);
     });
 
+    test('a table goes a row a line, its cells between bars', () {
+      final plan = ChatForwardPlan.of(msg(
+          '<div>Please finish today. '
+          '<a href="https://phish.test/dash">phish.test/dash</a></div>'
+          '<div><table><tr><th><div>Technology</div></th>'
+          '<th><div>Ailene<br>Dela Pena</div></th>'
+          '<th><a href="mailto:a@x.test">a@x.test</a></th><th>No</th></tr>'
+          '<tr><td>Technology</td><td>Alex &amp; Co</td>'
+          '<td>alex@x.test</td><td>No</td></tr></table></div>'));
+      expect(
+          plan.text,
+          'Please finish today. https://phish.test/dash\n\n'
+          'Technology | Ailene Dela Pena | a@x.test | No\n'
+          'Technology | Alex & Co | alex@x.test | No');
+    });
+
     test('nothing to carry is empty', () {
       expect(ChatForwardPlan.of(msg('<p> </p>')).isEmpty, isTrue);
     });

@@ -953,7 +953,10 @@ success nor failure goes to the open conversation's banner.
   quote marker or `*bold*` would show literally in Teams.
   `ChatForwardPlan.of` turns the body into words: Teams' `<emoji alt>` and
   Slack's `<img data-emoji>` keep their character/`:name:`, a link whose
-  label is not its address becomes "label (address)", the rest is
+  label is not its address becomes "label (address)" (Slack labels a bare
+  link with its address less `https://`: that is the address, sent once),
+  a `<table>` goes a row a line with its cells between " | " (before,
+  `htmlToPlainText` ran a pasted spreadsheet's cells together), the rest is
   `htmlToPlainText`.
 - **Nobody is tagged again.** `mentions` is always empty, so an `@Name` in
   the original goes as text; Slack's `escapeText` keeps a plain `@channel`

@@ -245,6 +245,21 @@ class ChatForwardPlan {
   static final _link = RegExp(r'<a\b[^>]*\bhref="([^"]*)"[^>]*>(.*?)</a>',
       caseSensitive: false, dotAll: true);
 
+  static final _table =
+      RegExp(r'<table\b[^>]*>.*?</table>', caseSensitive: false, dotAll: true);
+  static final _row =
+      RegExp(r'<tr\b[^>]*>(.*?)</tr>', caseSensitive: false, dotAll: true);
+  static final _cell = RegExp(r'<t[hd]\b[^>]*>(.*?)</t[hd]>',
+      caseSensitive: false, dotAll: true);
+
+  static String _bare(String url) => url
+      .replaceFirst(RegExp(r'^https?://', caseSensitive: false), '')
+      .replaceFirst(RegExp(r'/$'), '');
+
+  // Back into HTML, so the final `htmlToPlainText` decodes it only once.
+  static String _escape(String s) =>
+      s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
   static String? _attr(String tag, String name) =>
       RegExp('(?:^|\\s)$name="([^"]*)"', caseSensitive: false)
           .firstMatch(tag)
@@ -287,10 +302,24 @@ class ChatForwardPlan {
     html = html.replaceAllMapped(_link, (a) {
       final href = _unescape(a.group(1)!);
       final label = htmlToPlainText(a.group(2)!).trim();
-      if (label.isEmpty || label == href || href.startsWith('mailto:')) {
+      if (label.isEmpty || href.startsWith('mailto:')) {
         return label.isEmpty ? href : label;
       }
+      // Slack shows a bare address without its scheme: one copy is enough.
+      if (_bare(label) == _bare(href)) return href;
       return '$label ($href)';
+    });
+    // A table's cells would otherwise run together ("TechnologyAlexNo"):
+    // a row a line, its cells between " | ".
+    html = html.replaceAllMapped(_table, (t) {
+      final rows = [
+        for (final r in _row.allMatches(t.group(0)!))
+          [
+            for (final c in _cell.allMatches(r.group(1)!))
+              htmlToPlainText(c.group(1)!).replaceAll(RegExp(r'\s+'), ' '),
+          ].join(' | '),
+      ];
+      return '<div>${rows.map(_escape).join('<br>')}</div>';
     });
     for (final f in m.files) {
       items.add(_File(f.name, f.src, f.mimeType));

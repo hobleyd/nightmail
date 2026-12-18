@@ -34,6 +34,29 @@ void main() {
 
   List<String> ids() => cubit.state.messages.map((m) => m.id).toList();
 
+  group('a refused request', () {
+    test('keeps the provider\'s reason for a 403', () {
+      expect(
+        ChatConversationCubit.messageOf(const ServerFailure(
+          message: 'Google Chat API has not been used in project 1.',
+          statusCode: 403,
+        )),
+        'Chat is not enabled for this account: '
+        'Google Chat API has not been used in project 1.',
+      );
+    });
+
+    test('falls back to the bare sentence when there is no reason', () {
+      expect(
+        ChatConversationCubit.messageOf(const ServerFailure(
+          message: 'Server error (403)',
+          statusCode: 403,
+        )),
+        'Chat is not enabled for this account.',
+      );
+    });
+  });
+
   group('opening', () {
     test('paints the cache before the server answers', () async {
       repo.cached = [msg('b', 2), msg('a', 1)];

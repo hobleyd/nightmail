@@ -1657,6 +1657,9 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
 
   void _fail(Failure f) {
     final server = f is ServerFailure ? f.statusCode : null;
+    // The pane shows a short line; the provider's own words go to the log.
+    debugPrint('[Chat] failed: ${f.runtimeType}'
+        '${server != null ? ' $server' : ''} — ${f.message}');
     emit(state.copyWith(
       loading: false,
       sending: false,
@@ -1673,10 +1676,20 @@ class ChatConversationCubit extends Cubit<ChatConversationState> {
   static String _messageOf(Failure f) => switch (f) {
         AuthFailure() => 'Sign in again to use chat (Settings > Accounts).',
         NetworkFailure() => 'Offline — chat will load when you reconnect.',
-        ServerFailure(statusCode: 403) =>
-          'Chat is not enabled for this account.',
+        // A 403 is any refusal — an admin policy, the Cloud project's Chat
+        // API, a scope the call needs. The bare sentence hid which, so a Chat
+        // that had worked an hour earlier read as never set up (December
+        // 2026): keep the provider's reason when it gave one.
+        ServerFailure(statusCode: 403, :final message) =>
+          _isBareStatus(message, 403)
+              ? 'Chat is not enabled for this account.'
+              : 'Chat is not enabled for this account: $message',
         _ => f.message,
       };
+
+  /// The datasources' stand-in when a response carried no message.
+  static bool _isBareStatus(String message, int status) =>
+      message.isEmpty || message == 'Server error ($status)';
 
   /// What this cubit shows is what [ChatViewing] says this window is
   /// reading: no notification for it while the app is in front.

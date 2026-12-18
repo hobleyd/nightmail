@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 3,
+  "packageId": "au.com.sharpblue.nightmail",
+  "appName": "nightmail",
+  "version": "2.16.3",
+  "buildNumber": 356,
+  "platform": "windows",
+  "channel": "stable",
+  "artifact": {
+    "kind": "zip",
+    "url": "https://github.com/hobleyd/nightmail/releases/download/2.16.3/nightmail-2.16.3-windows.zip",
+    "sha256": "d3544fd17142e987c689a0a045a348283feb40451ebd0bdb103d490ede34db5a",
+    "length": 32356440
+  },
+  "install": {
+    "strategy": "wholeDirectoryReplace"
+  },
+  "signature": {
+    "algorithm": "ed25519",
+    "publicKeyId": "release-b53948b0e36b895fa047a8f4",
+    "value": "WeTSbamtiQiAdsh7V9wHmL4T51pbPuLBov1eeodsxmCpSSANV/TyU0kdHDzGshWW2Uq4mEVbSDr7dUnU/x9/AA=="
+  },
+  "minimumUpdaterVersion": "2.0.0",
+  "generatedAt": "2026-12-18T05:26:36.486258Z"
+}

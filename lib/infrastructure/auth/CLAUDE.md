@@ -266,6 +266,15 @@ called it valid. Every retry 401'd and every account was flagged for sign-in.
 `AuthToken.toJson` now writes `expires_at` in UTC; legacy local strings still
 parse. See `refused_token_refresh_test.dart`.
 
+## Every Google Sign-In Sends `include_granted_scopes=true`
+
+Without it Google *replaces* the grant with the scopes named in the request.
+That once applied only to incremental requests. In December 2026 a re-auth
+from the sign-in banner (base mail scopes only) silently dropped Chat, Drive
+and Meet. The chat pane was still running on its earlier "granted" answer, so
+every Chat call 403'd. `buildAuthorizationUri` sends it unconditionally;
+`gmail_reauth_keeps_scopes_test.dart` pins it.
+
 ## A Graph Account Can Live on a NightMail Server
 
 The add-account screens' *NightMail Server* button adds a `MicrosoftAccount`

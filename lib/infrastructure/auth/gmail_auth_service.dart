@@ -356,6 +356,40 @@ class GmailAuthService implements AuthService {
     return redirectUri;
   }
 
+  /// The authorization URL [signIn] opens. Visible so its parameters can be
+  /// pinned without driving a browser.
+  @visibleForTesting
+  Uri buildAuthorizationUri({
+    required String codeChallenge,
+    required String state,
+  }) =>
+      Uri.parse(_authEndpoint).replace(
+        queryParameters: {
+          'client_id': clientId,
+          'response_type': 'code',
+          'redirect_uri': _effectiveRedirectUri,
+          'scope': _requestedScopes.join(' '),
+          'code_challenge': codeChallenge,
+          'code_challenge_method': 'S256',
+          'state': state,
+          'access_type': 'offline',
+          'prompt': 'consent',
+          // Keep everything already granted rather than replacing it with just
+          // the scopes named here — on *every* sign-in. A flow run to add Drive
+          // would otherwise come back holding only Drive, and a plain re-auth
+          // (the sign-in banner) holding only mail: Chat, Drive and Meet were
+          // silently dropped while the chat pane still thought Chat was granted,
+          // and every Chat call 403'd (December 2026).
+          'include_granted_scopes': 'true',
+          // Pins the flow to the account we built the scope list for. Without it a
+          // re-auth can land on a different account in the browser's session — and
+          // if that one is a personal @gmail.com, the Workspace room scope it was
+          // never meant to see comes with it and Google answers `invalid_scope`.
+          if (accountEmail != null && accountEmail!.isNotEmpty)
+            'login_hint': accountEmail!,
+        },
+      );
+
   @override
   Future<AuthToken> signIn() async {
     final codeVerifier = _generateCodeVerifier();
@@ -364,30 +398,8 @@ class GmailAuthService implements AuthService {
     // only ever be checked against the state the flow it belongs to sent.
     final state = generateOAuthState();
 
-    final authUri = Uri.parse(_authEndpoint).replace(
-      queryParameters: {
-        'client_id': clientId,
-        'response_type': 'code',
-        'redirect_uri': _effectiveRedirectUri,
-        'scope': _requestedScopes.join(' '),
-        'code_challenge': codeChallenge,
-        'code_challenge_method': 'S256',
-        'state': state,
-        'access_type': 'offline',
-        'prompt': 'consent',
-        // Incremental consent: keep everything already granted rather than
-        // replacing it with just the scopes named here. Without it, a flow run
-        // to add Drive access would come back holding *only* Drive access and
-        // the account would lose its mail token's scopes.
-        if (extraScopes.isNotEmpty) 'include_granted_scopes': 'true',
-        // Pins the flow to the account we built the scope list for. Without it a
-        // re-auth can land on a different account in the browser's session — and
-        // if that one is a personal @gmail.com, the Workspace room scope it was
-        // never meant to see comes with it and Google answers `invalid_scope`.
-        if (accountEmail != null && accountEmail!.isNotEmpty)
-          'login_hint': accountEmail!,
-      },
-    );
+    final authUri =
+        buildAuthorizationUri(codeChallenge: codeChallenge, state: state);
 
     final String resultUrl;
     if (kIsWeb) {

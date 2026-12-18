@@ -253,6 +253,19 @@ refreshed again; a 401 on it, or a 401 with no refresh token to try, fires
 `onAuthFailure`, and `onAuthSuccess` waits for a retry that is not refused.
 Both outcomes are `debugPrint`ed as `[Auth] …` lines in `diagnostics.log`.
 
+## A Refresh Never Hands Back the Token It Was Asked to Replace
+
+`_performRefresh` (both services) reuses a stored token instead of spending
+the refresh token, so concurrent callers do not double-spend a rotated one. It
+reuses a token only when it is a *different* token from the one it was given.
+In December 2026 the Mac's timezone moved from Sydney to Brisbane. Every stored
+`expires_at` was a local time with no offset, so each read an hour past the
+provider's real expiry. Graph answered 401 "Invalid token lifetime", and the
+refresh returned the very token just refused, because the local clock still
+called it valid. Every retry 401'd and every account was flagged for sign-in.
+`AuthToken.toJson` now writes `expires_at` in UTC; legacy local strings still
+parse. See `refused_token_refresh_test.dart`.
+
 ## A Graph Account Can Live on a NightMail Server
 
 The add-account screens' *NightMail Server* button adds a `MicrosoftAccount`

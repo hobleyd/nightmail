@@ -33,7 +33,13 @@ class AuthToken extends Equatable {
 
   Map<String, dynamic> toJson() => {
         'access_token': accessToken,
-        'expires_at': expiresAt.toIso8601String(),
+        // UTC, with its `Z`. A local time carries no offset, so a token saved
+        // before the Mac's timezone changed parsed back shifted by the
+        // difference: Sydney to Brisbane (December 2026) left every account's
+        // token looking valid for an hour after Microsoft and Google had
+        // expired it. Older local strings still parse, and heal on the next
+        // refresh.
+        'expires_at': expiresAt.toUtc().toIso8601String(),
         'refresh_token': refreshToken,
         'token_type': tokenType,
         'scope': scope,

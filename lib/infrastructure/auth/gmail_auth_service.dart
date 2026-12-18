@@ -492,11 +492,16 @@ class GmailAuthService implements AuthService {
 
   Future<AuthToken> _performRefresh(AuthToken currentToken) async {
     // Another instance may have refreshed while this call was queued behind it.
-    // If storage now holds a token that is no longer about to expire, reuse it
-    // rather than spending our (now-stale) refresh token.
+    // If storage now holds a *different* token that is no longer about to
+    // expire, reuse it rather than spending our (now-stale) refresh token.
+    // Never the one we were asked to replace: the interceptor refreshes on a
+    // 401, and handing back the token the provider just refused — because the
+    // local clock still called it valid — made every retry 401 again and
+    // flagged the account for sign-in.
     final latest = await _tokenStorage.loadToken();
     if (latest != null &&
         latest.refreshToken != null &&
+        latest.accessToken != currentToken.accessToken &&
         !latest.isAboutToExpire) {
       return latest;
     }

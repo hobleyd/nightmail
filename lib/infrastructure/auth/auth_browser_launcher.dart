@@ -10,8 +10,13 @@ import '../../core/platform/platform.dart';
 /// That is the whole point of the loopback flow on macOS: the user is already
 /// signed into Google in Chrome, and a default browser of Safari or Firefox
 /// would put them in front of a fresh sign-in every time.
+///
+/// [preferChrome] false skips that and opens the default browser — Microsoft's
+/// flow, which has no reason to favour Chrome (see `MicrosoftAuthService`).
 class AuthBrowserLauncher {
-  const AuthBrowserLauncher();
+  const AuthBrowserLauncher({this.preferChrome = true});
+
+  final bool preferChrome;
 
   static const _channel =
       MethodChannel('au.com.sharpblue.nightmail/browser_launcher');
@@ -19,9 +24,10 @@ class AuthBrowserLauncher {
   static bool get _isMacOS => !kIsWeb && Platform.isMacOS;
 
   /// Opens [url] in Chrome, falling back to the system default browser when
-  /// Chrome is not installed or the native call is unavailable.
+  /// Chrome is not installed or the native call is unavailable — or straight
+  /// in the default browser when [preferChrome] is false.
   Future<void> open(Uri url) async {
-    if (_isMacOS) {
+    if (_isMacOS && preferChrome) {
       // Native LaunchServices rather than `open -a "Google Chrome"`: spawning
       // a process is denied by the App Sandbox that release builds run under,
       // so the shell route would work in debug and ship broken.

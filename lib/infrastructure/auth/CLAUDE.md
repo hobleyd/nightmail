@@ -46,10 +46,34 @@ first request regardless resolves the flow with a URL carrying no authorization
 code. A request carrying a `code` must also echo the `state` this flow minted,
 or it is answered 400 and the sign-in fails — see below.
 
-**Microsoft, Windows, Linux and Android are untouched.** Azure accepts the
-`nightmail://` custom scheme for public clients, so macOS Microsoft sign-in still
-goes through `ASWebAuthenticationSession`; Windows and Linux still use the
+**Windows, Linux and Android are untouched**; Windows and Linux still use the
 plugin's own loopback server and the default browser.
+
+## Microsoft Sign-In on macOS Is a Loopback in the Default Browser
+
+macOS Microsoft sign-in used to go through `ASWebAuthenticationSession` with the
+`nightmail://` scheme. Since macOS 14.4 that session is handed to the *default*
+browser whenever it claims support, and in December 2026 Firefox (162) took the
+hand-off and never rendered the page: Firefox came to the front empty and
+NightMail spun on the sign-in button until the plugin's timeout. Nothing in the
+app can pick the browser that session uses.
+
+So macOS Microsoft now runs `LoopbackAuthFlow` on **34571** — the port and
+`http://localhost:34571` redirect Windows/Linux already use, so the Azure app
+registration and the NightMail Server Keycloak client (`redirectUris` in
+`nightware/deploy/keycloak/nightware-realm.json`) both accept it with no change.
+It opens the **default** browser (`AuthBrowserLauncher(preferChrome: false)`):
+the Chrome preference is a Google-session argument and does not apply here.
+
+- **The redirect says `localhost`, the listener binds 127.0.0.1.** The
+  registrations carry `localhost`; the plugin's Windows server has always run
+  this pairing, and browsers fall back to IPv4 when `::1` refuses.
+- **34571 and Gmail's 34572 must stay distinct** — `LoopbackAuthFlow`'s
+  takeover is per port, so sharing one would make a Gmail sign-in cancel a
+  pending Microsoft one.
+- **A custom client ID (`showClientIdDialog`) must list `http://localhost`** as
+  a Mobile-and-desktop redirect, as it already had to for Windows.
+- iOS still uses `ASWebAuthenticationSession` with `nightmail://`.
 
 ## Both OAuth Flows Send a `state`, and Refuse a Redirect Without It
 

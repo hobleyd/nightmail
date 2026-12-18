@@ -9,7 +9,9 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import '../../core/error/exceptions.dart';
 import '../../domain/entities/graph_endpoints.dart';
 import 'auth_service.dart';
+import 'auth_browser_launcher.dart';
 import 'auth_token.dart';
+import 'loopback_auth_flow.dart';
 import 'oauth_state.dart';
 import 'sign_in_identity.dart';
 import 'token_refresh_coordinator.dart';
@@ -79,7 +81,8 @@ class MicrosoftAuthService implements AuthService {
   /// `sign_in_identity.dart`.
   final SignInVerifier? verifySignIn;
 
-  // On Windows, open the system browser with a localhost loopback redirect.
+  // On Windows, Linux and macOS, open the system browser with a localhost
+  // loopback redirect.
   // Microsoft Azure AD accepts any http://localhost:{port} for public-client
   // (Mobile and Desktop) app registrations without needing to pre-register the
   // specific port — RFC 8252 §7.3 / MSAL loopback support.
@@ -89,12 +92,25 @@ class MicrosoftAuthService implements AuthService {
   // scheme that ASWebAuthenticationSession / Custom Tabs intercept.
   static const _loopbackPort = 34571;
 
-  // Windows and Linux use the local server approach (same underlying plugin).
-  // macOS/iOS use ASWebAuthenticationSession; Android uses Custom Tabs.
-  // Both handle nightmail:// custom scheme intercepts natively, so they use
-  // the stored redirectUri instead.
-  static bool get _useLoopback =>
+  // Windows and Linux run the loopback through flutter_web_auth_2's own Dart
+  // server (`useWebview: false`).
+  static bool get _usePluginLoopback =>
       !kIsWeb && (Platform.isWindows || Platform.isLinux);
+
+  // macOS runs it through [LoopbackAuthFlow] in the default browser, not
+  // ASWebAuthenticationSession. Since macOS 14.4 that session is handed to the
+  // default browser whenever the browser claims to support it, and Firefox
+  // took the hand-off and never showed the page: Firefox came to the front,
+  // nothing loaded, and NightMail spun until the plugin's timeout (December
+  // 2026). A plain URL in the default browser plus our own listener does not
+  // depend on any browser implementing that API.
+  static bool get _useOwnLoopback => !kIsWeb && Platform.isMacOS;
+
+  // iOS uses ASWebAuthenticationSession; Android uses Custom Tabs. Both
+  // handle the nightmail:// custom scheme intercept natively, so they use the
+  // stored redirectUri instead. Must agree with the branch taken in [signIn]:
+  // a redirect_uri pointing where nothing is listening hangs until timeout.
+  static bool get _useLoopback => _usePluginLoopback || _useOwnLoopback;
 
   String get _effectiveRedirectUri {
     if (kIsWeb) {
@@ -424,16 +440,27 @@ class MicrosoftAuthService implements AuthService {
     final String resultUrl;
     if (kIsWeb) {
       resultUrl = await authenticateWeb(authUri.toString());
+    } else if (_useOwnLoopback) {
+      // The redirect says `localhost` (what the app registration carries) and
+      // the listener binds 127.0.0.1 — the same pairing the plugin's server
+      // has run on Windows. Browsers fall back to IPv4 when ::1 refuses.
+      resultUrl = await const LoopbackAuthFlow(
+        launcher: AuthBrowserLauncher(preferChrome: false),
+      ).authenticate(
+        authorizationUrl: authUri,
+        port: _loopbackPort,
+        expectedState: state,
+      );
     } else {
       // Windows/Linux: open the system browser + local server instead of
       // WebView2/WebKitGTK, which don't reliably fire NavigationStarting for
       // custom URI scheme redirects.
       // macOS/iOS/Android: ASWebAuthenticationSession / Custom Tabs handle
       // the nightmail:// intercept natively so WebView is not needed.
-      final String callbackScheme = _useLoopback
+      final String callbackScheme = _usePluginLoopback
           ? 'http://localhost:$_loopbackPort'
           : 'nightmail';
-      final FlutterWebAuth2Options authOptions = _useLoopback
+      final FlutterWebAuth2Options authOptions = _usePluginLoopback
           ? const FlutterWebAuth2Options(useWebview: false)
           : const FlutterWebAuth2Options(preferEphemeral: true);
 

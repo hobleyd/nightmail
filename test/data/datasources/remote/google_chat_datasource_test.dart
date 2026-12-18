@@ -710,6 +710,9 @@ void main() {
         'see <a href="https://x.example/a">https://x.example/a</a>');
     expect(GoogleChatDatasource.chatTextToHtml('snake_case_name'),
         'snake_case_name');
+    // Bold italic nests either way round, as the composer's combos write it.
+    expect(GoogleChatDatasource.chatTextToHtml('_*x*_ *_y_*'),
+        '<i><b>x</b></i> <b><i>y</i></b>');
   });
 
   group('sending a picture', () {

@@ -889,6 +889,79 @@ void main() {
     });
   });
 
+  group('formatting', () {
+    final desktops = TargetPlatformVariant(
+        {TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux});
+
+    // Cmd on macOS, Ctrl on Windows and Linux.
+    Future<void> combo(WidgetTester tester, LogicalKeyboardKey key,
+        {bool shift = false}) async {
+      final modifier = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(modifier);
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(modifier);
+      await tester.pump();
+    }
+
+    testWidgets('B, I and Shift+X mark the selection; Enter sends the markup',
+        (tester) async {
+      final repo = _Repo(const []);
+      final cubit = ChatConversationCubit(repository: repo);
+      await cubit.open('a',
+          const ChatConversation(id: 'c', kind: ChatKind.group, title: 'G'));
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: cubit,
+            child: const ChatConversationView(),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'say hello now');
+      final controller =
+          tester.widget<TextField>(find.byType(TextField)).controller!;
+      controller.selection =
+          const TextSelection(baseOffset: 4, extentOffset: 9);
+      await tester.pump();
+
+      await combo(tester, LogicalKeyboardKey.keyB);
+      expect(controller.text, 'say *hello* now');
+      await combo(tester, LogicalKeyboardKey.keyI);
+      expect(controller.text, 'say *_hello_* now');
+      // Each combo again takes its own style off, the other's markers
+      // between the selection and its own notwithstanding.
+      await combo(tester, LogicalKeyboardKey.keyB);
+      expect(controller.text, 'say _hello_ now');
+      await combo(tester, LogicalKeyboardKey.keyB);
+      expect(controller.text, 'say _*hello*_ now');
+      await combo(tester, LogicalKeyboardKey.keyI);
+      expect(controller.text, 'say *hello* now');
+      controller.selection =
+          const TextSelection(baseOffset: 12, extentOffset: 15);
+      await combo(tester, LogicalKeyboardKey.keyX, shift: true);
+      expect(controller.text, 'say *hello* ~now~');
+
+      // The box draws it bold, the markers dimmed; the text is untouched.
+      final span = controller.buildTextSpan(
+          context: tester.element(find.byType(TextField)),
+          withComposing: false);
+      final bold = span.children!
+          .cast<TextSpan>()
+          .firstWhere((s) => s.text == 'hello');
+      expect(bold.style!.fontWeight, FontWeight.w700);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(repo.sent.single.$1, 'say *hello* ~now~');
+      await cubit.close();
+    }, variant: desktops);
+  });
+
   group('pasting a picture', () {
     const channel = MethodChannel('au.com.sharpblue.nightmail/clipboard');
     // A 1×1 PNG.

@@ -37,4 +37,9 @@ void main() {
             '@Ann', const [ChatMember(displayName: 'Ann')])),
         ['@Ann']);
   });
+
+  test('a formatting marker may go round one', () {
+    expect(shape(splitMentions('*@Ann* _@Ann_ ~@Ann~', [ann])),
+        ['*', 'a', '* _', 'a', '_ ~', 'a', '~']);
+  });
 }

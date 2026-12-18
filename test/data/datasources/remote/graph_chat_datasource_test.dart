@@ -926,6 +926,27 @@ void main() {
       ]);
     });
 
+    test('a formatted edit goes as html, and reads back as typed', () async {
+      routes['/chats/19:c/messages/m1'] = (o) {
+        expect(o.data, {
+          'body': {'contentType': 'html', 'content': '<p><b>now</b> a &lt; b</p>'},
+        });
+        return <String, Object?>{};
+      };
+      final edited = await datasource().edit(
+          const ChatConversation(
+              id: '19:c', kind: ChatKind.oneOnOne, title: 'Ann'),
+          mine('m1'),
+          '*now* a < b');
+      expect(edited.bodyHtml, '<p><b>now</b> a &lt; b</p>');
+      expect(edited.editableText, '*now* a < b');
+      expect(
+          GraphChatDatasource.editableTextOf({
+            'body': {'contentType': 'html', 'content': edited.bodyHtml},
+          }),
+          '*now* a < b');
+    });
+
     test('a delete is a softDelete: a chat\'s under /me, a channel\'s under '
         'its team', () async {
       for (final path in [
@@ -983,7 +1004,13 @@ void main() {
               'https://x.test/a</a></p>')),
           'hi 😄 see https://x.test/a');
       expect(of(html('<p><a href="https://x.test">the doc</a></p>')), isNull);
-      expect(of(html('<p><b>bold</b></p>')), isNull);
+      // Bold and the like come back as the markers that type them — but
+      // only where those markers would read back the same.
+      expect(of(html('<p><b>bold</b> and <em>it</em></p>')), '*bold* and _it_');
+      expect(of(html('<p><i><strong>both</strong></i> <code>a_b</code></p>')),
+          '_*both*_ `a_b`');
+      expect(of(html('<p>foo<b>bar</b></p>')), isNull);
+      expect(of(html('<p><u>under</u></p>')), isNull);
       expect(of({...html('<p>hi <at id="0">Ann</at></p>'), 'mentions': [{}]}),
           isNull);
       expect(
@@ -1118,6 +1145,32 @@ void main() {
             'userIdentityType': 'aadUser',
           },
         },
+      });
+    });
+
+    test('formatting goes as tags in an html body, round a tag too',
+        () async {
+      routes['/chats/c/messages'] = (_) => {
+            'id': '9',
+            'createdDateTime': '2026-11-23T01:00:00Z',
+            'body': {'contentType': 'html', 'content': 'x'},
+          };
+      await datasource().send(
+          chat, '*@Bob & Co* _see_ ~old~ `a<b` https://x.test/a_b_c',
+          mentions: [bob]);
+      final body = requests.single.data as Map;
+      expect(body['body'], {
+        'contentType': 'html',
+        'content': '<p><b><at id="0">Bob &amp; Co</at></b> <i>see</i> '
+            '<s>old</s> <code>a&lt;b</code> '
+            '<a href="https://x.test/a_b_c">https://x.test/a_b_c</a></p>',
+      });
+      expect((body['mentions'] as List).single['id'], 0);
+
+      requests.clear();
+      await datasource().send(chat, 'just *this*');
+      expect(requests.single.data, {
+        'body': {'contentType': 'html', 'content': '<p>just <b>this</b></p>'},
       });
     });
 

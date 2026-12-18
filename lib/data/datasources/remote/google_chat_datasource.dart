@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
+import '../../../core/utils/chat_markup.dart';
 import '../../../core/error/exceptions.dart';
 import '../../../domain/entities/chat.dart';
 import '../../../domain/entities/chat_video.dart';
@@ -1179,23 +1180,7 @@ class GoogleChatDatasource implements ChatRemoteDatasource {
   /// Google Chat's plain `text` as the HTML the chat renderer reads: escaped,
   /// line breaks kept, and Chat's own markup — `*bold*`, `_italic_`,
   /// `~strike~`, `` `code` `` — and bare links styled.
-  static String chatTextToHtml(String text) {
-    var html = text
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;');
-    html = html.replaceAllMapped(
-        RegExp(r'`([^`\n]+)`'), (m) => '<code>${m[1]}</code>');
-    html = html.replaceAllMapped(RegExp(r'(?<![\w*])\*([^*\n]+)\*(?![\w*])'),
-        (m) => '<b>${m[1]}</b>');
-    html = html.replaceAllMapped(
-        RegExp(r'(?<![\w_])_([^_\n]+)_(?![\w_])'), (m) => '<i>${m[1]}</i>');
-    html = html.replaceAllMapped(
-        RegExp(r'(?<![\w~])~([^~\n]+)~(?![\w~])'), (m) => '<s>${m[1]}</s>');
-    html = html.replaceAllMapped(RegExp(r'https?://[^\s<]+'),
-        (m) => '<a href="${m[0]}">${m[0]}</a>');
-    return html.replaceAll('\n', '<br>');
-  }
+  static String chatTextToHtml(String text) => chatMarkupToHtml(text);
 
   Future<String?> _ownUserId(String anySpace) async {
     final cached = _ownIds[ownEmail.toLowerCase()];

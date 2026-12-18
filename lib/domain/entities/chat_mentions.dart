@@ -58,6 +58,10 @@ List<ChatTextPart> splitMentions(String text, List<ChatMember> mentions) {
   return parts;
 }
 
-bool _isSpace(String c) => c.trim().isEmpty || c == '(';
+/// What may come before a tag's `@`: a space, `(`, or a formatting marker
+/// the composer's Cmd+B and the like put round it (`*@Ann*`).
+bool _isSpace(String c) =>
+    c.trim().isEmpty || c == '(' || c == '*' || c == '_' || c == '~';
 
-bool _isWordChar(String c) => RegExp(r'[\p{L}\p{N}_]', unicode: true).hasMatch(c);
+/// What a tag's name may not run on into. Not `_`, which closes italics.
+bool _isWordChar(String c) => RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(c);

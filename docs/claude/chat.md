@@ -559,6 +559,46 @@ pane, or closing and reopening a thread — puts it back, with its `@` picks.
   pane shows a thread, so the rebuilt box takes the edit up again
   (`initState` → `_onEditing`) with the draft behind it.
 
+## Formatting in the composer
+
+Cmd+B, Cmd+I, Cmd+Shift+X (strike) and Cmd+Shift+C (code) — Ctrl on Windows
+and Linux, the combos Slack and Teams use — put `*…*`, `_…_`, `~…~` or
+`` `…` `` round the selection (`toggleChatMarkup`,
+`core/utils/chat_markup.dart`; bound in `_Composer`'s `CallbackShortcuts` by
+`chatMarkupShortcuts`).
+
+- **The text is the markup.** The box stays a plain `TextField`, so drafts,
+  `@` picks, edits and Up-to-edit are untouched; `ChatMarkupController`
+  draws the runs styled with their markers dimmed (not while an IME is
+  composing). It is the markup Slack's mrkdwn and Google Chat read
+  natively, so those two send the text as before.
+- **Teams gets html.** `GraphChatDatasource.mentionBody` makes the body
+  `contentType: html` when the text has a tag *or* any markup or bare link
+  (`hasChatMarkup`), via `chatMarkupToHtml`: escaped, `<b>`/`<i>`/`<s>`/
+  `<code>`, links linked, `\n` as `<br>`. A tag stands in as a private-use
+  placeholder meanwhile, so `*@Ann*` bolds the tag (`splitMentions` lets a
+  marker come before `@`; `_` no longer counts as a name running on). A
+  picture's caption and an edit go the same way. Nightware turns those tags
+  into Talk Markdown (`TalkHtml.ToMarkdown`). Before this, Teams got
+  `contentType: text` and showed markers literally.
+- **One strict parser** (`chatMarkupSpans`) decides runs for the box, the
+  Teams html and Google's rendering (`chatTextToHtml`): a run opens at a
+  word's start and closes at a word's end with no space just inside either
+  marker, so `snake_case`, `2*3*4` and `*.dart and *.md` stay text — they
+  now go to Teams as typed. Another style's marker is not a word, so
+  `_*x*_` and `*_x_*` both nest. Nothing is formatted inside code or a
+  link; a run crossing another is text. Slack's received-mrkdwn renderer
+  (`_format`) is separate and looser (a run may close mid-word, as Slack's
+  does).
+- **The toggle:** the selection is trimmed of spaces and each line wrapped on
+  its own (no provider formats across a line break); the result selects
+  what was wrapped, so the same combo unwraps — also from just inside other
+  styles' markers (`*_x_*`, `x` selected, Cmd+B → `_x_`) — and another
+  nests. A caret gets an empty pair with the caret inside; inside an empty
+  pair it takes it away.
+- **No underline.** Neither Slack mrkdwn nor Google Chat's text has one, so
+  Cmd+U is not bound; a Teams message underlined in Teams has no pencil.
+
 ## Editing your own messages
 
 The pencil on your own message (on hover with a mouse, always on a touch
@@ -581,9 +621,13 @@ anything else in the conversation's (`ChatConversationState.editingInThread`).
     markup), a file, an attachment or a layout block. A bare link Slack
     linked itself is kept as typed; `&lt;`/`&gt;`/`&amp;` are undone.
   - Graph (`editableTextOf`): a mention, any attachment (file, quoted reply,
-    card), or HTML beyond `<p>`/`<div>`/`<br>`, `<emoji alt>` and a link whose
-    label is its own address — the wrapping Teams gives typed text. Saved as
-    `contentType: text`.
+    card), or HTML beyond `<p>`/`<div>`/`<br>`, `<emoji alt>`, a link whose
+    label is its own address — the wrapping Teams gives typed text — and
+    `<b>`/`<strong>`, `<i>`/`<em>`, `<s>`/`<strike>`/`<del>`, `<code>`, which
+    come back as the composer's markers, but only when the markers read back
+    the same runs (`foo<b>bar</b>` → `foo*bar*` is not bold: no pencil).
+    Saved as `contentType: text`, or html when it has markup (see
+    Formatting).
   - Google (`editableTextOf`): any `annotations` (a read mention is plain
     `@Name` in `text` with a `USER_MENTION` annotation over it; Drive chips
     and custom emoji are annotations too), a card, or `<users/…>`/
@@ -949,8 +993,9 @@ success nor failure goes to the open conversation's banner.
   read the source; not checked. So a forward is a new message: the note, a blank line,
   "Forwarded from {sender}, {date}:" and the words; then each picture and
   file re-sent as a message of its own, as a drop sends them.
-- **Plain text, the same everywhere.** Graph sends text as typed, so a
-  quote marker or `*bold*` would show literally in Teams.
+- **Plain text, the same everywhere.** Formatting is lost: the body is
+  turned into words, and a `*bold*` left in them is formatted on every
+  provider, Teams included (Formatting).
   `ChatForwardPlan.of` turns the body into words: Teams' `<emoji alt>` and
   Slack's `<img data-emoji>` keep their character/`:name:`, a link whose
   label is not its address becomes "label (address)" (Slack labels a bare

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../../core/utils/chat_markup.dart';
 import '../../../core/error/exceptions.dart';
 import '../../../core/utils/latest_reply.dart' show htmlToPlainText;
 import '../../../domain/entities/chat.dart';
@@ -384,25 +385,32 @@ class GraphChatDatasource implements ChatRemoteDatasource {
     return _parseMessage(data);
   }
 
-  /// [text] as an html body with each of [mentions] still in it as an
-  /// `<at id="n">` and its `mentions` entry — or null when none is, so an
-  /// ordinary message goes as the plain text it always did. Every occurrence
-  /// takes an id of its own: Graph pairs them one to one, and nightware
-  /// refuses an id used twice.
+  /// [text] as an html body — each of [mentions] still in it as an
+  /// `<at id="n">` with its `mentions` entry, and the composer's `*bold*`,
+  /// `_italic_`, `~strike~` and `` `code` `` as tags (`chatMarkupToHtml`) —
+  /// or null when it has neither, so an ordinary message goes as the plain
+  /// text it always did. Every occurrence of a tag takes an id of its own:
+  /// Graph pairs them one to one, and nightware refuses an id used twice.
+  /// A tag stands in the text as a private-use placeholder while the markup
+  /// is read, so a run can go round it (`*@Ann*`).
   @visibleForTesting
   static Map<String, dynamic>? mentionBody(
       String text, List<ChatMember> mentions) {
     final parts = splitMentions(text, mentions);
-    if (!parts.any((p) => p is ChatMentionRun)) return null;
-    final html = StringBuffer();
+    final tagged = parts.any((p) => p is ChatMentionRun);
+    if (!tagged && !hasChatMarkup(text)) return null;
+    final marked = StringBuffer();
+    final tags = <String, String>{};
     final entries = <Map<String, dynamic>>[];
     for (final part in parts) {
       switch (part) {
         case ChatTextRun(:final text):
-          html.write(_escape(text));
+          marked.write(text);
         case ChatMentionRun(:final member):
           final name = member.displayName.trim();
-          html.write('<at id="${entries.length}">${_escape(name)}</at>');
+          final key = '\u{E000}${entries.length}\u{E001}';
+          marked.write(key);
+          tags[key] = '<at id="${entries.length}">${_escape(name)}</at>';
           entries.add({
             'id': entries.length,
             'mentionText': name,
@@ -416,9 +424,10 @@ class GraphChatDatasource implements ChatRemoteDatasource {
           });
       }
     }
+    final html = chatMarkupToHtml(marked.toString(), placeholders: tags);
     return {
       'body': {'contentType': 'html', 'content': '<p>$html</p>'},
-      'mentions': entries,
+      if (tagged) 'mentions': entries,
     };
   }
 
@@ -475,7 +484,7 @@ class GraphChatDatasource implements ChatRemoteDatasource {
             ? ''
             : '<p>${_escape(text)}</p>';
     return {
-      if (tagged != null) 'mentions': tagged['mentions'],
+      'mentions': ?tagged?['mentions'],
       'body': {
         'contentType': 'html',
         'content': '$caption<p><img src="../hostedContents/1/\$value"'
@@ -521,12 +530,18 @@ class GraphChatDatasource implements ChatRemoteDatasource {
     ChatMessage message,
     String text,
   ) async {
-    // 204, no body: the edit is what was sent.
+    // 204, no body: the edit is what was sent. Formatting goes as html
+    // (a mention never reaches an edit: such a message has no pencil).
+    final formatted = hasChatMarkup(text)
+        ? (mentionBody(text, const [])!['body'] as Map)['content'] as String
+        : null;
     await _patch(_messagePath(conversation, message), {
-      'body': {'contentType': 'text', 'content': text},
+      'body': formatted != null
+          ? {'contentType': 'html', 'content': formatted}
+          : {'contentType': 'text', 'content': text},
     });
     return message.withEdit(
-      bodyHtml: _escape(text),
+      bodyHtml: formatted ?? _escape(text),
       editableText: text,
       editedAt: DateTime.now(),
     );
@@ -1084,6 +1099,15 @@ class GraphChatDatasource implements ChatRemoteDatasource {
             RegExp(r'<emoji\s[^>]*alt="([^"]*)"[^>]*>(</emoji>)?',
                 caseSensitive: ci),
             (m) => m[1]!);
+    // Bold, italic, strike and code — NightMail's own and Teams' — as the
+    // markers that type them, checked below to read back the same.
+    var marks = 0;
+    s = s.replaceAllMapped(
+        RegExp(r'<(/?)(b|strong|i|em|s|strike|del|code)>', caseSensitive: ci),
+        (m) {
+      marks++;
+      return chatMarkupTags[m[2]!.toLowerCase()]!.marker;
+    });
     var lossy = false;
     s = s.replaceAllMapped(
         RegExp(r'<a\s[^>]*href="([^"]*)"[^>]*>([^<]*)</a>', caseSensitive: ci),
@@ -1094,6 +1118,8 @@ class GraphChatDatasource implements ChatRemoteDatasource {
     });
     if (lossy || s.contains('<')) return null;
     final text = _decode(s).trim();
+    // `foo<b>bar</b>` would come back `foo*bar*`, which is not bold.
+    if (marks > 0 && chatMarkupSpans(text).length * 2 != marks) return null;
     return text.isEmpty ? null : text;
   }
 

@@ -23,6 +23,7 @@ import 'chat_call_menu.dart';
 import 'chat_conversation_row.dart';
 import 'chat_file_row.dart';
 import 'chat_forward_dialog.dart';
+import 'chat_markup_controller.dart';
 import 'chat_message_body.dart';
 import 'chat_person_style.dart';
 
@@ -1193,7 +1194,7 @@ class _Composer extends StatefulWidget {
 }
 
 class _ComposerState extends State<_Composer> {
-  final _controller = TextEditingController();
+  final _controller = ChatMarkupController();
   final _focus = FocusNode();
   late final ChatConversationCubit _cubit;
 
@@ -1693,8 +1694,10 @@ class _ComposerState extends State<_Composer> {
         children: [
           Expanded(
             // Enter sends; Shift+Enter is a new line. Esc leaves an edit.
+            // Cmd/Ctrl+B, I, Shift+X, Shift+C format the selection.
             child: CallbackShortcuts(
               bindings: {
+                ...chatMarkupShortcuts(_controller),
                 const SingleActivator(LogicalKeyboardKey.enter): _send,
                 const SingleActivator(LogicalKeyboardKey.numpadEnter): _send,
                 if (editing)

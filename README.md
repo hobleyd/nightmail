@@ -211,6 +211,7 @@ Settings → Accounts.
 - Rename Slack group DMs as well as channels
 - Reply in a thread from Slack direct messages and group DMs, as in channels
 - Type `@` in a chat message to tag someone in the conversation on Teams, NightMail Server, Google Chat and Slack
+- Format chat messages with Cmd/Ctrl+B (bold), I (italic), Shift+X (strikethrough) and Shift+C (code), shown as you type and sent formatted on Teams, NightMail Server, Google Chat and Slack
 - Find any chat or channel by name from the field under the Chat pane's unread list
 - Opening a channel from the unread list because of a thread reply opens that thread, with the new reply on screen
 - Click someone's avatar in a chat to call them: a Teams voice or video call on Microsoft 365, a Talk call that rings them on NightMail Server, a Slack huddle, or a Google Meet whose link is sent to them on Google Chat

@@ -254,7 +254,7 @@ void main() {
 
     // Saves used to write the room's opaque address into the location when the
     // room directory had not been read in that window — so meetings on the
-    // server still read "htw.com.au_3336…@resource.calendar.google.com, …".
+    // server still read "acme.com.au_3336…@resource.calendar.google.com, …".
     Future<String?> locationOf(
       String location,
       List<Map<String, dynamic>> rawAttendees,

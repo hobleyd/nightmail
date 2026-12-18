@@ -48,7 +48,8 @@ itself still passes `sqlite3SafetyCheckSickOrOk`. So the close was running
 against a *mapping of libsqlite3 whose `sqlite3_initialize()` never ran*: the
 crash log has `sqlite3.framework` mapped **twice**, two base addresses, one
 UUID. Open through the initialised mapping, close through the other, and the
-first mutex call dies. Same family as the sub-window FFI rule above — a native
+first mutex call dies. Same family as the sub-window FFI rule in
+[`lib/core/platform/CLAUDE.md`](../../core/platform/CLAUDE.md) — a native
 resource outliving the isolate/mapping that set it up.
 
 Both ways in had to be closed, which is why the fix is at *open* time:

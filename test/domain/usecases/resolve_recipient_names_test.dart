@@ -19,27 +19,27 @@ void main() {
   const useCase = ResolveRecipientNames();
 
   const directory = [
-    ContactSuggestion(address: 'andrew.munro@htw.com.au', name: 'Andrew Munro'),
+    ContactSuggestion(address: 'alice.moreton@acme.com.au', name: 'Alice Moreton'),
     ContactSuggestion(
-      address: 'matthew.garrick@htw.com.au',
-      name: 'Matthew Garrick',
+      address: 'matthew.brennan@acme.com.au',
+      name: 'Matthew Brennan',
     ),
     ContactSuggestion(
-      address: 'samuel.grandidge@htw.com.au',
-      name: 'Samuel Grandidge',
+      address: 'samuel.whitlock@acme.com.au',
+      name: 'Samuel Whitlock',
     ),
     ContactSuggestion(
-      address: 'michael.ohs@htw.com.au',
-      name: "Michael O’Hara-Sanderson",
+      address: 'michael.odf@acme.com.au',
+      name: "Michael O’Donnell-Fraser",
     ),
-    ContactSuggestion(address: 'pam.kingston@htw.com.au', name: 'Pam Kingston'),
-    ContactSuggestion(address: 'pam.king@htw.com.au', name: 'Pam King'),
+    ContactSuggestion(address: 'jo.kingsley@acme.com.au', name: 'Jo Kingsley'),
+    ContactSuggestion(address: 'jo.king@acme.com.au', name: 'Jo King'),
     ContactSuggestion(
-      address: 'gerard.s@htw.com.au',
-      name: 'Santamaria, Gerard',
+      address: 'gerard.c@acme.com.au',
+      name: 'Castellano, Gerard',
     ),
-    ContactSuggestion(address: 'matt.slack@example.com', name: 'Matt Slack'),
-    ContactSuggestion(address: 'noname@htw.com.au'),
+    ContactSuggestion(address: 'matt.fisher@example.com', name: 'Matt Fisher'),
+    ContactSuggestion(address: 'noname@acme.com.au'),
   ];
 
   group('ResolveRecipientNames.splitLines', () {
@@ -58,39 +58,39 @@ void main() {
         useCase(lines: lines, search: _searchOver(directory));
 
     test('an exact name becomes the directory entry, in input order', () async {
-      final r = await resolve(['Andrew Munro', 'Matt Slack']);
+      final r = await resolve(['Alice Moreton', 'Matt Fisher']);
       expect(r.map((x) => x.recipient), [
-        'Andrew Munro <andrew.munro@htw.com.au>',
-        'Matt Slack <matt.slack@example.com>',
+        'Alice Moreton <alice.moreton@acme.com.au>',
+        'Matt Fisher <matt.fisher@example.com>',
       ]);
       expect(r.every((x) => !x.isUnresolved), isTrue);
     });
 
     test('ignores case, quotes and word order', () async {
       final r = await resolve([
-        'andrew MUNRO',
-        "Michael O'Hara-Sanderson",
-        'Gerard santamaria',
+        'alice MORETON',
+        "Michael O'Donnell-Fraser",
+        'Gerard castellano',
       ]);
       expect(r.map((x) => x.match?.address), [
-        'andrew.munro@htw.com.au',
-        'michael.ohs@htw.com.au',
-        'gerard.s@htw.com.au',
+        'alice.moreton@acme.com.au',
+        'michael.odf@acme.com.au',
+        'gerard.c@acme.com.au',
       ]);
     });
 
     test('a shortened first name is found via the surname search', () async {
-      final r = await resolve(['Matt Garrick', 'Sam Grandidge']);
+      final r = await resolve(['Matt Brennan', 'Sam Whitlock']);
       expect(r.map((x) => x.match?.address), [
-        'matthew.garrick@htw.com.au',
-        'samuel.grandidge@htw.com.au',
+        'matthew.brennan@acme.com.au',
+        'samuel.whitlock@acme.com.au',
       ]);
     });
 
     test('an exact name beats a longer name it merely prefixes', () async {
-      // The search returns Kingston first; exact wins regardless.
-      final r = await resolve(['Pam King']);
-      expect(r.single.match?.address, 'pam.king@htw.com.au');
+      // The search returns Kingsley first; exact wins regardless.
+      final r = await resolve(['Jo King']);
+      expect(r.single.match?.address, 'jo.king@acme.com.au');
     });
 
     test('a line with an address is passed through untouched', () async {
@@ -112,7 +112,7 @@ void main() {
     });
 
     test('a shared surname alone is not a match', () async {
-      // The surname search for "King" returns both Pams; neither begins with
+      // The surname search for "King" returns both Jos; neither begins with
       // "Peter", so nothing is taken rather than the wrong person.
       final r = await resolve(['Peter King']);
       expect(r.single.isUnresolved, isTrue);

@@ -485,12 +485,12 @@ void main() {
         ..filterByQuery = true
         ..results = const [
           ContactSuggestion(
-            address: 'andrew.munro@example.com',
-            name: 'Andrew Munro',
+            address: 'alice.moreton@example.com',
+            name: 'Alice Moreton',
           ),
           ContactSuggestion(
-            address: 'matthew.garrick@example.com',
-            name: 'Matthew Garrick',
+            address: 'matthew.brennan@example.com',
+            name: 'Matthew Brennan',
           ),
         ];
       sl.registerLazySingleton<SystemContactsRepository>(() => contacts);
@@ -538,11 +538,11 @@ void main() {
         _wrap(recipients: const [], onChanged: (r) => committed = r),
       );
 
-      await paste(tester, 'Andrew Munro\nMatt Garrick\nNobody Here\n');
+      await paste(tester, 'Alice Moreton\nMatt Brennan\nNobody Here\n');
 
       expect(committed, [
-        'Andrew Munro <andrew.munro@example.com>',
-        'Matthew Garrick <matthew.garrick@example.com>',
+        'Alice Moreton <alice.moreton@example.com>',
+        'Matthew Brennan <matthew.brennan@example.com>',
         'Nobody Here',
       ]);
       expect(find.byType(TextField), findsOneWidget);
@@ -566,11 +566,11 @@ void main() {
       );
       await tester.enterText(find.byType(TextField), 'first@example.com');
 
-      await paste(tester, 'Andrew Munro\nmatt@example.com');
+      await paste(tester, 'Alice Moreton\nmatt@example.com');
 
       expect(committed, [
         'first@example.com',
-        'Andrew Munro <andrew.munro@example.com>',
+        'Alice Moreton <alice.moreton@example.com>',
         'matt@example.com',
       ]);
     });
@@ -618,7 +618,7 @@ void main() {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           SystemChannels.platform,
           (call) async => switch (call.method) {
-            'Clipboard.getData' => {'text': 'Andrew Munro\nmatt@example.com'},
+            'Clipboard.getData' => {'text': 'Alice Moreton\nmatt@example.com'},
             'Clipboard.hasStrings' => {'value': true},
             _ => null,
           },
@@ -639,7 +639,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(committed, [
-          'Andrew Munro <andrew.munro@example.com>',
+          'Alice Moreton <alice.moreton@example.com>',
           'matt@example.com',
         ]);
       },

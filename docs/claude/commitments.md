@@ -60,7 +60,7 @@ Sent + Inbox cache ─► DetectCommitments ─► System One model (Triage rout
   `[Commitments] jev-1.13.0 in 1a1090ff97…: needs_action=0.15 commits=0.25
   bulk=0.02 due=none urgency=1.24 effort=1.40 → none`. The pane's status
   line names the model too. **Read these before touching the questions or
-  the threshold.** The October 2026 "Jesse's request wasn't picked up" report
+  the threshold.** The October 2026 "a colleague's request wasn't picked up" report
   was the local `laya-mlx` 322M checkpoint: replaying the exact questions
   through the bridge gave `needs_action` 0.12–0.24 for unmistakable requests
   ("could you approve it in Xero today?") and `commits` 0.74 for a message

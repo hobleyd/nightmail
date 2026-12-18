@@ -52,26 +52,26 @@ void main() {
     test('primary address first, then the send-as aliases, no duplicates',
         () async {
       final dio = stub({
-        profile: {'emailAddress': 'me@htw.com.au', 'messagesTotal': 1},
+        profile: {'emailAddress': 'me@acme.com.au', 'messagesTotal': 1},
         sendAs: {
           'sendAs': [
-            {'sendEmail': 'me@htw.com.au', 'isPrimary': true},
-            {'sendEmail': 'alias@htw.com.au'},
-            {'sendEmail': 'ME@htw.com.au'},
+            {'sendEmail': 'me@acme.com.au', 'isPrimary': true},
+            {'sendEmail': 'alias@acme.com.au'},
+            {'sendEmail': 'ME@acme.com.au'},
           ],
         },
       });
 
       expect(
         await GmailMailboxLookup(http: dio).addressesFor(token),
-        ['me@htw.com.au', 'alias@htw.com.au'],
+        ['me@acme.com.au', 'alias@acme.com.au'],
       );
     });
 
     test('sends the token under test as the bearer', () async {
       final seen = <RequestOptions>[];
       final dio = stub({
-        profile: {'emailAddress': 'me@htw.com.au'},
+        profile: {'emailAddress': 'me@acme.com.au'},
       }, seen: seen);
 
       await GmailMailboxLookup(http: dio).addressesFor(token);
@@ -87,7 +87,7 @@ void main() {
       final dio = stub({
         sendAs: {
           'sendAs': [
-            {'sendEmail': 'alias@htw.com.au'},
+            {'sendEmail': 'alias@acme.com.au'},
           ],
         },
       }, failing: {profile});
@@ -97,12 +97,12 @@ void main() {
 
     test('a failed sendAs lookup still answers with the primary', () async {
       final dio = stub({
-        profile: {'emailAddress': 'me@htw.com.au'},
+        profile: {'emailAddress': 'me@acme.com.au'},
       }, failing: {sendAs});
 
       expect(
         await GmailMailboxLookup(http: dio).addressesFor(token),
-        ['me@htw.com.au'],
+        ['me@acme.com.au'],
       );
     });
 
@@ -110,18 +110,18 @@ void main() {
         'requests — no bearer of its own', () async {
       final seen = <RequestOptions>[];
       final dio = stub({
-        profile: {'emailAddress': 'me@htw.com.au'},
+        profile: {'emailAddress': 'me@acme.com.au'},
         sendAs: {
           'sendAs': [
-            {'sendEmail': 'me@htw.com.au', 'isPrimary': true},
-            {'sendEmail': 'alias@htw.com.au'},
+            {'sendEmail': 'me@acme.com.au', 'isPrimary': true},
+            {'sendEmail': 'alias@acme.com.au'},
           ],
         },
       }, seen: seen);
 
       expect(
         await GmailMailboxLookup().addressesWith(dio),
-        ['me@htw.com.au', 'alias@htw.com.au'],
+        ['me@acme.com.au', 'alias@acme.com.au'],
       );
       expect(seen, hasLength(2));
       for (final request in seen) {

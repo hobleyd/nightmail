@@ -403,7 +403,7 @@ messages from other folders — the copies in Sent and the already-filed replies
 both providers expand a thread with — and this is how a reader tells those apart
 from the mail that is really here.
 
-Five things here are load-bearing:
+These are load-bearing:
 
 - **A message that is in the folder on screen gets no label at all**
   (`Email.isInFolder`). The pane already names that folder above the list, so
@@ -538,7 +538,7 @@ own ordering and cap are in
 
 On a phone, tapping a task's linked email pushes a `thread` route (the list
 narrowed by `EmailListThreadFocusRequested`) over Tasks, so Back returns to
-the tasks rather than the inbox. Three things keep it honest:
+the tasks rather than the inbox. These keep it honest:
 
 - **Every list route shares the one `EmailListBloc`.** The inbox route under
   Tasks is narrowed too, so popping the thread route dispatches

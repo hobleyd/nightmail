@@ -50,7 +50,7 @@ Spending the minute's 6,000 gets every subsequent request refused with a
 **403** — reason `rateLimitExceeded`/`userRateLimitExceeded`, message "Quota
 exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per
 user'…" — not a 429. `RetryInterceptor.isThrottled` recognises that body and
-backs off; a 403 for any other reason is final. First seen on the HTW account on
+backs off; a 403 for any other reason is final. First seen on a Workspace account on
 2026-10-06 at 14:02: an account switch, a scroll, a thread open and two poll
 cycles inside one minute, when the poll re-paged the folder on screen every
 30 s for 1,010 units a time.

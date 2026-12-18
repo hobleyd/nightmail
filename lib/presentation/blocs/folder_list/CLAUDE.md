@@ -220,7 +220,7 @@ first, using the row's index against the list's own extent estimate, and
 positions it exactly on the next frame, when the row really exists. Four
 attempts is a backstop, not a search.
 
-Three things here are load-bearing:
+These are load-bearing:
 
 - **A row already fully inside the viewport is left alone.** `ensureVisible`
   scrolls whether or not it needs to, so centring unconditionally would jerk
@@ -393,7 +393,7 @@ Three things in the dialog:
   403 per page. Graph and IMAP permanently delete under the scopes every account
   already holds, so none of this is on their path.
 
-**A failure is now reported** (`EmailListActionFailure`, so it needs a
+**A failure is reported** (`EmailListActionFailure`, so it needs a
 `sequence` like the move path), and the event carries the folder's display name
 because the folder emptied is routinely not the one on screen — it is chosen
 from the panel — so the state's own `currentFolderName` names the wrong one and

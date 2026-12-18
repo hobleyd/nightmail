@@ -142,6 +142,6 @@ would re-break.
   in the phone's share sheet: the pulled share channel, Android's intent
   handling, the iOS Share Extension and its App Group
 - [`lib/infrastructure/update/CLAUDE.md`](lib/infrastructure/update/CLAUDE.md)
-  — in-app update mechanism (macOS/Windows/Android)
+  — in-app update mechanism (macOS/Windows/Android/Linux snap)
 - [`lib/infrastructure/contacts/CLAUDE.md`](lib/infrastructure/contacts/CLAUDE.md)
   — local-only recipient typeahead, daily contact sync

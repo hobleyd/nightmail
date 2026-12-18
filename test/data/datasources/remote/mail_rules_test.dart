@@ -244,7 +244,7 @@ void main() {
     });
 
     test('a plain OR-list reads as alternatives and writes back verbatim', () {
-      const from = 'info@e.atlassian.com OR jira@herrontoddwhite.atlassian.net';
+      const from = 'info@e.atlassian.com OR jira@acme.atlassian.net';
       final rule = GmailFilterCodec.decode(const {
         'id': 'f2',
         'criteria': {'from': from},
@@ -255,7 +255,7 @@ void main() {
       });
       expect(rule.conditions.single.values, [
         'info@e.atlassian.com',
-        'jira@herrontoddwhite.atlassian.net',
+        'jira@acme.atlassian.net',
       ]);
       expect((GmailFilterCodec.encode(rule)['criteria'] as Map)['from'], from);
     });
@@ -316,7 +316,7 @@ void main() {
     test('the search query is the filter as Gmail prints it', () {
       final rule = GmailFilterCodec.decode(const {
         'criteria': {
-          'from': 'info@e.atlassian.com OR jira@herrontoddwhite.atlassian.net',
+          'from': 'info@e.atlassian.com OR jira@acme.atlassian.net',
           'to': 'me@example.com',
           'subject': 'weekly report',
           'query': 'list:announce {invoice receipt}',
@@ -330,7 +330,7 @@ void main() {
 
       expect(
         GmailFilterCodec.searchQuery(rule),
-        'from:(info@e.atlassian.com OR jira@herrontoddwhite.atlassian.net) '
+        'from:(info@e.atlassian.com OR jira@acme.atlassian.net) '
         'to:(me@example.com) subject:(weekly report) '
         '(list:announce {invoice receipt}) '
         '-{unsubscribe "do not reply"} has:attachment',

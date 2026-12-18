@@ -98,7 +98,7 @@ app does it:
   matched nothing, 30 Nov 2026). `GmailFilterCodec.searchQuery` turns the
   criteria into the query Gmail's filter screen prints (`from:(…)`,
   `-{…}` for "Doesn't have" — any term excludes, `-(…)` would need all of
-  them, checked in search on the HTW mailbox; which reading the filter
+  them, checked in search on a Workspace mailbox; which reading the filter
   itself applies is not established, so the narrower one is used, since the
   run moves or deletes), and `FindMailRuleMatches` runs it as
   `messages.list` with `labelIds` = the folder and `after:` two days before

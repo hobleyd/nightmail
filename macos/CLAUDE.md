@@ -96,7 +96,7 @@ runs before any Dart code in the new isolate.
 
 ## The Editor Webview Sits Above Flutter's Surface by zPosition, Not by Luck
 
-`html_view`'s WKWebView (`packages/html_view/macos/Classes/WebKitView.swift`)
+`html_view`'s WKWebView (`packages/html_view/macos/html_view/Sources/html_view/WebKitView.swift`)
 is a plain subview of the engine's `FlutterView`, and `FlutterView` paints
 through a `CALayer` that `FlutterSurfaceManager` adds to the view's own layer
 on the first frame it commits. Both end up as sibling sublayers of
@@ -144,16 +144,14 @@ The contacts channel is implemented natively in `MainFlutterWindow.swift`
 (`au.com.sharpblue.nightmail/contacts`). Do **not** use the `flutter_contacts`
 package — its SPM artifacts do not link into the app bundle reliably.
 
-**`com.apple.security.personal-information.addressbook` must not be in
-*either* entitlements file now.** It is a sandbox-only entitlement, and on a
-non-sandboxed build it causes `CNError.authorizationDenied` (code 100) without
-ever showing a dialog. It used to live in `Release.entitlements` because that
-file enabled the sandbox; **it no longer does** — see
-[The App Is Not Sandboxed](#the-app-is-not-sandboxed) below — so the entitlement
-went with it, and the same is true of
-`com.apple.security.personal-information.calendars`.
+**`com.apple.security.personal-information.addressbook` and
+`com.apple.security.personal-information.calendars` must not be in either
+entitlements file.** They are sandbox-only entitlements, the app is not
+sandboxed (see [The App Is Not Sandboxed](#the-app-is-not-sandboxed) below),
+and on a non-sandboxed build they cause `CNError.authorizationDenied`
+(code 100) without ever showing a dialog.
 
-Contacts and Calendar access now rest on the Info.plist usage strings alone:
+Contacts and Calendar access rest on the Info.plist usage strings alone:
 `NSContactsUsageDescription`, and `NSCalendarsFullAccessUsageDescription` for
 the EventKit channel, which calls `requestFullAccessToEvents` — TCC terminates
 an app that asks without the matching string.
@@ -163,7 +161,7 @@ an app that asks without the matching string.
 `Release.entitlements` sets `com.apple.security.app-sandbox` to **false**, and
 `DebugProfile.entitlements` never enabled it. Both configurations are therefore
 the same shape, which is worth knowing when a permission behaves differently
-between them — it is no longer the sandbox that differs.
+between them — the sandbox is not what differs.
 
 The reason is the in-app updater, which cannot work inside a sandbox at all:
 `spctl` and `xcrun` fail there (the first with *"internal error in Code Signing

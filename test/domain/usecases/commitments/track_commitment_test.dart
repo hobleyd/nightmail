@@ -91,7 +91,7 @@ void main() {
       'detection, with the user\'s own confidence', () async {
     final e = email(
       id: 'i1',
-      from: 'jesse@client.com',
+      from: 'sam@client.com',
       to: [me],
       subject: 'Approval needed',
       body: 'Hi David,\n\nCould you approve the invoice today?\n\n'
@@ -104,7 +104,7 @@ void main() {
     expect(r.id, 'needsAction:i1');
     expect(r.kind, CommitmentKind.needsAction);
     expect(r.status, CommitmentStatus.open);
-    expect(r.counterpart.address, 'jesse@client.com');
+    expect(r.counterpart.address, 'sam@client.com');
     expect(r.subject, 'Approval needed');
     expect(r.snippet, 'Hi David, Could you approve the invoice today?');
     expect(r.due, CommitmentDue.today);

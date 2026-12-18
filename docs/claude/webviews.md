@@ -786,8 +786,8 @@ of Office signature editors never call it, so the button stays hidden there.
   the end of the line above.
 - **Image-only lines above the signature's text belong to it.** A logo has
   no text, so the text match started at the first line of text and every
-  removal left the logo behind, with each add bringing another (an HTW Google
-  signature, 2026-12-08). `_signatureLeadStart` walks back over the
+  removal left the logo behind, with each add bringing another (a Google
+  Workspace signature, 2026-12-08). `_signatureLeadStart` walks back over the
   signature's own leading textless lines (`_sigLead`, taken in
   `setSignature`), one for one, images compared by `src` — a picture the
   user pasted just above stays. This also keeps the logo out of the AI

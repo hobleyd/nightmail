@@ -36,8 +36,8 @@ void main() {
     test("accepts the account's own address", () {
       expect(
         signInIdentityRefusal(
-          accountEmail: 'me@htw.com.au',
-          signedInAddresses: const ['me@htw.com.au'],
+          accountEmail: 'me@acme.com.au',
+          signedInAddresses: const ['me@acme.com.au'],
         ),
         isNull,
       );
@@ -47,8 +47,8 @@ void main() {
         () {
       expect(
         signInIdentityRefusal(
-          accountEmail: ' Me@HTW.com.au ',
-          signedInAddresses: const ['me@htw.com.au'],
+          accountEmail: ' Me@Acme.com.au ',
+          signedInAddresses: const ['me@acme.com.au'],
         ),
         isNull,
       );
@@ -57,8 +57,8 @@ void main() {
     test('accepts an alias the provider lists for the mailbox', () {
       expect(
         signInIdentityRefusal(
-          accountEmail: 'alias@htw.com.au',
-          signedInAddresses: const ['me@htw.com.au', 'alias@htw.com.au'],
+          accountEmail: 'alias@acme.com.au',
+          signedInAddresses: const ['me@acme.com.au', 'alias@acme.com.au'],
         ),
         isNull,
       );
@@ -66,19 +66,19 @@ void main() {
 
     test('refuses another mailbox, naming both addresses', () {
       final refusal = signInIdentityRefusal(
-        accountEmail: 'me@htw.com.au',
+        accountEmail: 'me@acme.com.au',
         signedInAddresses: const ['me@sharpblue.com.au'],
       );
       expect(refusal, isNotNull);
       expect(refusal, contains('me@sharpblue.com.au'));
-      expect(refusal, contains('me@htw.com.au'));
+      expect(refusal, contains('me@acme.com.au'));
     });
 
     test('an empty answer from the provider is "could not tell", not a refusal',
         () {
       expect(
         signInIdentityRefusal(
-          accountEmail: 'me@htw.com.au',
+          accountEmail: 'me@acme.com.au',
           signedInAddresses: const [],
         ),
         isNull,
@@ -101,17 +101,17 @@ void main() {
         'mailbox answers for so the aliases stay current', () async {
       List<String>? learned;
       final guard = mailboxGuard(
-        accountEmail: 'me@htw.com.au',
-        lookup: _FakeLookup(const ['me@htw.com.au', 'alias@htw.com.au']),
+        accountEmail: 'me@acme.com.au',
+        lookup: _FakeLookup(const ['me@acme.com.au', 'alias@acme.com.au']),
         onAddressesLearned: (addresses) => learned = addresses,
       );
       await guard(token);
-      expect(learned, ['me@htw.com.au', 'alias@htw.com.au']);
+      expect(learned, ['me@acme.com.au', 'alias@acme.com.au']);
     });
 
     test('refuses a token for another mailbox with an AuthException', () async {
       final guard = mailboxGuard(
-        accountEmail: 'me@htw.com.au',
+        accountEmail: 'me@acme.com.au',
         lookup: _FakeLookup(const ['me@sharpblue.com.au']),
         onAddressesLearned: (_) => fail('a refused token teaches nothing'),
       );
@@ -130,11 +130,11 @@ void main() {
       List<String>? learned;
       final guard = mailboxGuard(
         accountEmail: '',
-        lookup: _FakeLookup(const ['me@htw.com.au', 'alias@htw.com.au']),
+        lookup: _FakeLookup(const ['me@acme.com.au', 'alias@acme.com.au']),
         onAddressesLearned: (addresses) => learned = addresses,
       );
       await guard(token);
-      expect(learned, ['me@htw.com.au', 'alias@htw.com.au']);
+      expect(learned, ['me@acme.com.au', 'alias@acme.com.au']);
     });
 
     test('accepts, and learns nothing, when the provider could not say',
@@ -149,9 +149,9 @@ void main() {
 
     test('asks the provider with the token under test, not a stored one',
         () async {
-      final lookup = _FakeLookup(const ['me@htw.com.au']);
+      final lookup = _FakeLookup(const ['me@acme.com.au']);
       await mailboxGuard(
-        accountEmail: 'me@htw.com.au',
+        accountEmail: 'me@acme.com.au',
         lookup: lookup,
         onAddressesLearned: (_) {},
       )(token);

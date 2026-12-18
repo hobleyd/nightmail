@@ -78,7 +78,11 @@ plugin, and the symbolized frame is usually meaningless
 Check `windows/flutter/generated_plugins.cmake` for what is affected —
 `FLUTTER_FFI_PLUGIN_LIST` is the list of plugins with this hazard.
 `flutter_local_notifications_windows` is the live one; it never disposes its
-`NativeCallable` and the app never calls its `dispose()`.
+`NativeCallable` and the app never calls its `dispose()`. `jni` is on the list
+too, but only as a transitive dependency of `path_provider_android`: nothing
+calls it off Android, it opens its library only on first use, and the callbacks
+it does create need a running JVM. Re-check if a desktop dependency starts
+using it.
 
 `AppWindow.isMain` (`lib/core/platform/window_utils.dart`) is how code tells
 which engine it is in. It is set from `main()` **before**
@@ -104,10 +108,9 @@ and, one run-loop turn later (the notification fires inside `window_manager`'s
 `shutDownEngine()`, forgets the relay channels registered on that messenger,
 and detaches the controller so the cycle unwinds. Two consequences:
 
-- **The FFI rule above is now enforced by reality.** With engines leaking, a
-  sub-window's `NativeCallable` trampolines lived forever and the hazard was
-  masked on macOS. They die with the isolate now, as they always did on
-  Windows.
+- **The FFI rule above is enforced by reality on macOS too.** A sub-window's
+  `NativeCallable` trampolines die with its isolate, as on Windows; while
+  engines leaked, they lived forever and masked the hazard.
 - **The sqlite finalizer path runs at every sub-window close**, not only at
   quit. It is inert because `Database.leak()` detaches the closing finalizer at
   open time (see `lib/data/database/CLAUDE.md`); a change there would now
@@ -376,7 +379,8 @@ Reminders are not lost. `CalendarReminderService`/`TaskReminderService` run in
 the main window only (started from `HomePage.build`), reconcile every account's
 events against the persisted schedule tables, and are the authority for what the
 OS actually holds. Sub-windows nudge them via `ReminderReconcileChannel` (a
-`unidirectional` `WindowMethodChannel` — the app's only cross-window channel)
+`unidirectional` `WindowMethodChannel`, one of several the app uses to talk
+across windows)
 so a change applies at once instead of waiting up to 15 min for the next cycle.
 `reconcileAll()` therefore coalesces rather than drops a request that lands
 mid-cycle. Because the reconcilers re-derive state by *fetching* the account,

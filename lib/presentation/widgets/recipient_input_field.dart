@@ -378,8 +378,8 @@ class RecipientInputFieldState extends State<RecipientInputField> {
   /// This has to intercept the paste itself rather than watch the text: the
   /// input is single-line, and `EditableText` strips newlines out of pasted
   /// text before any `TextInputFormatter` sees it, which is why pasting a
-  /// column of names used to produce one chip reading "Andrew MunroAziz
-  /// Farah…".
+  /// column of names used to produce one chip reading "Alice MoretonBen
+  /// Carter…".
   bool handlePastedText(String text) {
     final lines = ResolveRecipientNames.splitLines(text);
     if (lines.length < 2) return false;

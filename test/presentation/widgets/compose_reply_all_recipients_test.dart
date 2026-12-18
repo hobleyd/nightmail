@@ -104,8 +104,8 @@ void main() {
   const me = GmailAccount(
     id: 'acct-1',
     displayName: 'HTW',
-    emailAddress: 'me@htw.com.au',
-    aliases: ['alias@htw.com.au'],
+    emailAddress: 'me@acme.com.au',
+    aliases: ['alias@acme.com.au'],
   );
 
   /// Mail from the boss to the user (at an alias) and a colleague, copying
@@ -113,13 +113,13 @@ void main() {
   final original = Email(
     id: 'orig',
     subject: 'Plans',
-    from: const EmailAddress(address: 'boss@htw.com.au', name: 'Boss'),
+    from: const EmailAddress(address: 'boss@acme.com.au', name: 'Boss'),
     toRecipients: const [
-      EmailAddress(address: 'alias@htw.com.au'),
-      EmailAddress(address: 'colleague@htw.com.au'),
+      EmailAddress(address: 'alias@acme.com.au'),
+      EmailAddress(address: 'colleague@acme.com.au'),
     ],
     ccRecipients: const [
-      EmailAddress(address: 'Me@HTW.com.au'),
+      EmailAddress(address: 'Me@Acme.com.au'),
       EmailAddress(address: 'other@example.com'),
     ],
     bodyPreview: '',
@@ -169,13 +169,13 @@ void main() {
       (tester) async {
     await pumpReplyAll(
       tester,
-      fromAddress: 'David <me@htw.com.au>',
+      fromAddress: 'David <me@acme.com.au>',
       accounts: const [me],
       accountId: me.id,
     );
 
     expect(recipients(tester, 'To'),
-        ['boss@htw.com.au', 'colleague@htw.com.au']);
+        ['boss@acme.com.au', 'colleague@acme.com.au']);
     expect(recipients(tester, 'Cc'), ['other@example.com']);
   });
 
@@ -190,19 +190,19 @@ void main() {
     );
 
     expect(recipients(tester, 'To'),
-        ['boss@htw.com.au', 'colleague@htw.com.au']);
+        ['boss@acme.com.au', 'colleague@acme.com.au']);
     expect(recipients(tester, 'Cc'), ['other@example.com']);
   });
 
   testWidgets('with no account to consult, the bare From address alone is me',
       (tester) async {
-    await pumpReplyAll(tester, fromAddress: 'David <me@htw.com.au>');
+    await pumpReplyAll(tester, fromAddress: 'David <me@acme.com.au>');
 
     // The alias is unknown here, so it stays — the primary does not.
     expect(recipients(tester, 'To'), [
-      'boss@htw.com.au',
-      'alias@htw.com.au',
-      'colleague@htw.com.au',
+      'boss@acme.com.au',
+      'alias@acme.com.au',
+      'colleague@acme.com.au',
     ]);
     expect(recipients(tester, 'Cc'), ['other@example.com']);
   });

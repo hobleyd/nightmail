@@ -100,19 +100,19 @@ void main() {
   const me = GmailAccount(
     id: 'acct-1',
     displayName: 'HTW',
-    emailAddress: 'me@htw.com.au',
+    emailAddress: 'me@acme.com.au',
   );
   const signature = '<p>SIGNATURE-MARK</p>';
 
   Email original({
-    String from = 'boss@htw.com.au',
+    String from = 'boss@acme.com.au',
     List<String> cc = const [],
   }) =>
       Email(
         id: 'orig',
         subject: 'Plans',
         from: EmailAddress(address: from),
-        toRecipients: const [EmailAddress(address: 'me@htw.com.au')],
+        toRecipients: const [EmailAddress(address: 'me@acme.com.au')],
         ccRecipients: [for (final a in cc) EmailAddress(address: a)],
         bodyPreview: '',
         body: 'Thoughts?',
@@ -141,7 +141,7 @@ void main() {
             draftEmail: draftEmail,
             existingDraftId: existingDraftId,
             onClose: () {},
-            fromAddress: 'David <me@htw.com.au>',
+            fromAddress: 'David <me@acme.com.au>',
             accountId: me.id,
             accounts: const [me],
             scrollable: true,
@@ -168,7 +168,7 @@ void main() {
       (tester) async {
     await pump(tester,
         mode: ComposeMode.replyAll,
-        originalEmail: original(cc: ['colleague@HTW.com.au']));
+        originalEmail: original(cc: ['colleague@Acme.com.au']));
     expect(signatureText(), findsNothing);
   });
 
@@ -178,7 +178,7 @@ void main() {
         mode: ComposeMode.replyAll,
         originalEmail: original(
             from: 'client@example.com',
-            cc: ['colleague@htw.com.au', 'x@example.com']));
+            cc: ['colleague@acme.com.au', 'x@example.com']));
     expect(signatureText(), findsNothing);
   });
 
@@ -294,7 +294,7 @@ void main() {
         isFalse);
     expect(
         ComposeFormState.isInternalAddress(
-            'Boss <boss@htw.com.au>', 'me@htw.com.au'),
+            'Boss <boss@acme.com.au>', 'me@acme.com.au'),
         isTrue);
   });
 }

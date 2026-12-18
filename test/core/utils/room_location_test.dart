@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nightmail/core/utils/room_location.dart';
 
 void main() {
-  const room = 'htw.com.au_3336@resource.calendar.google.com';
+  const room = 'acme.com.au_3336@resource.calendar.google.com';
 
   group('stripRoomNames', () {
     test('drops a room named by Google\'s own name for it', () {

@@ -521,7 +521,7 @@ class GoogleCalendarDatasourceImpl implements CalendarRemoteDatasource {
   /// senders' invitations, *is* filed — under an id that is `_` plus the
   /// lowercase, unpadded base32hex of its `UID` — but neither listing above
   /// returns it, `showHiddenInvitations` or not, until it is answered.
-  /// Incident, 19 Nov 2026: "Meeting | Herron Todd White | Gilchrist Connell"
+  /// Incident, 19 Nov 2026: an invitation from another firm
   /// (an Exchange UID) was filed 11 seconds after it arrived, both listings
   /// missed it, and the accept took the unfiled path: a copy imported over
   /// Google's own and a `REPLY` emailed, while the meeting stayed hidden on
@@ -1485,7 +1485,7 @@ class GoogleCalendarDatasourceImpl implements CalendarRemoteDatasource {
 
   /// The directory name for a booked room, or null when the directory does not
   /// know it. A Google resource address is an opaque id
-  /// (`htw.com.au_3336…@resource.calendar.google.com`), so an unnamed room is
+  /// (`acme.com.au_3336…@resource.calendar.google.com`), so an unnamed room is
   /// left out of the location rather than written into it — it is still booked
   /// as a resource attendee, which is where both Google's UI and ours list it.
   String? _roomDisplayName(String email) =>
@@ -1522,7 +1522,7 @@ class GoogleCalendarDatasourceImpl implements CalendarRemoteDatasource {
   /// or dropped when neither knows it.
   ///
   /// Repairs meetings saved before [_ensureRoomNames], whose location on the
-  /// server still reads `htw.com.au_3336…@resource.calendar.google.com, …`.
+  /// server still reads `acme.com.au_3336…@resource.calendar.google.com, …`.
   /// The event form strips room names back out by name *or* address
   /// (`_stripRoomNames`), so whichever ends up here is not shown twice.
   String? _nameRoomAddresses(

@@ -34,12 +34,12 @@ class RecipientResolution {
 ///
 /// Matching a name, in order of preference:
 ///  1. an entry whose name is the pasted name (ignoring case, punctuation and
-///     word order — "Munro, Andrew" is "Andrew Munro");
+///     word order — "Moreton, Alice" is "Alice Moreton");
 ///  2. an entry each of whose pasted words begins a distinct word of the name,
-///     so "Sam Grandidge" finds "Samuel Grandidge";
+///     so "Sam Whitlock" finds "Samuel Whitlock";
 ///  3. the same test over a search for the last word alone, which is what
-///     catches "Matt Garrick" when the directory has "Matthew Garrick" — the
-///     full-name search cannot, because `LIKE '%matt garrick%'` never matches
+///     catches "Matt Brennan" when the directory has "Matthew Brennan" — the
+///     full-name search cannot, because `LIKE '%matt brennan%'` never matches
 ///     it.
 ///
 /// Within each step the search's own ranking decides ties, so a colleague on

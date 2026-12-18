@@ -851,18 +851,18 @@ void main() {
     test('an account recorded without an address adopts the primary, keeps '
         'the aliases, and is saved so the next launch does not ask', () async {
       final manager = await loaded([unaddressed], answers: {
-        'g': ['me@htw.com.au', 'alias@htw.com.au'],
+        'g': ['me@acme.com.au', 'alias@acme.com.au'],
       });
 
       await manager.ensureEmailPopulated();
 
       final account = manager.accountById('g')!;
-      expect(account.emailAddress, 'me@htw.com.au');
-      expect(account.aliases, ['alias@htw.com.au']);
+      expect(account.emailAddress, 'me@acme.com.au');
+      expect(account.aliases, ['alias@acme.com.au']);
       final saved = verify(mockAccountStorage.saveAccounts(captureAny))
           .captured
           .last as List<Account>;
-      expect(saved.single.allAddresses, {'me@htw.com.au', 'alias@htw.com.au'});
+      expect(saved.single.allAddresses, {'me@acme.com.au', 'alias@acme.com.au'});
 
       await manager.ensureEmailPopulated();
       expect(asked, ['g']);
@@ -885,7 +885,7 @@ void main() {
     test('asks for every account, not only the active one', () async {
       final manager = await loaded([primaryOnly, unaddressed], answers: {
         'm': ['me@sharpblue.com.au', 'alias@sharpblue.com.au'],
-        'g': ['me@htw.com.au'],
+        'g': ['me@acme.com.au'],
       });
       expect(manager.activeAccount?.id, 'm');
 
@@ -893,7 +893,7 @@ void main() {
 
       expect(asked, unorderedEquals(['m', 'g']));
       expect(manager.accountById('m')!.aliases, ['alias@sharpblue.com.au']);
-      expect(manager.accountById('g')!.emailAddress, 'me@htw.com.au');
+      expect(manager.accountById('g')!.emailAddress, 'me@acme.com.au');
     });
 
     test('leaves IMAP accounts, shared mailboxes and accounts that already '

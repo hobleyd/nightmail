@@ -94,8 +94,8 @@ paths). `EmailRepositoryImpl.moveEmail` re-files the cached row under the
 destination the moment the user drops it — body and inline images with it — so
 opening that folder shows the message before any network listing; it used to
 *delete* the row, which also left the drain's `_remapIfNeeded` rename nothing
-to rename, so the destination showed its stale cache until a refresh. Two
-things then threatened the re-filed row, both handled in reconciliation:
+to rename, so the destination showed its stale cache until a refresh.
+Several things then threatened the re-filed row, all handled in reconciliation:
 
 - **Its own tombstone.** Gmail keeps the id across a move, so a folder-blind
   tombstone dropped the message from the destination's listing — and the

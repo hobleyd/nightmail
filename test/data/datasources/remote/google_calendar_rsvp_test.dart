@@ -248,7 +248,7 @@ void main() {
     // An outside sender's invitation, on a calendar set to add only known
     // senders' invitations, is filed but hidden — and neither the UID listing
     // nor the start-time window returns it, `showHiddenInvitations` or not.
-    // Accepting "Meeting | Herron Todd White | Gilchrist Connell" took the
+    // Accepting such an invitation from another firm took the
     // unfiled path because of it, and the meeting stayed on `needsAction`.
     final derivedId = googleEventIdForUid('series-uid-1');
 

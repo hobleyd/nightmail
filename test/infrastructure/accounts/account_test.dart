@@ -116,16 +116,16 @@ void main() {
     const gmail = GmailAccount(
       id: 'g',
       displayName: 'HTW',
-      emailAddress: 'me@htw.com.au',
+      emailAddress: 'me@acme.com.au',
     );
 
     test('allAddresses is the primary and every alias, trimmed, lower-cased',
         () {
       final account = gmail.copyWith(
-          aliases: const [' Alias@HTW.com.au ', '', 'other@htw.com.au']);
+          aliases: const [' Alias@Acme.com.au ', '', 'other@acme.com.au']);
 
       expect(account.allAddresses,
-          {'me@htw.com.au', 'alias@htw.com.au', 'other@htw.com.au'});
+          {'me@acme.com.au', 'alias@acme.com.au', 'other@acme.com.au'});
     });
 
     test('allAddresses is empty, not {""}, with no address on record', () {
@@ -136,35 +136,35 @@ void main() {
         'without one, and keeps the rest as aliases', () {
       final learned = gmail
           .copyWith(emailAddress: '')
-          .withMailboxAddresses(const ['me@htw.com.au', 'alias@htw.com.au']);
+          .withMailboxAddresses(const ['me@acme.com.au', 'alias@acme.com.au']);
 
-      expect(learned.emailAddress, 'me@htw.com.au');
-      expect(learned.aliases, ['alias@htw.com.au']);
+      expect(learned.emailAddress, 'me@acme.com.au');
+      expect(learned.aliases, ['alias@acme.com.au']);
     });
 
     test('withMailboxAddresses keeps a recorded address the provider does not '
         'list — typed into Settings — and makes every listed one an alias',
         () {
       final learned = gmail
-          .copyWith(emailAddress: 'typed@htw.com.au')
-          .withMailboxAddresses(const ['me@htw.com.au', 'alias@htw.com.au']);
+          .copyWith(emailAddress: 'typed@acme.com.au')
+          .withMailboxAddresses(const ['me@acme.com.au', 'alias@acme.com.au']);
 
-      expect(learned.emailAddress, 'typed@htw.com.au');
-      expect(learned.aliases, ['me@htw.com.au', 'alias@htw.com.au']);
+      expect(learned.emailAddress, 'typed@acme.com.au');
+      expect(learned.aliases, ['me@acme.com.au', 'alias@acme.com.au']);
     });
 
     test('withMailboxAddresses leaves the primary out of the aliases, '
         'whatever its case, and drops duplicates', () {
       final learned = gmail.withMailboxAddresses(
-          const ['ME@htw.com.au', 'alias@htw.com.au', 'Alias@htw.com.au']);
+          const ['ME@acme.com.au', 'alias@acme.com.au', 'Alias@acme.com.au']);
 
-      expect(learned.emailAddress, 'me@htw.com.au');
-      expect(learned.aliases, ['alias@htw.com.au']);
+      expect(learned.emailAddress, 'me@acme.com.au');
+      expect(learned.aliases, ['alias@acme.com.au']);
     });
 
     test('a provider listing only the primary records an empty alias list: '
         'asked and answered, not unknown', () {
-      expect(gmail.withMailboxAddresses(const ['me@htw.com.au']).aliases,
+      expect(gmail.withMailboxAddresses(const ['me@acme.com.au']).aliases,
           isEmpty);
     });
 

@@ -55,9 +55,9 @@ not equivalent, so `MeetingForwardMode` is returned and the dialog says which.
 `POST /calendars/primary/events` — the whole ICS roster, `sendUpdates: 'all'` —
 whenever it could not find the meeting to RSVP to. That event is organized by
 **this** account, so Google mailed everybody on the invitation "Invitation:
-<title>" for a meeting they were already in, and since `IcsParser` reads no
-`RRULE` what they were invited to was a single occurrence of what had been a
-series. Accepting a recurring meeting sent a new one.
+<title>" for a meeting they were already in, and since `IcsParser` read no
+`RRULE` at the time, what they were invited to was a single occurrence of
+what had been a series. Accepting a recurring meeting sent a new one.
 
 The lookup it depended on is `events.list?iCalUID=`, an exact string match, and
 a recurring invitation is exactly what it misses: the ICS carries the series'
@@ -67,7 +67,7 @@ bare UID while Google files an expanded instance under
 An invitation on a calendar set to add invitations only once they are answered
 is not listed at all without `showHiddenInvitations`.
 
-Four things now hold this together:
+These hold it together:
 
 - **Nothing on the RSVP path creates an event.** A meeting that cannot be found
   throws `MeetingNotOnCalendarException`, the same as
@@ -91,8 +91,8 @@ Four things now hold this together:
   else's meeting there to guess.
 - **…and then by the id Google derived from the UID** (`_getImportedInvite`).
   Google *does* file an outside sender's invitation on a calendar set to add
-  only known senders' invitations — "Meeting | Herron Todd White | Gilchrist
-  Connell" was created 11 seconds after it arrived — but hides it, and
+  only known senders' invitations — one from another firm was created 11
+  seconds after it arrived — but hides it, and
   neither `events.list?iCalUID=` nor the start-time window returns it,
   `showHiddenInvitations=true` notwithstanding. It is reachable only by
   `events.get` on `_` + lowercase unpadded base32hex of the UID
@@ -169,9 +169,9 @@ that an accept whose lookups come up empty issues **no** POST.
 
 ## Removing a Cancelled Meeting Matches Its Own UID Only
 
-Incident, 17 Nov 2026: Jesse cancelled the 18 Nov occurrence of "Weekly infosec
-alignment" and sent "Infosec Strategy | Alignment & Next Steps" for the same
-slot. Accepting the new meeting and then "Remove from calendar" on the
+Incident, 17 Nov 2026: an organizer cancelled the 18 Nov occurrence of a
+weekly series and sent a new one-off meeting for the same slot. Accepting
+the new meeting and then "Remove from calendar" on the
 cancellation took the new meeting off NightMail's calendar until the next
 sync. Google's copy was untouched only by luck.
 
@@ -191,8 +191,8 @@ sync. Google's copy was untouched only by luck.
   series' earliest cached row. The 25 Nov occurrence, which was still live on
   Google, was missing from the cache afterwards, which is what that would do.
 
-The same incident had already happened once. On 9 Nov, removing "Cancelled
-event: David | Jesse 1;1 @ Wed 11 Nov" took the whole weekly series off the
+The same incident had already happened once. On 9 Nov, removing the
+cancellation of one occurrence of a weekly 1:1 took the whole series off the
 attendee's calendar while it stayed on the organizer's, until the organizer
 re-invited them on 18 Nov. The other providers had the same two shapes:
 
@@ -264,7 +264,7 @@ a `MeetingResponseMode` so the banner can say which happened:
   banner is the one place that can say "emailed, not on their guest list yet".
   **A decline is deleted like any other**: it expects no updates and keeps
   nothing on the calendar, and a declined invitation left in the Inbox reads
-  as a decline that did not happen. That was AltTab's Christmas drinks, an
+  as a decline that did not happen. The case was a party invitation, an
   Outlook mail-out with every guest Bcc'd — "forwarded" here means "not on the
   roster", which a Bcc'd mail-out is too, so neither the banner nor the reply
   says "forwarded".
@@ -350,7 +350,7 @@ repaints from the provider. `CalendarCacheSyncService` keeps **today through fou
 weeks ahead** warm for every account and expires anything that finished more than
 a **fortnight** ago. Google's listing asks for `showHiddenInvitations`, so an
 invitation Google hides until it is answered is shown (unanswered) rather
-than missing — though the Gilchrist meeting above was not returned even so;
+than missing — though the other firm's meeting above was not returned even so;
 answering it is what un-hides it. It runs in the **main window only** (started from
 `HomePage.build`); the calendar sub-window reads the same SQLite file and writes
 back whichever week it fetches.
@@ -459,7 +459,7 @@ last room or clearing a location would otherwise silently not take effect.
 
 **A Google room's address never goes into `location`.** Google's location is
 one free-text string, so `_buildEventBody` names booked rooms in it — but a
-resource address is an opaque id (`htw.com.au_3336…@resource.calendar.google.com`).
+resource address is an opaque id (`example.com_3336…@resource.calendar.google.com`).
 The datasource's name map was filled only by the room picker, in the window
 and datasource instance that ran it, so a drag-to-reschedule in the main window
 wrote the raw address to the server for every guest. Saves now read the
@@ -495,7 +495,7 @@ an online meeting silently took the Join Meeting item, the tile's join chip and
 
 Everything that decides joinability now reads `CalendarEvent.hasOnlineMeeting`.
 
-`core/utils/online_meeting_url.dart` holds the three pieces:
+`core/utils/online_meeting_url.dart` holds the pieces:
 
 - `splitMeetingLocation` — what every parser runs its raw location through. The
   provider's own field wins (Graph `onlineMeeting.joinUrl`, Google

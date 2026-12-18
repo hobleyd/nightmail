@@ -176,7 +176,7 @@ the underlying error before the method channel sees it.
 
 The helper records nothing either. `MacOneShotServiceRuntime.run` logs
 `helper scheduled` as it starts and then nothing until a commit is *accepted*,
-so a refusal is silent by construction. Two things follow:
+so a refusal is silent by construction. These follow:
 
 - **`~/Library/Logs/DesktopUpdater/events.jsonl` is the log that exists.**
   `MacHelperDiagnosticsRecorder.defaultLogURL` only uses
@@ -300,16 +300,14 @@ no new instance started and crashed.
 `NSApplicationMain`, so nothing is registered when `open` runs. The plugin's
 own call later finds the environment consumed and returns at once.
 
-**Unconfirmed, and how to confirm it.** A harness in which a
-LaunchServices-launched parent spawns the child, swaps the bundle and exits
-could not make the *unfixed* build fail. It relaunched every time, so the
-harness is missing some condition of a real `/Applications` install. With the
-fix, the waiting child is provably unregistered, which is the condition the
-log blames. The real test is in the wild, and it costs two releases: the
-restart child is the *outgoing* app's executable, so the release carrying
-this still fails to relaunch, and only the update after it exercises the fix.
-If that one also stays closed, run `/usr/bin/log show` around the helper's
-`cleanup success` timestamp and look for the four lines above.
+**Confirmed in the wild.** Updates after the release that carried this
+relaunch. A local harness (a LaunchServices-launched parent that spawns the
+child, swaps the bundle and exits) never reproduced the failure, even on the
+unfixed build, so don't trust it to test this path. The fix shows only in the
+update *after* the one that ships a change here, because the restart child is
+the *outgoing* app's executable. If an app stays closed after an update again,
+run `/usr/bin/log show` around the helper's `cleanup success` timestamp and
+look for the four lines above.
 
 ### A Completed Install Leaves a Marker the Package Cannot Clear
 
@@ -383,7 +381,8 @@ and the panel must be reading the same status.
 
 **Main window only.** `AppWindow.isMain` gates the whole service. `desktop_updater`
 is a plain method-channel plugin, so this is *not* the fatal `NativeCallable`
-hazard above — the reason is the recovery marker: a second engine would run its
+hazard in [`lib/core/platform/CLAUDE.md`](../../core/platform/CLAUDE.md) — the
+reason is the recovery marker: a second engine would run its
 own `recoverPendingInstall()` over the same file and could start a second native
 install handoff concurrently with the first. In a sub-window the status is
 `unsupported` and every action is a no-op.

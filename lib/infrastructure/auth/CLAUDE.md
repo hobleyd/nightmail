@@ -16,21 +16,17 @@ registered for Windows and Linux only. And that server calls `launchUrl`, i.e.
 the *default* browser, so it could not be pointed at Chrome either. The point is
 to land in the browser the user is already signed into Google with.
 
-Four things here are load-bearing:
+These are load-bearing:
 
-- **The redirect URI and the branch in `signIn()` must agree.** macOS is now in
+- **The redirect URI and the branch in `signIn()` must agree.** macOS is in
   `_useLoopbackRedirect` (so Google is told `http://127.0.0.1:34572`) *and* in
   `_useOwnLoopback` (so the code waits on that port). Flipping only the first
   points Google at a socket nothing is listening on, and sign-in hangs silently
   until it times out rather than failing.
-- **`NSWorkspace`, never `open -a "Google Chrome"`.** Release builds are
-  sandboxed and the sandbox denies spawning a process while permitting
-  LaunchServices, so the shell route works in debug and ships broken.
-  `openInChrome` returns `false` rather than erroring when Chrome is absent, and
-  `AuthBrowserLauncher` falls back to `launchUrl`.
-- **`com.apple.security.network.server` in `Release.entitlements`** — the
-  sandbox refuses the `HttpServer.bind` without it. Debug/profile are
-  unsandboxed, so a passing `flutter run` proves nothing about this.
+- **The bind on 34572 needs no entitlement.** The app is not sandboxed in any
+  build (see [`macos/CLAUDE.md`](../../../macos/CLAUDE.md) "The App Is Not
+  Sandboxed"), so `Release.entitlements` deliberately carries no
+  `com.apple.security.network.server`.
 - **The port is closed in a `finally` and the app re-activated by hand.** An
   abandoned sign-in that left 34572 bound would fail every later attempt on
   "address already in use", and nothing brings the window back from Chrome

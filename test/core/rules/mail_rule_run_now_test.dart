@@ -252,7 +252,7 @@ void main() {
         subject: '[JIRA] (Project Albo ) (PA) Project moved to trash',
         from: const EmailAddress(
           name: 'Bec Halse',
-          address: 'jira@herrontoddwhite.atlassian.net',
+          address: 'jira@acme.atlassian.net',
         ),
         toRecipients: const [EmailAddress(address: 'me@example.com')],
         ccRecipients: const [],
@@ -267,7 +267,7 @@ void main() {
       final rule = GmailFilterCodec.decode({
         'id': 'f2',
         'criteria': {
-          'from': 'info@e.atlassian.com OR jira@herrontoddwhite.atlassian.net',
+          'from': 'info@e.atlassian.com OR jira@acme.atlassian.net',
         },
         'action': {
           'addLabelIds': ['Label_3147959454143028572'],

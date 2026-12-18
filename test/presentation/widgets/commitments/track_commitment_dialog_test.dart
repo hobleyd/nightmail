@@ -14,10 +14,10 @@ void main() {
         subject: 'Invoice approval',
         from: outgoing
             ? const EmailAddress(address: 'me@example.com', name: 'Me')
-            : const EmailAddress(address: 'jesse@client.com', name: 'Jesse'),
+            : const EmailAddress(address: 'sam@client.com', name: 'Sam'),
         toRecipients: [
           outgoing
-              ? const EmailAddress(address: 'jesse@client.com', name: 'Jesse')
+              ? const EmailAddress(address: 'sam@client.com', name: 'Sam')
               : const EmailAddress(address: 'me@example.com', name: 'Me'),
         ],
         ccRecipients: const [],
@@ -62,7 +62,7 @@ void main() {
     final h = await pump(tester, outgoing: false);
 
     expect(find.text('Track this message'), findsOneWidget);
-    expect(find.text('Jesse · Invoice approval'), findsOneWidget);
+    expect(find.text('Sam · Invoice approval'), findsOneWidget);
     expect(find.text('Needs my action'), findsOneWidget);
     expect(find.text('Waiting on them'), findsOneWidget);
     expect(find.text('They promised to do or send something.'), findsOneWidget);

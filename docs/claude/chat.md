@@ -267,8 +267,12 @@ Google: the newest message the unread check already reads, remembered in
   the window opened (`keptKeys`, grown in `ChatListCubit.emit`, kept per
   system for the window's lifetime — switching Slack → Google → Slack once
   emptied it, which read as the channels you had open vanishing): reading
-  a channel there no longer takes it off the list. Only the pane's
-  unread list lets read ones go (`readLinger`). That lasts until the
+  a channel there no longer takes it off the list. The pane's unread list
+  lets read ones go (`readLinger`); the window lets go of one when it is
+  next focused after a day in which it was never unread or open
+  (`_keptSeen`, stamped in `emit`, pruned in `windowFocused` across every
+  system) — a window left open overnight started the day on yesterday's
+  chats. That lasts until the
   arrow beside the section's header shows everything, the "Show N older"
   row included; not remembered, each window starts on unread. "No unread
   chats" waits for `unreadKnown`, so a fresh window is not briefly empty

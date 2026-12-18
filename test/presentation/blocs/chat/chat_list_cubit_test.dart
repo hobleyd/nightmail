@@ -78,6 +78,46 @@ void main() {
     expect(t.unreadOnly(t.chats).map((c) => c.id), ['a']);
   });
 
+  test('focus lets go of kept chats last unread or open before today',
+      () async {
+    // A window left open overnight started the day on yesterday's chats.
+    var now = DateTime(2026, 12, 17, 16);
+    await cubit.close();
+    cubit = ChatListCubit(repository: repo, clock: () => now);
+    repo.list = [chat('a', 'Ann', 9), chat('b', 'Bob', 8), chat('c', 'Cy', 7)];
+    repo.unread = [
+      chat('a', 'Ann', 9, unread: true),
+      chat('b', 'Bob', 8, unread: true),
+    ];
+    await cubit.load('slack:T1');
+    await pumpEventQueue();
+    cubit.select('a');
+    cubit.select('b');
+    repo.readEvents
+      ..add((accountId: 'slack:T1', key: 'a', here: false))
+      ..add((accountId: 'slack:T1', key: 'b', here: false));
+    await pumpEventQueue();
+    List<String> shown() =>
+        [for (final c in cubit.state.unreadOnly(cubit.state.chats)) c.id];
+    cubit.windowBlurred();
+    cubit.windowFocused();
+    expect(shown(), ['b', 'a'], reason: 'still today: kept');
+
+    // The next morning: the open one stays, the other goes.
+    cubit.windowBlurred();
+    now = DateTime(2026, 12, 18, 8);
+    cubit.windowFocused();
+    expect(shown(), ['b']);
+    expect(cubit.state.keptKeys, {'b'});
+
+    // One opened today is kept through the day.
+    cubit.select('c');
+    expect(shown(), ['b', 'c']);
+    now = DateTime(2026, 12, 18, 17);
+    cubit.windowFocused();
+    expect(shown(), ['b', 'c']);
+  });
+
   test('a read chat holds its place in the unread group until blur',
       () async {
     // Reading the second of two unread chats once dropped the first to the

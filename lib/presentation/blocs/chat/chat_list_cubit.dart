@@ -60,9 +60,11 @@ class ChatListState extends Equatable {
   int unreadIn(String sourceId) => unreadBySource[sourceId] ?? 0;
 
   /// Every conversation this window has listed as unread, or opened, in
-  /// this system since the window opened — switching to another system and
-  /// back keeps them. Reading one does not take it off the window's unread
-  /// sections — only the Chat pane's unread list lets read ones go.
+  /// this system today — switching to another system and back keeps them.
+  /// Reading one does not take it off the window's unread sections; one
+  /// last unread or open before today goes when the window is next focused
+  /// ([ChatListCubit.windowFocused]), so a window left open overnight does
+  /// not start the day on yesterday's chats.
   final Set<String> keptKeys;
 
   /// Every conversation that has sat in a list's unread group since the
@@ -376,6 +378,11 @@ class ChatListCubit extends Cubit<ChatListState> {
     if (!_sameList(order, _heldOrder)) _heldOrder = order;
     var kept = const <String>{};
     if (accountId != null) {
+      final seen = _keptSeen[accountId] ??= {};
+      final at = _clock();
+      for (final k in now) {
+        seen[k] = at;
+      }
       final had = _kept[accountId] ?? const <String>{};
       kept = {...had, ...now};
       // The same set while nothing joins it, so an unchanged state stays
@@ -436,8 +443,28 @@ class ChatListCubit extends Cubit<ChatListState> {
   /// a click — and the window says when that changes.
   bool _focused = true;
 
-  /// The window gained focus: what ranks unread from now on is held there.
-  void windowFocused() => _focused = true;
+  /// The window gained focus: what ranks unread from now on is held there,
+  /// and what was kept ([ChatListState.keptKeys]) but last unread or open
+  /// before today is let go — in every system, not just the one shown.
+  void windowFocused() {
+    _focused = true;
+    final n = _clock();
+    final today = DateTime(n.year, n.month, n.day);
+    var dropped = false;
+    for (final MapEntry(key: id, value: seen) in _keptSeen.entries) {
+      final stale = {
+        for (final e in seen.entries)
+          if (e.value.isBefore(today)) e.key,
+      };
+      if (stale.isEmpty) continue;
+      seen.removeWhere((k, _) => stale.contains(k));
+      final kept = _kept[id];
+      if (kept != null) _kept[id] = kept.difference(stale);
+      dropped = true;
+    }
+    // Still unread or open: emit puts it straight back, seen today.
+    if (dropped && !isClosed) emit(state);
+  }
 
   /// The window lost focus: the lists re-sort to what is unread now.
   void windowBlurred() {
@@ -445,8 +472,13 @@ class ChatListCubit extends Cubit<ChatListState> {
     if (!isClosed) emit(state);
   }
 
-  /// [ChatListState.keptKeys] by system, for the window's lifetime.
+  /// [ChatListState.keptKeys] by system, until [windowFocused] finds one
+  /// from before today.
   final _kept = <String, Set<String>>{};
+
+  /// When each of [_kept]'s conversations was last unread or open, by
+  /// system.
+  final _keptSeen = <String, Map<String, DateTime>>{};
 
   /// The shown system's count is its bold rows ([_unread]: relayed or this
   /// window's own poll); each other relayed system's is its list less what

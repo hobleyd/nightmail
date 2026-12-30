@@ -23,6 +23,7 @@ import '../../../domain/entities/todo_task.dart';
 import '../../../domain/usecases/create_calendar_event.dart';
 import '../../../domain/usecases/update_calendar_event.dart';
 import '../../../infrastructure/http/graph_http_client.dart';
+import '../../../infrastructure/http/auth_interceptor.dart';
 import '../../models/calendar_event_model.dart';
 import '../../models/email_address_model.dart';
 import '../../models/email_folder_model.dart';
@@ -2802,8 +2803,22 @@ class GraphApiDatasourceImpl
           'messageUrl':
               '$_betaBase/${mailbox.userPath}/messages/$id',
         },
+        // Microsoft's endpoint answers 401 to tokens the rest of Graph
+        // accepts, so its refusal must not flag the account for sign-in.
+        options: _betaBase == GraphEndpoints.microsoftGraphBetaBaseUrl
+            ? Options(extra: {AuthInterceptor.endpointMayRefuseKey: true})
+            : null,
       );
     } on DioException catch (e) {
+      if (AuthInterceptor.refusedByEndpoint(e)) {
+        throw ServerException(
+          message: 'Microsoft refused the report, although this account is '
+              'signed in. To send reports to your security team instead, set '
+              'a Phishing Inbox in Settings > Accounts. '
+              '(${_extractGraphErrorMessage(e) ?? 'Server error (401)'})',
+          statusCode: 401,
+        );
+      }
       throw _mapDioException(e);
     }
   }

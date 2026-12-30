@@ -494,6 +494,12 @@ makes. Both end with the message in Junk; phishing differs in what happens
   registration). Same traps as the other incremental scopes: `_refreshScopes` must re-request it once the token proves it, and
   the grant check matches whole tokens because `ThreatSubmission.Read` is a
   prefix of it.
+- **Microsoft's endpoint can answer 401 to a good token**, consent granted
+  and all ("Required authentication information is either missing or not
+  valid for the resource"); others report the same, with no documented cause.
+  The request is marked `AuthInterceptor.endpointMayRefuseKey`, so a 401 that
+  survives a token refresh is a `ServerException` pointing at the Phishing
+  Inbox, and does not flag the account for sign-in.
 - **Submit before moving.** The junk move mints a new id on Graph, and the
   submission names the message by `messageUrl` — the id it has *now*. The
   repository submits synchronously through `_execute`, then hands over to

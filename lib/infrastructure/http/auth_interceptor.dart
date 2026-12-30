@@ -85,7 +85,14 @@ class AuthInterceptor extends Interceptor {
             handler.resolve(response);
             return;
           } on DioException catch (retryErr) {
-            if (retryErr.response?.statusCode == 401) {
+            if (retryErr.response?.statusCode == 401 &&
+                opts.extra[endpointMayRefuseKey] == true) {
+              // Nothing learnt about the account either way: this endpoint
+              // refuses tokens every other one accepts.
+              debugPrint('[Auth] ${_describe(opts)} → 401 again on a freshly '
+                  'refreshed token; the endpoint refuses it, account not '
+                  'flagged');
+            } else if (retryErr.response?.statusCode == 401) {
               // A token minted a moment ago and still refused: the grant
               // behind it is what is no longer accepted.
               debugPrint('[Auth] ${_describe(opts)} → 401 again on a freshly '
@@ -115,6 +122,18 @@ class AuthInterceptor extends Interceptor {
 
   /// Marks a request this interceptor has already refreshed and retried once.
   static const _retriedKey = 'nightmail.authRetried';
+
+  /// Set in a request's `extra` when its endpoint is known to answer 401 to a
+  /// good token (Graph's threat submission). A 401 that survives a refresh
+  /// then does not flag the account; a refused refresh still does.
+  static const endpointMayRefuseKey = 'nightmail.endpointMayRefuse';
+
+  /// Whether [err] is a request marked [endpointMayRefuseKey] that was refused
+  /// even with a freshly refreshed token.
+  static bool refusedByEndpoint(DioException err) =>
+      err.response?.statusCode == 401 &&
+      err.requestOptions.extra[endpointMayRefuseKey] == true &&
+      err.requestOptions.extra[_retriedKey] == true;
 
   static String _describe(RequestOptions o) => '${o.method} ${o.uri.path}';
 

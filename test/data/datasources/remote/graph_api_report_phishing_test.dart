@@ -1,9 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 import 'package:nightmail/core/error/exceptions.dart';
 import 'package:nightmail/data/datasources/remote/graph_api_datasource_impl.dart';
+import 'package:nightmail/infrastructure/auth/auth_service.dart';
+import 'package:nightmail/infrastructure/auth/auth_token.dart';
+import 'package:nightmail/infrastructure/http/auth_interceptor.dart';
 
 import 'graph_api_report_phishing_test.mocks.dart';
 
@@ -32,6 +37,47 @@ DioException _http(int status, {Map<String, dynamic>? body}) {
   );
 }
 
+/// `/me` answers; the threat submission is refused whatever the token.
+class _RefusingAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    final isMe = options.uri.path.endsWith('/me');
+    return ResponseBody.fromString(
+      isMe
+          ? '{"id":"user-guid","mail":"me@contoso.com"}'
+          : '{"error":{"code":"Unauthorized","message":"Not valid"}}',
+      isMe ? 200 : 401,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _GoodAuthService implements AuthService {
+  AuthToken get _token => AuthToken(
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      );
+
+  @override
+  Future<AuthToken?> getStoredToken() async => _token;
+
+  @override
+  Future<AuthToken> refreshToken(AuthToken currentToken) async => _token;
+
+  @override
+  Future<AuthToken> signIn() => throw UnimplementedError();
+
+  @override
+  Future<void> signOut() async {}
+}
+
 @GenerateMocks([Dio])
 void main() {
   late MockDio dio;
@@ -49,7 +95,7 @@ void main() {
                 'mail': 'me@contoso.com',
                 'userPrincipalName': 'me_contoso.com#EXT#@tenant.onmicrosoft.com',
               }));
-      when(dio.post<Map<String, dynamic>>(any, data: anyNamed('data')))
+      when(dio.post<Map<String, dynamic>>(any, data: anyNamed('data'), options: anyNamed('options')))
           .thenAnswer((_) async => _json({'status': 'succeeded'}, statusCode: 201));
     });
 
@@ -60,7 +106,7 @@ void main() {
       await ds.submitPhishingReport('AAMk-message');
 
       final captured = verify(dio.post<Map<String, dynamic>>(
-              captureAny, data: captureAnyNamed('data')))
+              captureAny, data: captureAnyNamed('data'), options: anyNamed('options')))
           .captured;
       expect(captured[0], GraphApiDatasourceImpl.threatSubmissionEndpoint);
       expect(captured[0], startsWith('https://graph.microsoft.com/beta/'));
@@ -83,7 +129,7 @@ void main() {
       await ds.submitPhishingReport('m1');
 
       final body = verify(dio.post<Map<String, dynamic>>(any,
-              data: captureAnyNamed('data')))
+              data: captureAnyNamed('data'), options: anyNamed('options')))
           .captured
           .single as Map<String, dynamic>;
       expect(body['recipientEmailAddress'], 'me@contoso.com');
@@ -102,7 +148,7 @@ void main() {
       await ds.submitPhishingReport('m1');
 
       final body = verify(dio.post<Map<String, dynamic>>(any,
-              data: captureAnyNamed('data')))
+              data: captureAnyNamed('data'), options: anyNamed('options')))
           .captured
           .single as Map<String, dynamic>;
       expect(body['recipientEmailAddress'], 'me@contoso.com');
@@ -117,7 +163,7 @@ void main() {
       verify(dio.get<Map<String, dynamic>>('/me',
               queryParameters: anyNamed('queryParameters')))
           .called(1);
-      verify(dio.post<Map<String, dynamic>>(any, data: anyNamed('data')))
+      verify(dio.post<Map<String, dynamic>>(any, data: anyNamed('data'), options: anyNamed('options')))
           .called(2);
     });
   });
@@ -125,7 +171,7 @@ void main() {
   group('a shared mailbox', () {
     test('is named by the address its base path already carries, with no '
         '/me lookup — /me would be the owner, not the mailbox', () async {
-      when(dio.post<Map<String, dynamic>>(any, data: anyNamed('data')))
+      when(dio.post<Map<String, dynamic>>(any, data: anyNamed('data'), options: anyNamed('options')))
           .thenAnswer((_) async => _json({}, statusCode: 201));
       final ds = GraphApiDatasourceImpl.withDio(dio,
           mailboxAddress: 'shared@contoso.com');
@@ -135,7 +181,7 @@ void main() {
       verifyNever(dio.get<Map<String, dynamic>>(any,
           queryParameters: anyNamed('queryParameters')));
       final body = verify(dio.post<Map<String, dynamic>>(any,
-              data: captureAnyNamed('data')))
+              data: captureAnyNamed('data'), options: anyNamed('options')))
           .captured
           .single as Map<String, dynamic>;
       expect(body['recipientEmailAddress'], 'shared@contoso.com');
@@ -153,7 +199,7 @@ void main() {
                 'id': 'user-guid',
                 'mail': 'me@contoso.com',
               }));
-      when(dio.post<Map<String, dynamic>>(any, data: anyNamed('data')))
+      when(dio.post<Map<String, dynamic>>(any, data: anyNamed('data'), options: anyNamed('options')))
           .thenThrow(_http(403, body: {
         'error': {'code': 'Forbidden', 'message': 'Insufficient privileges'}
       }));
@@ -167,6 +213,28 @@ void main() {
       );
     });
 
+    // Regression: the refusal read as a lapsed sign-in and flagged the account.
+    test('a 401 that survives a token refresh is the endpoint\'s refusal, not '
+        'an account needing sign-in', () async {
+      var flagged = 0;
+      final real = Dio(BaseOptions(baseUrl: 'https://graph.microsoft.com/v1.0'))
+        ..httpClientAdapter = _RefusingAdapter();
+      real.interceptors.add(AuthInterceptor(
+        authService: _GoodAuthService(),
+        dio: real,
+        onAuthFailure: () => flagged++,
+      ));
+
+      await expectLater(
+        GraphApiDatasourceImpl.withDio(real).submitPhishingReport('m1'),
+        throwsA(isA<ServerException>()
+            .having((e) => e.statusCode, 'statusCode', 401)
+            .having((e) => e.message, 'message',
+                allOf(contains('Phishing Inbox'), contains('Not valid')))),
+      );
+      expect(flagged, 0);
+    });
+
     test('a mailbox whose identity cannot be resolved is refused before '
         'anything is submitted', () async {
       when(dio.get<Map<String, dynamic>>('/me',
@@ -176,7 +244,7 @@ void main() {
 
       await expectLater(
           ds.submitPhishingReport('m1'), throwsA(isA<ServerException>()));
-      verifyNever(dio.post<Map<String, dynamic>>(any, data: anyNamed('data')));
+      verifyNever(dio.post<Map<String, dynamic>>(any, data: anyNamed('data'), options: anyNamed('options')));
     });
   });
 }

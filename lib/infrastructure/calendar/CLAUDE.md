@@ -336,6 +336,11 @@ Two consequences of where the form runs:
   theirs is the one calendar a counter-proposal most has to suit, so
   `organizerEmail` travels in the sub-window's arguments for this.
 
+The form's **Cancel Meeting / Cancel Instance** button takes the same route
+(`EventEditCancelSubmitted` → `EventEditCancelled`). It is hidden on a series
+master ("Edit Series"), whose id would cancel every occurrence, and on
+somebody else's meeting. With it on show the dismiss button reads "Close".
+
 An organizer dragging their *own* meeting opens the same form in ordinary
 edit mode, pre-filled with the drop slot, for the same reason — Save then
 sends the update. Only an appointment with no guests still moves directly

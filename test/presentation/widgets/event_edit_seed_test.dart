@@ -8,6 +8,7 @@ import 'package:nightmail/domain/entities/contact_suggestion.dart';
 import 'package:nightmail/domain/repositories/calendar_repository.dart';
 import 'package:nightmail/domain/repositories/system_contacts_repository.dart';
 import 'package:nightmail/domain/usecases/check_attendees_availability.dart';
+import 'package:nightmail/domain/usecases/cancel_calendar_event.dart';
 import 'package:nightmail/domain/usecases/create_calendar_event.dart';
 import 'package:nightmail/domain/usecases/propose_new_time.dart';
 import 'package:nightmail/domain/usecases/update_calendar_event.dart';
@@ -43,6 +44,8 @@ class _FakeCreateCalendarEvent extends Fake implements CreateCalendarEvent {}
 class _FakeUpdateCalendarEvent extends Fake implements UpdateCalendarEvent {}
 
 class _FakeProposeNewTime extends Fake implements ProposeNewTime {}
+
+class _FakeCancelCalendarEvent extends Fake implements CancelCalendarEvent {}
 
 class _FakeNotificationService extends Fake implements NotificationService {}
 
@@ -95,6 +98,7 @@ void main() {
             createCalendarEvent: _FakeCreateCalendarEvent(),
             updateCalendarEvent: _FakeUpdateCalendarEvent(),
             proposeNewTime: _FakeProposeNewTime(),
+            cancelCalendarEvent: _FakeCancelCalendarEvent(),
             notificationService: _FakeNotificationService(),
             accountId: 'acct-1',
           ),

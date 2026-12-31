@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'adaptive_alert_dialog.dart';
 import 'adaptive_switch.dart';
+import 'cancel_meeting_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -27,6 +28,7 @@ import '../../domain/entities/calendar_recurrence.dart';
 import '../../domain/entities/meeting_notify_scope.dart';
 import '../../domain/entities/meeting_room.dart';
 import '../../domain/usecases/check_attendees_availability.dart';
+import '../../domain/usecases/cancel_calendar_event.dart';
 import '../../domain/usecases/create_calendar_event.dart';
 import '../../domain/usecases/forward_calendar_event.dart';
 import '../../domain/usecases/get_meeting_rooms.dart';
@@ -224,6 +226,14 @@ class EventEditDialog extends StatelessWidget {
               duration: const Duration(seconds: 2),
             ),
           );
+        } else if (state is EventEditCancelled) {
+          Navigator.of(context).pop(true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Meeting cancelled: ${event?.subject ?? ''}'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
         } else if (state is EventEditError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -294,6 +304,7 @@ class _MobileEventEditPage extends StatelessWidget {
         createCalendarEvent: sl<CreateCalendarEvent>(),
         updateCalendarEvent: sl<UpdateCalendarEvent>(),
         proposeNewTime: sl<ProposeNewTime>(),
+        cancelCalendarEvent: sl<CancelCalendarEvent>(),
         notificationService: sl<NotificationService>(),
         accountId: accountId,
       ),
@@ -304,7 +315,9 @@ class _MobileEventEditPage extends StatelessWidget {
             listener: (context, state) {
               // A proposal changes this account's copy (it is declined until
               // the organizer answers), so the calendar repaints for it too.
-              if (state is EventEditSaved || state is EventEditProposed) {
+              if (state is EventEditSaved ||
+                  state is EventEditProposed ||
+                  state is EventEditCancelled) {
                 final bloc = calendarBloc;
                 if (bloc != null) {
                   bloc.add(calendar.CalendarWeekNavigated(
@@ -992,6 +1005,25 @@ class _EventEditFormState extends State<EventEditForm> {
     );
   }
 
+  /// Whether the form can cancel what it shows: the user's own meeting, or
+  /// their own single occurrence. Not a series master ("Edit Series"), where
+  /// cancelling this id would take every occurrence; the calendar's menu has
+  /// Cancel Series for that.
+  bool get _canCancelMeeting {
+    final event = widget.event;
+    return event != null &&
+        event.isOrganizer &&
+        (event.isRecurringOccurrence || event.recurrence == null);
+  }
+
+  Future<void> _cancelMeeting() async {
+    final event = widget.event!;
+    if (!await confirmCancelMeeting(context, event) || !mounted) return;
+    context
+        .read<EventEditBloc>()
+        .add(EventEditCancelSubmitted(eventId: event.id));
+  }
+
   String _formatEventWhen(CalendarEvent event) {
     final start = event.start.toLocal();
     final date = DateFormat('EEE d MMM yyyy').format(start);
@@ -1491,6 +1523,10 @@ class _EventEditFormState extends State<EventEditForm> {
           proposing: _proposing,
           onSave: _submit,
           onForward: _forward,
+          onCancelMeeting: _canCancelMeeting ? _cancelMeeting : null,
+          cancelMeetingLabel: _canCancelMeeting
+              ? cancelMeetingLabel(widget.event!)
+              : null,
           onClose: widget.onClose,
           hoveredUrl: _hoveredLocationUrl,
         ),
@@ -3271,6 +3307,8 @@ class _Footer extends StatelessWidget {
     required this.onSave,
     required this.onClose,
     this.onForward,
+    this.onCancelMeeting,
+    this.cancelMeetingLabel,
     this.readOnly = false,
     this.proposing = false,
     this.hoveredUrl,
@@ -3287,6 +3325,11 @@ class _Footer extends StatelessWidget {
   /// the Guests field and saving, which is a different thing: their own event
   /// changes, rather than a copy of it going out from them.
   final VoidCallback? onForward;
+
+  /// Cancels the meeting itself, as opposed to [onClose]. Null when there is
+  /// nothing to cancel or it is not the user's to cancel.
+  final VoidCallback? onCancelMeeting;
+  final String? cancelMeetingLabel;
   final bool readOnly;
   /// The real URL under the pointer while hovering a link in the dialog,
   /// shown at the bottom of the window alongside Close/Save/Cancel.
@@ -3334,15 +3377,30 @@ class _Footer extends StatelessWidget {
     return BlocBuilder<EventEditBloc, EventEditState>(
       builder: (context, state) {
         final isSaving = state is EventEditSaving;
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(
+        final cancelMeeting = onCancelMeeting == null
+            ? null
+            : TextButton.icon(
+                onPressed: isSaving ? null : onCancelMeeting,
+                style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error),
+                icon: const Icon(Icons.event_busy_rounded, size: 14),
+                label: Text(cancelMeetingLabel!,
+                    style: const TextStyle(fontSize: 13)),
+              );
+        return LayoutBuilder(builder: (context, constraints) {
+          // A phone has no room for a third button beside the other two.
+          final stacked =
+              cancelMeeting != null && constraints.maxWidth < 480;
+          final buttons = Row(
             children: [
+              if (cancelMeeting != null && !stacked) cancelMeeting,
               _hoveredUrlLabel(context),
               TextButton(
                 onPressed: isSaving ? null : onClose,
                 child: Text(
-                  'Cancel',
+                  // Beside "Cancel Meeting", a bare "Cancel" would be read
+                  // as the same thing.
+                  cancelMeeting == null ? 'Cancel' : 'Close',
                   style: TextStyle(color: c.textMuted, fontSize: 13),
                 ),
               ),
@@ -3380,8 +3438,22 @@ class _Footer extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        );
+          );
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: stacked
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      cancelMeeting,
+                      const SizedBox(height: 4),
+                      buttons,
+                    ],
+                  )
+                : buttons,
+          );
+        });
       },
     );
   }

@@ -11,6 +11,7 @@ import 'package:nightmail/domain/entities/meeting_room.dart';
 import 'package:nightmail/domain/repositories/calendar_repository.dart';
 import 'package:nightmail/domain/repositories/system_contacts_repository.dart';
 import 'package:nightmail/domain/usecases/check_attendees_availability.dart';
+import 'package:nightmail/domain/usecases/cancel_calendar_event.dart';
 import 'package:nightmail/domain/usecases/create_calendar_event.dart';
 import 'package:nightmail/domain/usecases/propose_new_time.dart';
 import 'package:nightmail/domain/usecases/get_meeting_rooms.dart';
@@ -48,12 +49,15 @@ class _FakeUpdateCalendarEvent extends Fake implements UpdateCalendarEvent {}
 
 class _FakeProposeNewTime extends Fake implements ProposeNewTime {}
 
+class _FakeCancelCalendarEvent extends Fake implements CancelCalendarEvent {}
+
 class _FakeNotificationService extends Fake implements NotificationService {}
 
 EventEditBloc _stubBloc() => EventEditBloc(
       createCalendarEvent: _FakeCreateCalendarEvent(),
       updateCalendarEvent: _FakeUpdateCalendarEvent(),
       proposeNewTime: _FakeProposeNewTime(),
+      cancelCalendarEvent: _FakeCancelCalendarEvent(),
       notificationService: _FakeNotificationService(),
     );
 

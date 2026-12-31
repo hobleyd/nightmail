@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../domain/usecases/cancel_calendar_event.dart';
 import '../../../domain/usecases/create_calendar_event.dart';
 import '../../../domain/usecases/propose_new_time.dart';
 import '../../../domain/usecases/update_calendar_event.dart';
@@ -15,6 +16,7 @@ class EventEditBloc extends Bloc<EventEditBlocEvent, EventEditState> {
     required this._createCalendarEvent,
     required this._updateCalendarEvent,
     required this._proposeNewTime,
+    required this._cancelCalendarEvent,
     required this._notificationService,
     this.accountId,
     Future<void> Function()? requestReminderReconcile,
@@ -23,11 +25,13 @@ class EventEditBloc extends Bloc<EventEditBlocEvent, EventEditState> {
         super(const EventEditInitial()) {
     on<EventEditSubmitted>(_onSubmitted);
     on<EventEditProposeSubmitted>(_onProposeSubmitted);
+    on<EventEditCancelSubmitted>(_onCancelSubmitted);
   }
 
   final CreateCalendarEvent _createCalendarEvent;
   final UpdateCalendarEvent _updateCalendarEvent;
   final ProposeNewTime _proposeNewTime;
+  final CancelCalendarEvent _cancelCalendarEvent;
   final NotificationService _notificationService;
 
   /// The account this event belongs to. Needed to namespace scheduled
@@ -152,5 +156,29 @@ class EventEditBloc extends Bloc<EventEditBlocEvent, EventEditState> {
       (f) => emit(EventEditError(message: f.message)),
       (_) => emit(EventEditProposed(eventId: event.eventId)),
     );
+  }
+
+  /// The organizer cancelling this meeting, or this one occurrence of it.
+  Future<void> _onCancelSubmitted(
+    EventEditCancelSubmitted event,
+    Emitter<EventEditState> emit,
+  ) async {
+    emit(const EventEditSaving());
+    final result = await _cancelCalendarEvent(CancelCalendarEventParams(
+      eventId: event.eventId,
+      accountId: accountId,
+    ));
+    final failure = result.getLeft().toNullable();
+    if (failure != null) {
+      emit(EventEditError(message: failure.message));
+      return;
+    }
+    final id = accountId;
+    if (id != null) {
+      // Awaited: Cancelled closes the edit window and its engine with it.
+      await _notificationService.cancelEventReminder(
+          accountId: id, eventId: event.eventId);
+    }
+    emit(EventEditCancelled(eventId: event.eventId));
   }
 }

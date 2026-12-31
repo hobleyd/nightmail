@@ -99,3 +99,15 @@ final class EventEditProposeSubmitted extends EventEditBlocEvent {
   @override
   List<Object?> get props => [eventId, newStart, newEnd, timezone, message];
 }
+
+/// The organizer cancelling the meeting on the form. [eventId] is one
+/// occurrence or a one-off meeting, never a series master: cancelling a master
+/// takes every occurrence with it.
+final class EventEditCancelSubmitted extends EventEditBlocEvent {
+  const EventEditCancelSubmitted({required this.eventId});
+
+  final String eventId;
+
+  @override
+  List<Object?> get props => [eventId];
+}

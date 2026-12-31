@@ -13,6 +13,7 @@ import '../../domain/entities/calendar_event_attendee.dart';
 import '../../domain/entities/calendar_recurrence.dart';
 import '../../domain/usecases/check_attendees_availability.dart';
 import '../../domain/usecases/get_meeting_rooms.dart';
+import '../../domain/usecases/cancel_calendar_event.dart';
 import '../../domain/usecases/create_calendar_event.dart';
 import '../../domain/usecases/propose_new_time.dart';
 import '../../domain/usecases/update_calendar_event.dart';
@@ -359,6 +360,7 @@ class _EventEditWindowPageState extends State<_EventEditWindowPage>
         createCalendarEvent: sl<CreateCalendarEvent>(),
         updateCalendarEvent: sl<UpdateCalendarEvent>(),
         proposeNewTime: sl<ProposeNewTime>(),
+        cancelCalendarEvent: sl<CancelCalendarEvent>(),
         notificationService: sl<NotificationService>(),
         accountId: widget.accountId,
       ),
@@ -367,7 +369,9 @@ class _EventEditWindowPageState extends State<_EventEditWindowPage>
           listener: (context, state) async {
             // A proposal declines this account's copy until the organizer
             // answers, so the calendar windows repaint for it as for a save.
-            if (state is EventEditSaved || state is EventEditProposed) {
+            if (state is EventEditSaved ||
+                state is EventEditProposed ||
+                state is EventEditCancelled) {
               // Best-effort — no relay exists on Linux, Android or iOS. An
               // uncaught MissingPluginException here would skip _close() and
               // with it the geometry save below.

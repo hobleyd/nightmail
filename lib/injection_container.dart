@@ -800,6 +800,7 @@ Future<void> configureDependencies() async {
         createCalendarEvent: sl<CreateCalendarEvent>(),
         updateCalendarEvent: sl<UpdateCalendarEvent>(),
         proposeNewTime: sl<ProposeNewTime>(),
+        cancelCalendarEvent: sl<CancelCalendarEvent>(),
         notificationService: sl<NotificationService>(),
       ));
 

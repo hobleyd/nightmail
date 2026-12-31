@@ -36,6 +36,15 @@ final class EventEditProposed extends EventEditState {
   List<Object?> get props => [eventId];
 }
 
+/// The meeting was cancelled, so there is nothing left for the form to show.
+final class EventEditCancelled extends EventEditState {
+  const EventEditCancelled({required this.eventId});
+  final String eventId;
+
+  @override
+  List<Object?> get props => [eventId];
+}
+
 final class EventEditError extends EventEditState {
   const EventEditError({required this.message});
   final String message;

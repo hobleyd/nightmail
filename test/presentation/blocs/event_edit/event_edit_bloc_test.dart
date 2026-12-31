@@ -4,6 +4,7 @@ import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 import 'package:nightmail/core/error/failures.dart';
 import 'package:nightmail/domain/entities/calendar_event.dart';
+import 'package:nightmail/domain/usecases/cancel_calendar_event.dart';
 import 'package:nightmail/domain/usecases/create_calendar_event.dart';
 import 'package:nightmail/domain/usecases/propose_new_time.dart';
 import 'package:nightmail/domain/usecases/update_calendar_event.dart';
@@ -50,12 +51,14 @@ EventEditSubmitted _updateSubmitted({int? reminderMinutes}) =>
   CreateCalendarEvent,
   UpdateCalendarEvent,
   ProposeNewTime,
+  CancelCalendarEvent,
   NotificationService,
 ])
 void main() {
   late MockCreateCalendarEvent mockCreate;
   late MockUpdateCalendarEvent mockUpdate;
   late MockProposeNewTime mockPropose;
+  late MockCancelCalendarEvent mockCancel;
   late MockNotificationService mockNotifications;
   late int reconcileRequests;
 
@@ -65,6 +68,7 @@ void main() {
     mockCreate = MockCreateCalendarEvent();
     mockUpdate = MockUpdateCalendarEvent();
     mockPropose = MockProposeNewTime();
+    mockCancel = MockCancelCalendarEvent();
     mockNotifications = MockNotificationService();
     reconcileRequests = 0;
     // Fire-and-forget calls from _onSubmitted — stub unconditionally so an
@@ -88,6 +92,7 @@ void main() {
         createCalendarEvent: mockCreate,
         updateCalendarEvent: mockUpdate,
         proposeNewTime: mockPropose,
+        cancelCalendarEvent: mockCancel,
         notificationService: mockNotifications,
         accountId: accountId,
         requestReminderReconcile: () async => reconcileRequests++,
@@ -354,6 +359,52 @@ void main() {
           const EventEditError(message: 'boom'),
         ]),
       );
+    });
+  });
+
+  group('cancelling the meeting', () {
+    test('cancels that event on its own account and drops its reminder',
+        () async {
+      final bloc = makeBloc();
+      addTearDown(bloc.close);
+      when(mockCancel(any)).thenAnswer((_) async => const Right(null));
+
+      bloc.add(const EventEditCancelSubmitted(eventId: 'event-1'));
+
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([
+          const EventEditSaving(),
+          const EventEditCancelled(eventId: 'event-1'),
+        ]),
+      );
+      verify(mockCancel(const CancelCalendarEventParams(
+              eventId: 'event-1', accountId: 'acct-1')))
+          .called(1);
+      verify(mockNotifications.cancelEventReminder(
+              accountId: 'acct-1', eventId: 'event-1'))
+          .called(1);
+    });
+
+    test('a failure keeps the reminder and is reported', () async {
+      final bloc = makeBloc();
+      addTearDown(bloc.close);
+      when(mockCancel(any)).thenAnswer(
+          (_) async => const Left(ServerFailure(message: 'boom')));
+
+      bloc.add(const EventEditCancelSubmitted(eventId: 'event-1'));
+
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([
+          const EventEditSaving(),
+          const EventEditError(message: 'boom'),
+        ]),
+      );
+      verifyNever(mockNotifications.cancelEventReminder(
+        accountId: anyNamed('accountId'),
+        eventId: anyNamed('eventId'),
+      ));
     });
   });
 }

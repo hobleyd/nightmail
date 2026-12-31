@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../widgets/adaptive_alert_dialog.dart';
+import '../widgets/cancel_meeting_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -2559,36 +2560,8 @@ Future<void> _confirmAndCancel(
   CalendarEvent event, {
   required bool series,
 }) async {
-  final title = series
-      ? 'Cancel Series'
-      : (event.isRecurringOccurrence ? 'Cancel Instance' : 'Cancel Meeting');
-  final content = series
-      ? 'Cancel all occurrences of "${event.subject}"? '
-          'Cancellation notices will be sent to all attendees.'
-      : event.isRecurringOccurrence
-          ? 'Cancel this occurrence of "${event.subject}"? '
-              'A cancellation notice will be sent to all attendees.'
-          : 'Cancel "${event.subject}" and send cancellation notices to all attendees?';
-
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AdaptiveAlertDialog(
-      title: Text(title),
-      content: Text(content),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: const Text('Keep'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: Colors.red),
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(title, style: const TextStyle(color: Colors.white)),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
+  final confirmed = await confirmCancelMeeting(context, event, series: series);
+  if (!confirmed || !context.mounted) return;
 
   if (series) {
     context.read<CalendarBloc>().add(CalendarEventCancelSeriesRequested(
